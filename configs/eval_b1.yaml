@@ -1,0 +1,3 @@
+# B1: rule-based hybrid (the default behaviour), recorded as a named experiment.
+extends: default.yaml
+name: eval_b1

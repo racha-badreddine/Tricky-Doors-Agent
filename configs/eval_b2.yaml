@@ -1,0 +1,5 @@
+# B2: same skills, but an LLM ranks the *eligible* skills. Swap mock -> anthropic for real runs.
+extends: default.yaml
+name: eval_b2
+llm: {kind: mock, call_budget: 200}
+router: {kind: llm}

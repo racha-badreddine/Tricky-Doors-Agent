@@ -1,0 +1,29 @@
+# B1: rule-based hybrid controller on the offline simulator. Start here.
+name: default
+device:
+  kind: sim
+  options: {scenario: two_rooms}
+perception:
+  kind: sim
+llm:
+  kind: none
+router:
+  kind: rule
+  skill_priority: [solve_puzzle, plan_dependency, investigate, explore]
+  stuck_skill: explore
+skills:                      # only listed skills are enabled; options go to the constructor
+  explore: {}
+  investigate: {min_pair_score: 0.5}
+  plan_dependency: {}
+  solve_puzzle: {}
+memory:
+  path: memory_store/default.json
+  load_on_start: false
+  save_on_end: false
+  view_max_chars: 1500
+run:
+  seed: 0
+  max_steps: 100
+  stuck_after: 12
+  log_dir: runs
+plugins: []                  # extra modules to import, e.g. [my_team_ext.cool_skill]

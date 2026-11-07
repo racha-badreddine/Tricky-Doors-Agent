@@ -1,0 +1,20 @@
+# Replace @member1..@member5 with the real GitHub handles.
+/src/tricky_doors/perception/        @member1
+/tests/perception/                   @member1
+/src/tricky_doors/memory/            @member2
+/tests/memory/                       @member2
+/src/tricky_doors/exploration/       @member3
+/src/tricky_doors/sim/               @member3
+/tests/exploration/                  @member3
+/src/tricky_doors/strategy/          @member4
+/src/tricky_doors/eval/              @member4
+/tests/strategy/                     @member4
+/tests/router_situations.yaml        @member4
+/src/tricky_doors/execution/         @member5
+/tests/execution/                    @member5
+/scripts/                            @member5
+# Shared: two approvals
+/src/tricky_doors/contracts/         @member1 @member2 @member3 @member4 @member5
+/src/tricky_doors/core/              @member1 @member2 @member3 @member4 @member5
+/src/tricky_doors/app/               @member1 @member2 @member3 @member4 @member5
+/configs/                            @member1 @member2 @member3 @member4 @member5

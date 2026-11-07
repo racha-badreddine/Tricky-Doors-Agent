@@ -1,0 +1,27 @@
+# Router test suite: each case is a situation and the skill we expect the rule router to choose.
+# Add cases whenever the agent does something dumb in a real run (Member 4 owns this file).
+- name: fresh_room_nothing_tried
+  scene: hall
+  hotspots: [door_a, painting]
+  expected: explore
+
+- name: holding_key_and_locked_door_seen
+  scene: hall
+  hotspots: [locked_door, painting]
+  inventory: [brass_key]
+  tapped: {locked_door: false}      # tapped before, nothing happened -> looks locked
+  expected: investigate
+
+- name: puzzle_with_solver
+  scene: puzzle_room
+  hotspots: [panel]
+  puzzle_kind: queens
+  puzzle_state: {n: 4, cell_xy: {"0,0": [1, 1]}}
+  expected: solve_puzzle
+
+- name: puzzle_without_solver_falls_back
+  scene: puzzle_room
+  hotspots: [panel]
+  puzzle_kind: timing_game
+  puzzle_state: {}
+  expected: explore

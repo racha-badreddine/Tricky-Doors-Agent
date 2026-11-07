@@ -1,0 +1,6 @@
+# B0: LLM-only baseline (no structured memory, no router). MockLLM until a real key is configured.
+extends: default.yaml
+name: eval_b0
+llm: {kind: mock, call_budget: 0}
+router: {kind: fixed, fixed_skill: llm_direct}
+skills: {_replace: true, llm_direct: {}}      # _replace: don't inherit the parent's skills

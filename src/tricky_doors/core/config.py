@@ -1,0 +1,89 @@
+"""Typed configuration. One YAML file = one fully specified experiment (B0/B1/B2/...)."""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+import yaml
+from pydantic import BaseModel, ConfigDict, Field
+
+
+class _Cfg(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class DeviceCfg(_Cfg):
+    kind: str = "sim"                       # sim | replay | android | <plugin>
+    options: dict[str, Any] = Field(default_factory=dict)
+
+
+class PerceptionCfg(_Cfg):
+    kind: str = "sim"                       # sim | null | vision | <plugin>
+    options: dict[str, Any] = Field(default_factory=dict)
+
+
+class LLMCfg(_Cfg):
+    kind: str = "none"                      # none | mock | anthropic | <plugin>
+    options: dict[str, Any] = Field(default_factory=dict)
+    call_budget: int = 0                    # max LLM calls per episode (0 = unlimited)
+
+
+class RouterCfg(_Cfg):
+    kind: str = "rule"                       # rule (B1) | llm (B2) | fixed (B0) | <plugin>
+    skill_priority: list[str] = Field(
+        default_factory=lambda: ["solve_puzzle", "plan_dependency", "investigate", "explore"]
+    )
+    fixed_skill: str | None = None
+    stuck_skill: str = "explore"
+
+
+class MemoryCfg(_Cfg):
+    path: str | None = None                 # JSON file; None = in-memory only
+    load_on_start: bool = False
+    save_on_end: bool = False
+    view_max_chars: int = 1500              # size of the memory view fed to the LLM
+
+
+class RunCfg(_Cfg):
+    seed: int = 0
+    max_steps: int = 200
+    stuck_after: int = 12                   # steps without new info before STUCK event
+    log_dir: str = "runs"
+
+
+class AppConfig(_Cfg):
+    name: str = "default"
+    plugins: list[str] = Field(default_factory=list)
+    device: DeviceCfg = Field(default_factory=DeviceCfg)
+    perception: PerceptionCfg = Field(default_factory=PerceptionCfg)
+    llm: LLMCfg = Field(default_factory=LLMCfg)
+    router: RouterCfg = Field(default_factory=RouterCfg)
+    # skill name -> constructor options. Only listed skills are enabled.
+    skills: dict[str, dict[str, Any]] = Field(default_factory=dict)
+    memory: MemoryCfg = Field(default_factory=MemoryCfg)
+    run: RunCfg = Field(default_factory=RunCfg)
+
+
+def load_config(path: str | Path, overrides: dict[str, Any] | None = None) -> AppConfig:
+    data = yaml.safe_load(Path(path).read_text(encoding="utf-8")) or {}
+    base = data.pop("extends", None)
+    if base:
+        parent = yaml.safe_load((Path(path).parent / base).read_text(encoding="utf-8")) or {}
+        data = _deep_merge(parent, data)
+    if overrides:
+        data = _deep_merge(data, overrides)
+    return AppConfig.model_validate(data)
+
+
+def _deep_merge(a: dict[str, Any], b: dict[str, Any]) -> dict[str, Any]:
+    """Dicts merge recursively; a dict containing ``_replace: true`` replaces the parent's value."""
+    out = dict(a)
+    for k, v in b.items():
+        if isinstance(v, dict) and v.get("_replace"):
+            out[k] = {kk: vv for kk, vv in v.items() if kk != "_replace"}
+        elif isinstance(v, dict) and isinstance(out.get(k), dict):
+            out[k] = _deep_merge(out[k], v)
+        else:
+            out[k] = v
+    return out

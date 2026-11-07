@@ -1,0 +1,13 @@
+# Smallest useful scenario: find the key in the study, open the locked door in the hall.
+start: hall
+goal_scene: exit
+scenes:
+  hall:
+    hotspots:
+      - {id: painting,    bbox: [100, 200, 300, 400], kind: unknown}
+      - {id: to_study,    bbox: [500, 300, 700, 700], kind: door, goto: study}
+      - {id: locked_door, bbox: [800, 300, 1000, 700], kind: door, requires: brass_key, goto: exit}
+  study:
+    hotspots:
+      - {id: drawer, bbox: [100, 600, 400, 800], kind: container, gives: brass_key, once: true}
+      - {id: back,   bbox: [700, 900, 1000, 1100], kind: door, goto: hall}

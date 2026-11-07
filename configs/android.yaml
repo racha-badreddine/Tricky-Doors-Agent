@@ -1,0 +1,12 @@
+# Real game on an emulator or phone. Needs `pip install -e .[vision]` and adb on PATH.
+extends: default.yaml
+name: android
+device:
+  kind: android
+  options:
+    serial: null              # or e.g. emulator-5554 (see `adb devices`)
+    package: null             # fill in once known: `adb shell pm list packages | findstr -i tricky`
+    reset_mode: clear_data    # clear_data | snapshot | none
+perception:
+  kind: vision
+run: {max_steps: 300}

@@ -1,0 +1,7 @@
+# Harder offline scenario: two dependent keys.
+extends: default.yaml
+name: chain
+device:
+  kind: sim
+  options: {scenario: three_rooms_chain}
+run: {max_steps: 200}

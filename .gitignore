@@ -1,0 +1,15 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.env
+runs/
+memory_store/
+*.log
+.idea/
+.vscode/
+# raw captures are large; keep only curated fixtures
+fixtures/screenshots/_raw/

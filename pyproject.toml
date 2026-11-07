@@ -1,0 +1,39 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "tricky-doors-agent"
+version = "0.1.0"
+description = "Hybrid hierarchical agent for the Android escape-room game Tricky Doors (ITU AI course project)"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = ["pydantic>=2.5", "pyyaml>=6.0"]
+
+[project.optional-dependencies]
+vision = ["numpy", "opencv-python", "pillow"]      # Member 1
+solvers = ["z3-solver"]                             # Member 5 (optional CSP backend)
+llm = ["anthropic"]                                 # Member 4 (optional)
+dev = ["pytest", "ruff"]
+all = ["tricky-doors-agent[vision,solvers,llm,dev]"]
+
+[project.scripts]
+tricky-doors = "tricky_doors.app.main:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+tricky_doors = ["sim/scenarios/*.yaml"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+
+[tool.ruff]
+line-length = 125
+target-version = "py310"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]

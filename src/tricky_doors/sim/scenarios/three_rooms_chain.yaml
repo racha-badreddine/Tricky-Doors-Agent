@@ -1,0 +1,17 @@
+# Two dependencies in a row: silver key opens the vault, vault holds the exit key.
+start: hall
+goal_scene: exit
+scenes:
+  hall:
+    hotspots:
+      - {id: to_study, bbox: [100, 300, 300, 700], kind: door, goto: study}
+      - {id: to_vault, bbox: [500, 300, 700, 700], kind: door, requires: silver_key, goto: vault}
+      - {id: exit_door, bbox: [800, 300, 1000, 700], kind: door, requires: gold_key, goto: exit}
+  study:
+    hotspots:
+      - {id: desk, bbox: [100, 600, 400, 800], kind: container, gives: silver_key, once: true}
+      - {id: back, bbox: [700, 900, 1000, 1100], kind: door, goto: hall}
+  vault:
+    hotspots:
+      - {id: safe, bbox: [300, 400, 600, 700], kind: container, gives: gold_key, once: true}
+      - {id: back, bbox: [700, 900, 1000, 1100], kind: door, goto: hall}
