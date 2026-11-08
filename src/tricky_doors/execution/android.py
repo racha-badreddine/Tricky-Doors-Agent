@@ -1,4 +1,4 @@
-"""Android backend over adb (Member 5). Works with an emulator or a USB-debugging phone.
+"""Android backend over adb (Member 5). Targets a real USB-debugging phone (an emulator works too).
 
 ``runner`` is injectable so the command lines can be unit-tested without a device.
 """
@@ -24,7 +24,7 @@ class AdbDevice:
         self,
         serial: str | None = None,
         package: str | None = None,
-        reset_mode: str = "clear_data",       # clear_data | snapshot | none
+        reset_mode: str = "manual",           # manual | clear_data | snapshot | none
         snapshot: str = "td_start",
         runner: Runner | None = None,
         **_: Any,
@@ -53,8 +53,21 @@ class AdbDevice:
     def swipe(self, x1: int, y1: int, x2: int, y2: int, duration_ms: int = 300) -> None:
         self._run(self._adb("shell", "input", "swipe", *map(str, (x1, y1, x2, y2, duration_ms))))
 
+    def key(self, keycode: int) -> None:
+        """Android key event, e.g. 4 = BACK."""
+        self._run(self._adb("shell", "input", "keyevent", str(keycode)))
+
+    def foreground_package(self) -> str | None:
+        out = self._run(self._adb("shell", "dumpsys", "window")).decode(errors="ignore")
+        for line in out.splitlines():
+            if "mCurrentFocus" in line and "/" in line:
+                return line.split("{")[-1].split("/")[0].split()[-1]
+        return None
+
     def reset(self) -> None:
-        if self.reset_mode == "clear_data" and self.package:
+        if self.reset_mode == "manual":
+            input("Put the game back in its start state on the phone, then press Enter... ")
+        elif self.reset_mode == "clear_data" and self.package:   # WARNING: wipes game progress
             self._run(self._adb("shell", "pm", "clear", self.package))
             self._run(self._adb("shell", "monkey", "-p", self.package, "1"))
         elif self.reset_mode == "snapshot":

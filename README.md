@@ -29,7 +29,7 @@ Optional extras: `.[vision]` (numpy/opencv, Member 1), `.[solvers]` (z3), `.[llm
 |----------------------------------------|-------------------------------------------------------------------------------------------|
 | add a skill                            | subclass `SolverSkill`, `@SKILLS.register("name")`, list it under `skills:` in a config   |
 | add a puzzle solver                    | `@SOLVERS.register("kind")` on a function `solve(state) -> list[cell key]`                |
-| swap emulator / phone / replay / sim   | `device.kind` in the config (`android`, `replay`, `sim`)                                  |
+| swap real phone / replay / sim   | `device.kind` in the config (`android`, `replay`, `sim`)                                  |
 | swap perception                        | `perception.kind` (`sim`, `null`, `vision`)                                               |
 | run B0 / B1 / B2                       | `configs/eval_b0.yaml`, `eval_b1.yaml`, `eval_b2.yaml` (they `extends: default.yaml`)     |
 | add code without touching core         | put a module on the path and list it under `plugins:` in the config                       |

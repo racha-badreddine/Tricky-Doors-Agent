@@ -4,6 +4,8 @@
 """
 
 import argparse
+import json
+import subprocess
 import time
 from pathlib import Path
 
@@ -19,6 +21,20 @@ args = ap.parse_args()
 dev = AdbDevice(serial=args.serial)
 out = Path("fixtures/screenshots/_raw") / args.level
 out.mkdir(parents=True, exist_ok=True)
+def prop(*cmd):
+    base = ["adb", *(["-s", args.serial] if args.serial else []), "shell", *cmd]
+    return subprocess.run(base, capture_output=True, text=True).stdout.strip()
+
+
+meta = {
+    "model": prop("getprop", "ro.product.model"),
+    "android": prop("getprop", "ro.build.version.release"),
+    "wm_size": prop("wm", "size"),
+    "wm_density": prop("wm", "density"),
+    "level": args.level,
+}
+(out / "meta.json").write_text(json.dumps(meta, indent=2))
+
 for i in range(args.count):
     (out / f"{i:03d}.png").write_bytes(dev.screenshot())
     print("saved", out / f"{i:03d}.png")

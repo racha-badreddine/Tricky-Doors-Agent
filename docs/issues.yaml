@@ -1,0 +1,323 @@
+# Source of truth for the initial GitHub issues. Create them with:  python scripts/create_issues.py
+# owner: m1..m5 (becomes label owner:mN, and an assignee if you pass --assign). "all" = whole team.
+# Platform: a real Android phone controlled from the PC over adb (see the spike issue for the on-device alternative).
+
+milestones:
+- title: M1 - real screenshots flow
+  due: '2026-11-22'
+- title: M2 - end-to-end on real game
+  due: '2026-12-06'
+- title: M3 - evaluation runs
+  due: '2026-12-14'
+- title: Final - report and cleanup
+  due: '2026-12-21'
+labels:
+  perception: 1d76db
+  memory: 5319e7
+  exploration: 0e8a16
+  strategy: fbca04
+  execution: d93f0b
+  contract: b60205
+  evaluation: c5def5
+  infra: bfdadc
+  good-first: 7057ff
+issues:
+- title: 'Contracts: review v0 together against real screenshots'
+  owner: all
+  milestone: M1 - real screenshots flow
+  labels:
+  - contract
+  body: |
+    Walk through `src/tricky_doors/contracts/` once real screenshots exist (see the capture issue).
+    Rule: additive changes (new optional field with default) = 1 review; breaking = all five + 24 h objection window.
+    **Done when:** each member has commented "ok" or opened a `contract` issue for what is missing; v0 is tagged.
+- title: 'Contracts: export JSON Schemas + CI staleness check + schema_version'
+  owner: m2
+  milestone: M1 - real screenshots flow
+  labels:
+  - contract
+  - infra
+  - memory
+  body: |
+    - script `scripts/export_schemas.py` writes `docs/schemas/*.json` from the Pydantic models
+    - CI fails if the committed schemas differ from the models
+    - add `schema_version: int = 1` to `Observation` and `WorldState`; loader rejects/migrates unknown versions
+    **Done when:** changing a field without regenerating schemas turns CI red.
+- title: 'Contracts: golden example JSON per contract + validation tests'
+  owner: m2
+  milestone: M1 - real screenshots flow
+  labels:
+  - contract
+  - memory
+  body: |
+    One realistic example file per contract in `fixtures/contracts/` (Observation, Feedback, Fact, Goal, Action, WorldState).
+    Tests validate them. Others build against these instead of waiting for each other's code.
+- title: 'Device: set up the real Android phone (adb, settings, package name)'
+  owner: m5
+  milestone: M1 - real screenshots flow
+  labels:
+  - execution
+  - infra
+  body: |-
+    Target is a physical Android phone controlled from the PC over adb. Document in `docs/device-setup.md`:
+    - Developer options + USB debugging; "stay awake" while charging; screen lock off; fixed portrait/landscape; animations off
+    - Do Not Disturb on (calls and notifications would cover the game); "show taps" / pointer location OFF (they pollute screenshots)
+    - find the package: `adb shell pm list packages` (filter for tricky); record model, `adb shell wm size`, density, Android version
+    - optional wireless adb (`adb pair` / `adb connect`) so the phone is not tied to a cable
+    - `scripts/setup_device.sh` automates the checks and settings above
+    **Done when:** `tricky-doors --config configs/android.yaml --check` passes and the smoke-test issue can start.
+- title: 'Spike: confirm where the agent runs (PC over adb vs on the phone itself)'
+  owner: m5
+  milestone: M1 - real screenshots flow
+  labels:
+  - execution
+  - infra
+  body: |-
+    Default plan: the Python agent runs on a PC and controls the phone over adb. Running it *on* the phone (e.g. Termux) would need
+    screenshots without adb (screencap needs shell permission or MediaProjection), taps without adb (accessibility service or root),
+    plus Python/CV dependencies and network access for the LLM on the phone. Time-box this to 2 hours and record the conclusion in
+    `docs/decisions/0002-platform.md`.
+    If the course requires on-device execution, say so now: only the `Device` layer changes (everything else talks to the `Device` protocol).
+    **Done when:** decision recorded and agreed by the team.
+- title: Capture 30-50 real screenshots of one world into fixtures/
+  owner: m1
+  milestone: M1 - real screenshots flow
+  labels:
+  - perception
+  - infra
+  body: |-
+    Use `scripts/record_screenshots.py` on the real phone (scrcpy is handy for playing while you capture). Cover rooms, inventory states and at least two puzzle types; name by level/room.
+    Every capture set gets a `meta.json` (model, resolution, density, Android version): the script writes it.
+    Add hand labels (hotspot boxes, scene ids) in `fixtures/labels/`. This is the ground truth for perception and the contract freeze.
+- title: 'Perception/contract: resolution-independent coordinates (teammates have different phones)'
+  owner: m1
+  milestone: M1 - real screenshots flow
+  labels:
+  - perception
+  - contract
+  body: |-
+    Hotspot boxes are pixels, so fixtures from one phone will not match another phone. Decide before the freeze:
+    normalized [0,1] coordinates, or add `screen_size` to `Observation`, or scale at the Device boundary (executor converts).
+    Update the contract and golden examples accordingly.
+    **Done when:** the same screen captured on two phones gives equivalent hotspots after conversion.
+- title: Contract freeze checkpoint (25 Nov)
+  owner: all
+  milestone: M1 - real screenshots flow
+  labels:
+  - contract
+  body: |
+    After this date only additive contract changes. Review open `contract` issues, tag v1, update docs/contracts.md.
+- title: 'Perception: hotspot discovery by click-and-diff'
+  owner: m1
+  milestone: M1 - real screenshots flow
+  labels:
+  - perception
+  body: |
+    Turn `scripts/probe_taps.py` into `perception/hotspots.py::HotspotFinder`; merge responsive points into boxes; cache per scene.
+    **Done when:** on the captured fixtures, recall of labelled hotspots is measured and reported in the PR.
+- title: 'Perception: stable scene_id from a frame'
+  owner: m1
+  milestone: M1 - real screenshots flow
+  labels:
+  - perception
+  - memory
+  body: |
+    Same room must map to the same `scene_id` across visits (perceptual hash / feature match), different rooms must not collide.
+    Coordinate with M2 (scene identity matching). **Done when:** confusion matrix on fixtures is in the PR.
+- title: 'Perception: inventory strip extraction'
+  owner: m1
+  milestone: M2 - end-to-end on real game
+  labels:
+  - perception
+  body: |
+    Detect inventory items and their tap positions; stable `InventoryItem.id` (template match or hash).
+- title: 'Perception: OCR for clue text and codes'
+  owner: m1
+  milestone: M2 - end-to-end on real game
+  labels:
+  - perception
+  body: |
+    Implement `perception/ocr.py`; return strings that memory stores as clues. Report accuracy on fixtures.
+- title: 'Perception: VLM puzzle-kind classification with call budget'
+  owner: m1
+  milestone: M2 - end-to-end on real game
+  labels:
+  - perception
+  - strategy
+  body: |
+    Implement `perception/vlm.py::classify_puzzle`. Respect `llm.call_budget`; cache by frame hash. Return None when unsure.
+- title: 'Memory: match scenes across visits (merge duplicate scene ids)'
+  owner: m2
+  milestone: M2 - end-to-end on real game
+  labels:
+  - memory
+  body: |
+    Handle near-identical frames mapping to different ids; merge records and transitions safely. Add tests.
+- title: 'Memory: contradiction detection -> Event.CONTRADICTION'
+  owner: m2
+  milestone: M2 - end-to-end on real game
+  labels:
+  - memory
+  - strategy
+  body: |
+    When new evidence conflicts with a KNOWN_TRUE fact (e.g. a door that opened now does not), surface it as an event the agent loop can pass to the router.
+- title: 'Memory: link clues to targets and add clue queries'
+  owner: m2
+  milestone: M2 - end-to-end on real game
+  labels:
+  - memory
+  body: |
+    Clues currently are text per scene. Add `clues_for(target)` and a way to attach a clue to a puzzle/lock. Tests with the clue-code scenario.
+- title: 'Memory: size limits and view inputs'
+  owner: m2
+  milestone: M3 - evaluation runs
+  labels:
+  - memory
+  - strategy
+  body: |
+    Bound attempts/facts growth over long episodes; agree with M4 on what `memory_view` needs.
+- title: 'Exploration: scoring from real hotspot kinds and layout'
+  owner: m3
+  milestone: M2 - end-to-end on real game
+  labels:
+  - exploration
+  body: |
+    Replace the toy priors in `exploration/scoring.py` once real hotspot data exists. Compare steps-to-solve in the simulator.
+- title: 'Exploration: candidate (item, target) pairs for Investigate'
+  owner: m3
+  milestone: M2 - end-to-end on real game
+  labels:
+  - exploration
+  - strategy
+  body: |
+    Provide ranked pairs including targets in other scenes; agree the interface with M4 (Investigate owns the skill).
+- title: 'Simulator: scenarios with clue codes and a queens/sliding puzzle room'
+  owner: m3
+  milestone: M2 - end-to-end on real game
+  labels:
+  - exploration
+  - execution
+  body: |
+    Extend `sim/` with `puzzle_kind` + `puzzle_state` so `solve_puzzle` can run offline; add a code-from-clue room.
+    Scenario YAML only, no hard-coded logic per level.
+- title: 'Simulator: model a real level from walkthroughs'
+  owner: m3
+  milestone: M3 - evaluation runs
+  labels:
+  - exploration
+  - evaluation
+  body: |
+    Encode one real level as a scenario so strategy changes can be compared before touching the phone.
+- title: 'LLM: real client, prompts, call budget and logging'
+  owner: m4
+  milestone: M2 - end-to-end on real game
+  labels:
+  - strategy
+  body: |
+    Finish `AnthropicLLM`; prompts live in one file; log every call (prompt hash, answer, latency) in the episode log.
+- title: 'B0 baseline: LLM sees the screenshot and picks actions directly'
+  owner: m4
+  milestone: M3 - evaluation runs
+  labels:
+  - strategy
+  - evaluation
+  body: |
+    Current `llm_direct` is a text-only placeholder. Make it a fair baseline (same call budget, screenshot input, no structured memory).
+- title: 'Strategy: GoalChange handling and richer goals'
+  owner: m4
+  milestone: M2 - end-to-end on real game
+  labels:
+  - strategy
+  body: |
+    Consume `pending_goal_changes` from the world model; add target-specific OPEN goals.
+- title: 'Strategy: STUCK recovery (backtrack, re-explore, reset)'
+  owner: m4
+  milestone: M3 - evaluation runs
+  labels:
+  - strategy
+  body: |
+    Today STUCK just forces explore. Add escalating recovery and tests that show it escapes a dead-end scenario.
+- title: 'Router suite: grow to at least 20 situations'
+  owner: m4
+  milestone: M3 - evaluation runs
+  labels:
+  - strategy
+  - evaluation
+  body: |
+    Add a case for every agent mistake seen in real runs (`tests/router_situations.yaml`).
+- title: 'Evaluation protocol: levels, seeds, resets, metrics, report'
+  owner: m4
+  milestone: M2 - end-to-end on real game
+  labels:
+  - evaluation
+  body: |-
+    Decide levels and number of runs for B0/B1/B2, how the game and memory are reset between runs, and which metrics go in the report
+    (solve rate, steps, taps, LLM calls, time).
+    Real-phone constraints: run all final B0/B1/B2 episodes on one designated phone with identical settings (OS version, battery saver off, same
+    brightness/orientation), log the device model in every episode, and budget the number of runs by real time (each action takes seconds).
+    Extend `eval/report.py` accordingly.
+- title: 'Android: smoke test on the real phone + BACK action'
+  owner: m5
+  milestone: M1 - real screenshots flow
+  labels:
+  - execution
+  body: |-
+    Run `AdbDevice` against the phone: screenshot, tap, swipe. Measure screencap latency and tap accuracy at the phone's resolution.
+    Handle screen sleep, cable/wireless disconnects and reconnects, and several attached devices (`serial:` in the config).
+    Implement BACK in `Executor` (`adb shell input keyevent 4`).
+    **Done when:** 50 consecutive actions run without an adb error and latency numbers are in `docs/device-setup.md`.
+- title: 'Execution: stable capture and frame-diff verification'
+  owner: m5
+  milestone: M2 - end-to-end on real game
+  labels:
+  - execution
+  - perception
+  body: |-
+    Use M1's `diff.changed_fraction` in the verifier (not only scene/inventory). On a real phone each screencap takes a few hundred ms and
+    animations vary, so tune waits after taps and the stable-frame check; handle animations and loading screens.
+- title: 'Solvers: more puzzle families + board fixtures'
+  owner: m5
+  milestone: M2 - end-to-end on real game
+  labels:
+  - execution
+  body: |
+    Add families seen in walkthroughs (light-up, sums, ordered sequences, spot-the-difference); fixtures in `fixtures/boards/` and unit tests.
+- title: 'Planner: item combination and multi-source plans'
+  owner: m5
+  milestone: M3 - evaluation runs
+  labels:
+  - execution
+  body: |
+    Extend `dependency_planner.py` beyond one lock/one source: combine items, choose between plans by cost.
+- title: 'Device: reset and progress management on a real phone (no snapshots)'
+  owner: m5
+  milestone: M2 - end-to-end on real game
+  labels:
+  - execution
+  - infra
+  - evaluation
+  body: |-
+    A real phone has no emulator snapshots, and `pm clear` wipes ALL game progress (unlocked levels). Decide and document:
+    - a dedicated test phone/account where wiping is fine, or
+    - a `manual` reset (script prompts you to return the game to the level start), or
+    - scripted navigation back to a level start from the menu.
+    Also decide how the memory file is cleared or kept between runs (needed for evaluation).
+    **Done when:** two consecutive runs on the same level start from the same state, and the procedure is written down.
+- title: 'Guardrails: recover when the game loses focus (ads, store, system dialogs)'
+  owner: m5
+  milestone: M2 - end-to-end on real game
+  labels:
+  - execution
+  - strategy
+  body: |-
+    On a real phone the agent can end up in an ad, the Play Store, a rating dialog or another app, and must never go through purchase flows.
+    Check the foreground app (`adb shell dumpsys window | grep mCurrentFocus`) after actions; if it is not the game: back out or relaunch, and log the event.
+    Keep a hard stop (max steps, and a kill file or key) so a runaway run can be interrupted.
+    **Done when:** a test that forces an app switch is recovered automatically.
+- title: 'Report: outline, results tables, demo level'
+  owner: all
+  milestone: Final - report and cleanup
+  labels:
+  - evaluation
+  body: |
+    Pick the demo level, write the report from `eval/report.py` output, record a short run video.

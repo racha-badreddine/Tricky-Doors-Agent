@@ -1,12 +1,12 @@
-# Real game on an emulator or phone. Needs `pip install -e .[vision]` and adb on PATH.
+# Real Android phone controlled from the PC over adb. Needs `pip install -e .[vision]` and adb on PATH.
 extends: default.yaml
 name: android
 device:
   kind: android
   options:
-    serial: null              # or e.g. emulator-5554 (see `adb devices`)
-    package: null             # fill in once known: `adb shell pm list packages | findstr -i tricky`
-    reset_mode: clear_data    # clear_data | snapshot | none
+    serial: null              # see `adb devices`; required when more than one device is attached
+    package: null             # fill in: `adb shell pm list packages` (filter for tricky)
+    reset_mode: manual        # manual | clear_data (WIPES game progress!) | snapshot (emulator only) | none
 perception:
   kind: vision
 run: {max_steps: 300}

@@ -1,4 +1,4 @@
-"""Save/load WorldState as JSON (pair with an emulator snapshot when you reset the game)."""
+"""Save/load WorldState as JSON (pair with your game-reset procedure)."""
 
 from __future__ import annotations
 
