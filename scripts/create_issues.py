@@ -2,6 +2,7 @@
 
     gh auth login                                   # once, on your machine
     python scripts/create_issues.py --dry-run       # preview
+    python scripts/create_issues.py --only M1       # only the issues of milestone "M1 - ..." (one milestone at a time)
     python scripts/create_issues.py --assign m1=handle1,m2=handle2,m3=handle3,m4=handle4,m5=handle5
 
 Safe to re-run: existing labels are updated, existing milestones and issues (same title) are skipped.
@@ -32,10 +33,17 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--file", default=str(ROOT / "docs" / "issues.yaml"))
     ap.add_argument("--assign", default="", help="m1=handle,m2=handle,... (optional)")
+    ap.add_argument("--only", default="", help='milestone title prefix, e.g. "M1" (default: all)')
     ap.add_argument("--dry-run", action="store_true")
     args = ap.parse_args()
     dry = args.dry_run
     spec = yaml.safe_load(Path(args.file).read_text(encoding="utf-8"))
+    if args.only:
+        spec["issues"] = [i for i in spec["issues"] if i["milestone"].startswith(args.only)]
+        used = {i["milestone"] for i in spec["issues"]}
+        spec["milestones"] = [m for m in spec["milestones"] if m["title"] in used]
+        if not spec["issues"]:
+            sys.exit(f"no issues for milestone prefix '{args.only}'")
     assignees = dict(p.split("=", 1) for p in args.assign.split(",") if "=" in p)
 
     repo = "OWNER/REPO" if dry else json.loads(gh("repo", "view", "--json", "nameWithOwner"))["nameWithOwner"]

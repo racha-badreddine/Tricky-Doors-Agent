@@ -102,7 +102,7 @@ issues:
     **Done when:** the same screen captured on two phones gives equivalent hotspots after conversion.
 - title: Contract freeze checkpoint (25 Nov)
   owner: all
-  milestone: M1 - real screenshots flow
+  milestone: M2 - end-to-end on real game
   labels:
   - contract
   body: |
