@@ -1,3 +1,12 @@
+"""Create labels, milestones and issues from docs/issues.yaml using the GitHub CLI.
+
+    gh auth login                                   # once, on your machine
+    python scripts/create_issues.py --dry-run       # preview
+    python scripts/create_issues.py --assign m1=handle1,m2=handle2,m3=handle3,m4=handle4,m5=handle5
+
+Safe to re-run: existing labels are updated, existing milestones and issues (same title) are skipped.
+"""
+
 import argparse
 import json
 import subprocess
@@ -29,7 +38,7 @@ def main() -> None:
     spec = yaml.safe_load(Path(args.file).read_text(encoding="utf-8"))
     assignees = dict(p.split("=", 1) for p in args.assign.split(",") if "=" in p)
 
-    repo = json.loads(gh("repo", "view", "--json", "nameWithOwner"))["nameWithOwner"] if not dry else "OWNER/REPO"
+    repo = "OWNER/REPO" if dry else json.loads(gh("repo", "view", "--json", "nameWithOwner"))["nameWithOwner"]
     print(f"Repository: {repo}")
 
     print("Labels")
@@ -38,14 +47,20 @@ def main() -> None:
         gh("label", "create", name, "--color", color, "--force", dry=dry)
 
     print("Milestones")
-    existing_ms = {m["title"] for m in json.loads(gh("api", f"repos/{repo}/milestones?state=all&per_page=100") or "[]")} if not dry else set()
+    existing_ms: set[str] = set()
+    if not dry:
+        out = gh("api", f"repos/{repo}/milestones?state=all&per_page=100")
+        existing_ms = {m["title"] for m in json.loads(out or "[]")}
     for m in spec["milestones"]:
         if m["title"] in existing_ms:
             continue
         gh("api", f"repos/{repo}/milestones", "-f", f"title={m['title']}", "-f", f"due_on={m['due']}T23:59:59Z", dry=dry)
 
     print("Issues")
-    existing = {i["title"] for i in json.loads(gh("issue", "list", "--state", "all", "--limit", "500", "--json", "title") or "[]")} if not dry else set()
+    existing: set[str] = set()
+    if not dry:
+        out = gh("issue", "list", "--state", "all", "--limit", "500", "--json", "title")
+        existing = {i["title"] for i in json.loads(out or "[]")}
     created = 0
     for it in spec["issues"]:
         if it["title"] in existing:
