@@ -37,7 +37,8 @@
     }
   ],
   "review": {
-    "visit_id": "Archive filenames do not establish visit boundaries."
+    "visit_id": "Archive filenames do not establish visit boundaries.",
+    "state": "A slotted fitting is visible. The missing-part message does not establish which fitting takes the part."
   },
   "source_image": "tricky doors ss/WhatsApp Image 2026-11-18 at 12.56.46 (1).jpeg",
   "objects": [
@@ -605,8 +606,8 @@
       "parent_id": "pipe_3_8"
     },
     {
-      "id": "empty_fitting",
-      "kind": "slot",
+      "id": "slotted_fitting",
+      "kind": "fitting",
       "bbox": [
         1224,
         56,
@@ -900,7 +901,7 @@
       "status": "candidate"
     },
     {
-      "ref": "empty_fitting",
+      "ref": "slotted_fitting",
       "status": "candidate"
     },
     {

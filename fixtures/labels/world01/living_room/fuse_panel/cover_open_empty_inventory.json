@@ -33,7 +33,8 @@
     }
   ],
   "review": {
-    "visit_id": "Archive filenames do not establish visit boundaries."
+    "visit_id": "Archive filenames do not establish visit boundaries.",
+    "state": "The green disc is visible in the panel. The inventory strip is empty."
   },
   "source_image": "tricky doors ss/WhatsApp Image 2026-11-18 at 12.56.53 (1).jpeg",
   "objects": [

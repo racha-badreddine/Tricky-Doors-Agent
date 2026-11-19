@@ -67,6 +67,18 @@
         292
       ],
       "visibility": "clear"
+    },
+    {
+      "id": "aquarium_key",
+      "kind": "key",
+      "bbox": [
+        634,
+        396,
+        673,
+        421
+      ],
+      "visibility": "clear",
+      "parent_id": "tank"
     }
   ],
   "inventory_detections": [
@@ -228,6 +240,10 @@
     {
       "ref": "inventory_5",
       "status": "candidate"
+    },
+    {
+      "ref": "aquarium_key",
+      "status": "candidate"
     }
   ],
   "coverage": {
@@ -236,7 +252,7 @@
     "ui_elements": "complete",
     "interaction_targets": "complete",
     "notes": [
-      "Small objects inside the aquarium cannot be separated reliably."
+      "The key is visible on the lower-left rock; other small objects inside the tank are indistinct."
     ]
   }
 }

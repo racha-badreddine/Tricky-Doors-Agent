@@ -39,7 +39,8 @@
     }
   ],
   "review": {
-    "visit_id": "Archive filenames do not establish visit boundaries."
+    "visit_id": "Archive filenames do not establish visit boundaries.",
+    "state": "A purple token is visible on the pillow. The 2/5 inventory counter does not identify which colors are held."
   },
   "source_image": "tricky doors ss/WhatsApp Image 2026-11-18 at 12.56.52 (2).jpeg",
   "inventory_counts": {

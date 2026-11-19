@@ -11,13 +11,14 @@
   "inventory": [
     "bottle",
     "match",
-    "magnet_on_rope"
+    "magnet_like_icon"
   ],
   "puzzle_kind": null,
   "hotspots": [],
   "review": {
     "visit_id": "Archive filenames do not establish visit boundaries.",
-    "hotspots": "Item overlay covers or disables underlying targets."
+    "hotspots": "Item overlay covers or disables underlying targets.",
+    "state": "The foreground dialog names a magnet on a rope; the identity of the corresponding inventory icon is uncertain."
   },
   "source_image": "tricky doors ss/WhatsApp Image 2026-11-18 at 12.56.48 (2).jpeg",
   "objects": [
@@ -60,7 +61,7 @@
     },
     {
       "id": "inventory_3",
-      "item_id": "magnet_on_rope",
+      "item_id": null,
       "slot_index": 2,
       "bbox": [
         669,
@@ -68,7 +69,8 @@
         744,
         701
       ],
-      "visibility": "clear"
+      "visibility": "clear",
+      "appearance": "horseshoe magnet-shaped icon with a plus marker"
     }
   ],
   "ui_elements": [
@@ -157,12 +159,13 @@
   "interaction_targets": [],
   "coverage": {
     "objects": "partial",
-    "inventory_detections": "complete",
+    "inventory_detections": "partial",
     "ui_elements": "partial",
     "interaction_targets": "occluded",
     "notes": [
       "The rope is too thin to trace reliably in the pickup dialog.",
-      "Background controls remain visible; their availability under the overlay is unknown."
+      "Background controls remain visible; their availability under the overlay is unknown.",
+      "The dialog names a magnet on a rope, but the visible inventory icon does not distinguish it."
     ]
   }
 }

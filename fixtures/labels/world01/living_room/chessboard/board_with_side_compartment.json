@@ -38,7 +38,8 @@
     }
   ],
   "review": {
-    "visit_id": "Archive filenames do not establish visit boundaries."
+    "visit_id": "Archive filenames do not establish visit boundaries.",
+    "state": "The side compartment is open and a yellow token is visible; this view alone does not establish puzzle completion."
   },
   "source_image": "tricky doors ss/WhatsApp Image 2026-11-18 at 12.56.50 (3).jpeg",
   "inventory_counts": {
@@ -1236,5 +1237,6 @@
     "notes": [
       "One queen is clipped by the top of the image; its visible part is boxed."
     ]
-  }
+  },
+  "view_state": "reward_compartment_open"
 }

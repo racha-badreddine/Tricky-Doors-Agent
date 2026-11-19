@@ -146,6 +146,8 @@ def _validate_label(data: dict, rel: Path, image_path: str) -> None:
     view = data["view_type"]
     if not isinstance(view, str) or view not in VIEWS:
         raise ValueError("invalid view_type")
+    if "view_state" in data and not _slug(data["view_state"]):
+        raise ValueError("view_state must describe an observed state with a slug")
     puzzle = data["puzzle_kind"]
     if (view == "puzzle" and not _slug(puzzle)) or (view != "puzzle" and puzzle is not None):
         raise ValueError("puzzle_kind must be a slug for puzzle views and null otherwise")

@@ -76,10 +76,11 @@ def render_frame(label: dict, box_font: ImageFont.FreeTypeFont, panel_font: Imag
     if not inventory_text:
         inventory_text = "Hidden" if label["coverage"]["inventory_detections"] == "occluded" else "Empty"
     coverage = ", ".join(f"{layer}: {status}" for layer, status in label["coverage"].items() if layer != "notes")
-    notes = " ".join(label["coverage"]["notes"])
+    notes = " ".join(filter(None, [*label["coverage"]["notes"], label["review"].get("state")]))
     details = (
         f"Scene: {label['scene_id']}\n"
         f"View: {label['view_type']}    Puzzle: {label['puzzle_kind'] or 'None'}\n"
+        + (f"Observed state: {label['view_state']}\n" if "view_state" in label else "")
         + fill(f"Inventory: {inventory_text}", width=105, subsequent_indent="    ")
         + "\nBlue: object | Green: inventory | Pink: control | Gray: UI region | * candidate | + confirmed | ~ partial"
         + "\n" + fill(f"Coverage: {coverage}", width=105, subsequent_indent="    ")

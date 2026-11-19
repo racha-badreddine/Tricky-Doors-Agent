@@ -36,7 +36,8 @@
     }
   ],
   "review": {
-    "visit_id": "Archive filenames do not establish visit boundaries."
+    "visit_id": "Archive filenames do not establish visit boundaries.",
+    "state": "An unidentified insert is visible in the keyhole even though no key is visible in the inventory."
   },
   "source_image": "tricky doors ss/WhatsApp Image 2026-11-18 at 12.56.47 (6).jpeg",
   "objects": [

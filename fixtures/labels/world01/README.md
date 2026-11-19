@@ -68,16 +68,18 @@ covered components.
 The original `hotspots` and `inventory` values remain for compatibility. Use
 the new layers for coverage work. The images alone do not provide tap evidence
 for confirmed hotspots. Candidate coverage is separate from tested behavior.
+Filenames describe visible states. Optional fixture-only `view_state` notes a
+visible variant such as an open reward compartment without implying a solved puzzle.
 
-The current set has 444 object boxes, 157 inventory detections, 324 UI elements,
-420 candidate targets, and no confirmed targets. Nine frames are complete within
+The current set has 447 object boxes, 157 inventory detections, 324 UI elements,
+423 candidate targets, and no confirmed targets. 9 frames are complete within
 the visual scope above; 41 have at least one partial or occluded layer.
 
 Manual review:
 
 - All 50 visit IDs are null because the archive does not identify visits.
-- Identify the blue item in `kitchen/microwave/door_open_items_collected.json`
-  and `kitchen/refrigerator/freezer_open_blue_item_collected.json`.
+- Identify the blue item in `kitchen/microwave/door_open_turntable_visible.json`
+  and `kitchen/refrigerator/freezer_open_empty_tray.json`.
 - Identify the single item in `living_room/fuse_panel/cover_open_unknown_item.json`.
 - Field-level notes flag the dark room, overlays and the four puzzle frames
   where the inventory is hidden.

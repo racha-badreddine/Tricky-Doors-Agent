@@ -70,6 +70,30 @@ class ScreenshotFixtureTests(unittest.TestCase):
         self.assertEqual(data["coverage"]["inventory_detections"], "occluded")
         self.assertEqual(data["inventory_detections"], [])
 
+    def test_aquarium_key_position_is_distinct_from_its_inventory_icon(self):
+        room = ROOT / "fixtures" / "labels" / "world01" / "living_room" / "aquarium"
+        before = json.loads((room / "three_chips_in_inventory.json").read_text(encoding="utf-8"))
+        after = json.loads((room / "key_in_inventory.json").read_text(encoding="utf-8"))
+        self.assertEqual(before["scene_id"], after["scene_id"])
+        key, = (obj for obj in before["objects"] if obj["id"] == "aquarium_key")
+        self.assertEqual(key["bbox"], [634, 396, 673, 421])
+        self.assertIn({"ref": "aquarium_key", "status": "candidate"}, before["interaction_targets"])
+        self.assertNotIn("key", {item["item_id"] for item in before["inventory_detections"]})
+        self.assertNotIn("aquarium_key", {obj["id"] for obj in after["objects"]})
+        self.assertIn("key", {item["item_id"] for item in after["inventory_detections"]})
+
+    def test_chess_reward_compartment_is_a_visible_variant(self):
+        label_dir = ROOT / "fixtures" / "labels" / "world01"
+        rel = Path("living_room/chessboard/board_with_side_compartment.json")
+        data = json.loads((label_dir / rel).read_text(encoding="utf-8"))
+        active = json.loads((label_dir / rel.with_name("active.json")).read_text(encoding="utf-8"))
+        self.assertEqual(data["scene_id"], active["scene_id"])
+        self.assertEqual(data["puzzle_kind"], "queens")
+        self.assertEqual(data["view_state"], "reward_compartment_open")
+        validate_label = self.validator["_validate_label"]
+        with self.assertRaisesRegex(ValueError, "view_state"):
+            validate_label(dict(data, view_state=[]), rel, data["image"])
+
     def test_reports_invalid_json_and_undecodable_image(self):
         label_dir = ROOT / "fixtures" / "labels" / "world01"
         source = next(label_dir.rglob("*.json"))

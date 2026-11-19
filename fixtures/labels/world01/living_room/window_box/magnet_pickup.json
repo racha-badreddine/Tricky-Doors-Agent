@@ -17,7 +17,8 @@
   "hotspots": [],
   "review": {
     "visit_id": "Archive filenames do not establish visit boundaries.",
-    "hotspots": "Item overlay covers or disables underlying targets."
+    "hotspots": "Item overlay covers or disables underlying targets.",
+    "state": "The dialog identifies a magnet; no magnet icon is visible in the inventory strip in this frame."
   },
   "source_image": "tricky doors ss/WhatsApp Image 2026-11-18 at 12.56.48 (4).jpeg",
   "objects": [

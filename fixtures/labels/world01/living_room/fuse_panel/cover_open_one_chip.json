@@ -35,7 +35,8 @@
     }
   ],
   "review": {
-    "visit_id": "Archive filenames do not establish visit boundaries."
+    "visit_id": "Archive filenames do not establish visit boundaries.",
+    "state": "The disc is not visible in the open panel. The 1/5 inventory count does not identify which color is held."
   },
   "source_image": "tricky doors ss/WhatsApp Image 2026-11-18 at 12.56.53.jpeg",
   "inventory_counts": {

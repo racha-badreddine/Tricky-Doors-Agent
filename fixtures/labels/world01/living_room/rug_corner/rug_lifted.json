@@ -57,13 +57,24 @@
       "visibility": "clear"
     },
     {
-      "id": "blue_green_object",
+      "id": "blue_disc",
       "kind": "unknown_object",
       "bbox": [
-        748,
-        296,
-        812,
-        344
+        765,
+        259,
+        805,
+        287
+      ],
+      "visibility": "clear"
+    },
+    {
+      "id": "thin_red_tipped_object",
+      "kind": "unknown_object",
+      "bbox": [
+        775,
+        248,
+        837,
+        299
       ],
       "visibility": "clear"
     }
@@ -197,7 +208,7 @@
       "status": "candidate"
     },
     {
-      "ref": "blue_green_object",
+      "ref": "blue_disc",
       "status": "candidate"
     },
     {
@@ -215,6 +226,10 @@
     {
       "ref": "inventory_4",
       "status": "candidate"
+    },
+    {
+      "ref": "thin_red_tipped_object",
+      "status": "candidate"
     }
   ],
   "coverage": {
@@ -223,7 +238,7 @@
     "ui_elements": "complete",
     "interaction_targets": "complete",
     "notes": [
-      "The small blue-green object is visible, but its identity is unclear."
+      "A blue disc and a separate thin red-tipped object overlap; their exact identities are unknown."
     ]
   }
 }

@@ -17,7 +17,8 @@
   "hotspots": [],
   "review": {
     "visit_id": "Archive filenames do not establish visit boundaries.",
-    "hotspots": "Item overlay covers or disables underlying targets."
+    "hotspots": "Item overlay covers or disables underlying targets.",
+    "state": "The dialog identifies a fuse, but the strip does not yet show a fuse icon. The green object remains unidentified."
   },
   "source_image": "tricky doors ss/WhatsApp Image 2026-11-18 at 12.56.45 (3).jpeg",
   "objects": [
@@ -62,6 +63,17 @@
         260,
         848,
         344
+      ],
+      "visibility": "clear"
+    },
+    {
+      "id": "green_object",
+      "kind": "unknown_object",
+      "bbox": [
+        640,
+        488,
+        808,
+        548
       ],
       "visibility": "clear"
     }

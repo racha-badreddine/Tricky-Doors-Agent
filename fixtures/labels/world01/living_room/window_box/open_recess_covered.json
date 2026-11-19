@@ -1,17 +1,17 @@
 {
-  "image": "fixtures/screenshots/world01/kitchen/refrigerator/freezer_open_red_dish.jpg",
+  "image": "fixtures/screenshots/world01/living_room/window_box/open_recess_covered.jpg",
   "image_size": [
     1600,
     720
   ],
-  "scene_id": "world01_kitchen_refrigerator",
-  "room_id": "kitchen",
+  "scene_id": "world01_living_room_window_box",
+  "room_id": "living_room",
   "view_type": "closeup",
   "visit_id": null,
   "inventory": [
     "bottle",
-    "match",
-    "paper"
+    "rope",
+    "match"
   ],
   "puzzle_kind": null,
   "hotspots": [
@@ -37,95 +37,133 @@
     }
   ],
   "review": {
-    "visit_id": "Archive filenames do not establish visit boundaries."
+    "visit_id": "Archive filenames do not establish visit boundaries.",
+    "state": "The recess is covered by a panel. This view does not show what is behind it or how it entered this state."
   },
-  "source_image": "tricky doors ss/WhatsApp Image 2026-11-18 at 12.56.47 (1).jpeg",
+  "source_image": "tricky doors ss/WhatsApp Image 2026-11-18 at 12.56.50 (1).jpeg",
   "objects": [
     {
-      "id": "middle_shelf",
-      "kind": "shelf",
-      "bbox": [
-        500,
-        368,
-        1088,
-        460
-      ],
-      "visibility": "clear"
-    },
-    {
-      "id": "lower_shelf",
-      "kind": "shelf",
-      "bbox": [
-        496,
-        460,
-        1084,
-        592
-      ],
-      "visibility": "clear"
-    },
-    {
-      "id": "middle_red_container",
+      "id": "window_box",
       "kind": "container",
       "bbox": [
-        752,
-        388,
-        836,
-        432
+        600,
+        105,
+        960,
+        480
       ],
       "visibility": "clear"
     },
     {
-      "id": "lower_white_container",
-      "kind": "container",
+      "id": "lid",
+      "kind": "lid",
       "bbox": [
-        540,
-        516,
-        652,
-        604
+        600,
+        105,
+        854,
+        309
       ],
-      "visibility": "clear"
+      "visibility": "clear",
+      "parent_id": "window_box"
     },
     {
-      "id": "freezer",
+      "id": "lower_tray",
       "kind": "compartment",
       "bbox": [
-        488,
-        88,
-        1092,
-        360
+        630,
+        250,
+        955,
+        400
+      ],
+      "visibility": "clear",
+      "parent_id": "window_box"
+    },
+    {
+      "id": "recess_cover",
+      "kind": "lid",
+      "bbox": [
+        698,
+        129,
+        769,
+        183
+      ],
+      "visibility": "clear",
+      "parent_id": "window_box"
+    },
+    {
+      "id": "lower_recess_1",
+      "kind": "slot",
+      "parent_id": "lower_tray",
+      "slot_index": 0,
+      "bbox": [
+        688,
+        334,
+        717,
+        355
       ],
       "visibility": "clear"
     },
     {
-      "id": "freezer_door",
-      "kind": "door",
+      "id": "lower_recess_2",
+      "kind": "slot",
+      "parent_id": "lower_tray",
+      "slot_index": 1,
       "bbox": [
-        1028,
-        100,
-        1136,
-        356
+        713,
+        290,
+        740,
+        311
       ],
       "visibility": "clear"
     },
     {
-      "id": "tray",
-      "kind": "tray",
+      "id": "lower_recess_3",
+      "kind": "slot",
+      "parent_id": "lower_tray",
+      "slot_index": 2,
       "bbox": [
-        620,
-        216,
-        872,
-        272
+        754,
+        349,
+        787,
+        374
       ],
       "visibility": "clear"
     },
     {
-      "id": "red_contents",
-      "kind": "unknown_object",
+      "id": "lower_recess_4",
+      "kind": "slot",
+      "parent_id": "lower_tray",
+      "slot_index": 3,
       "bbox": [
-        664,
-        216,
-        832,
-        248
+        792,
+        270,
+        822,
+        286
+      ],
+      "visibility": "clear"
+    },
+    {
+      "id": "lower_recess_5",
+      "kind": "slot",
+      "parent_id": "lower_tray",
+      "slot_index": 4,
+      "bbox": [
+        841,
+        318,
+        869,
+        339
+      ],
+      "visibility": "clear"
+    },
+    {
+      "id": "lower_recess_6",
+      "kind": "slot",
+      "parent_id": "lower_tray",
+      "slot_index": 5,
+      "bbox": [
+        851,
+        281,
+        881,
+        300
       ],
       "visibility": "clear"
     }
@@ -145,25 +183,25 @@
     },
     {
       "id": "inventory_2",
-      "item_id": "match",
+      "item_id": "rope",
       "slot_index": 1,
       "bbox": [
-        575,
-        624,
-        649,
-        700
+        573,
+        620,
+        650,
+        703
       ],
       "visibility": "clear"
     },
     {
       "id": "inventory_3",
-      "item_id": "paper",
+      "item_id": "match",
       "slot_index": 2,
       "bbox": [
-        670,
-        625,
-        745,
-        698
+        669,
+        624,
+        743,
+        700
       ],
       "visibility": "clear"
     }
@@ -242,15 +280,15 @@
   ],
   "interaction_targets": [
     {
-      "ref": "freezer",
+      "ref": "window_box",
       "status": "candidate"
     },
     {
-      "ref": "freezer_door",
+      "ref": "lower_tray",
       "status": "candidate"
     },
     {
-      "ref": "tray",
+      "ref": "recess_cover",
       "status": "candidate"
     },
     {
@@ -264,6 +302,30 @@
     {
       "ref": "inventory_3",
       "status": "candidate"
+    },
+    {
+      "ref": "lower_recess_1",
+      "status": "candidate"
+    },
+    {
+      "ref": "lower_recess_2",
+      "status": "candidate"
+    },
+    {
+      "ref": "lower_recess_3",
+      "status": "candidate"
+    },
+    {
+      "ref": "lower_recess_4",
+      "status": "candidate"
+    },
+    {
+      "ref": "lower_recess_5",
+      "status": "candidate"
+    },
+    {
+      "ref": "lower_recess_6",
+      "status": "candidate"
     }
   ],
   "coverage": {
@@ -272,7 +334,7 @@
     "ui_elements": "complete",
     "interaction_targets": "complete",
     "notes": [
-      "The red contents have a visible outline, but their identity is unclear."
+      "Some small fittings and recess boundaries overlap the lid and are not boxed individually."
     ]
   }
 }

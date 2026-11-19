@@ -1,5 +1,5 @@
 {
-  "image": "fixtures/screenshots/world01/living_room/fireplace/paper_use_message.jpg",
+  "image": "fixtures/screenshots/world01/living_room/fireplace/chess_piece_visible_in_ashes.jpg",
   "image_size": [
     1600,
     720
@@ -9,10 +9,10 @@
   "view_type": "closeup",
   "visit_id": null,
   "inventory": [
+    "colored_chips",
     "bottle",
-    "match",
-    "fuse",
-    "green_gloves"
+    "rope",
+    "match"
   ],
   "puzzle_kind": null,
   "hotspots": [
@@ -38,9 +38,13 @@
     }
   ],
   "review": {
-    "visit_id": "Archive filenames do not establish visit boundaries."
+    "visit_id": "Archive filenames do not establish visit boundaries.",
+    "state": "The item kind is supported by gameplay knowledge and its position by the visible frame."
   },
-  "source_image": "tricky doors ss/WhatsApp Image 2026-11-18 at 12.56.45.jpeg",
+  "source_image": "tricky doors ss/WhatsApp Image 2026-11-18 at 12.56.51 (7).jpeg",
+  "inventory_counts": {
+    "colored_chips": 3
+  },
   "objects": [
     {
       "id": "firebox",
@@ -65,61 +69,63 @@
       "visibility": "clear"
     },
     {
-      "id": "paper_like_fragment",
-      "kind": "unknown_object",
+      "id": "chess_piece",
+      "kind": "chess_piece",
       "bbox": [
-        892,
-        316,
-        1012,
-        376
+        931,
+        319,
+        970,
+        343
       ],
-      "visibility": "partial"
+      "visibility": "clear",
+      "parent_id": "firebox"
     }
   ],
   "inventory_detections": [
     {
       "id": "inventory_1",
-      "item_id": "bottle",
+      "item_id": "colored_chips",
       "slot_index": 0,
       "bbox": [
-        484,
+        473,
+        626,
+        557,
+        706
+      ],
+      "visibility": "clear",
+      "count": 3
+    },
+    {
+      "id": "inventory_2",
+      "item_id": "bottle",
+      "slot_index": 1,
+      "bbox": [
+        578,
         623,
-        555,
+        649,
         700
       ],
       "visibility": "clear"
     },
     {
-      "id": "inventory_2",
-      "item_id": "match",
-      "slot_index": 1,
-      "bbox": [
-        572,
-        593,
-        655,
-        685
-      ],
-      "visibility": "clear"
-    },
-    {
       "id": "inventory_3",
-      "item_id": "fuse",
+      "item_id": "rope",
       "slot_index": 2,
       "bbox": [
-        671,
-        625,
-        746,
+        667,
+        620,
+        744,
         703
       ],
       "visibility": "clear"
     },
     {
       "id": "inventory_4",
-      "item_id": "green_gloves",
+      "item_id": "match",
       "slot_index": 3,
       "bbox": [
-        764,
-        621,
+        763,
+        624,
         837,
         700
       ],
@@ -196,17 +202,6 @@
       ],
       "role": "region",
       "layer": "hud"
-    },
-    {
-      "id": "message_strip",
-      "bbox": [
-        0,
-        0,
-        1600,
-        50
-      ],
-      "role": "region",
-      "layer": "foreground"
     }
   ],
   "interaction_targets": [
@@ -229,6 +224,10 @@
     {
       "ref": "inventory_4",
       "status": "candidate"
+    },
+    {
+      "ref": "chess_piece",
+      "status": "candidate"
     }
   ],
   "coverage": {
@@ -237,7 +236,7 @@
     "ui_elements": "complete",
     "interaction_targets": "complete",
     "notes": [
-      "The fragment behind the grate has an approximate visible outline and unknown identity."
+      "The gold chess piece is visible among the ashes. The nearby red shape is unidentified."
     ]
   }
 }

@@ -40,7 +40,8 @@
     }
   ],
   "review": {
-    "visit_id": "Archive filenames do not establish visit boundaries."
+    "visit_id": "Archive filenames do not establish visit boundaries.",
+    "state": "A chess piece is visible in the inventory. The frame does not record its source or the collecting action."
   },
   "source_image": "tricky doors ss/WhatsApp Image 2026-11-18 at 12.56.51 (6).jpeg",
   "inventory_counts": {

@@ -37,7 +37,8 @@
     }
   ],
   "review": {
-    "visit_id": "Archive filenames do not establish visit boundaries."
+    "visit_id": "Archive filenames do not establish visit boundaries.",
+    "state": "A gold key is visible in the inventory and the corresponding tank spot is empty; this frame records no tap."
   },
   "source_image": "tricky doors ss/WhatsApp Image 2026-11-18 at 12.56.48 (1).jpeg",
   "objects": [

@@ -65,7 +65,7 @@
     },
     {
       "id": "green_object",
-      "kind": "tool_like_object",
+      "kind": "unknown_object",
       "bbox": [
         640,
         488,
