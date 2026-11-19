@@ -1,9 +1,14 @@
-"""Turns Actions into device calls (Member 5). Knows nothing about strategy."""
+"""Turns Actions into checked device calls. Knows nothing about strategy."""
 
 from __future__ import annotations
 
+from enum import Enum
+from subprocess import SubprocessError
+
 from tricky_doors.contracts.actions import Action, ActionKind
 from tricky_doors.contracts.observation import Observation
+from tricky_doors.core.frame import frame_size
+from tricky_doors.core.geometry import PixelPoint, ScreenGeometry
 from tricky_doors.core.protocols import Device
 
 
@@ -11,32 +16,74 @@ class ExecutionError(RuntimeError):
     pass
 
 
+class FrameGeometryError(ExecutionError):
+    """No usable frame geometry, or the planned geometry has changed."""
+
+
+class _ObservationSize(Enum):
+    UNSPECIFIED = 0
+
+
 class Executor:
     def __init__(self, device: Device) -> None:
         self.device = device
 
-    def run(self, action: Action, obs: Observation) -> None:
+    def run(
+        self,
+        action: Action,
+        obs: Observation,
+        *,
+        observed_size: PixelPoint | None | _ObservationSize = _ObservationSize.UNSPECIFIED,
+    ) -> None:
+        """Check coordinates against a fresh frame; optionally reject a stale observation."""
         k = action.kind
+        if k == ActionKind.WAIT:
+            return
+        if k == ActionKind.BACK:
+            raise NotImplementedError("Member 5: map BACK to the game's back control / adb keyevent 4")
+
+        geometry = self._geometry(observed_size)
         if k == ActionKind.TAP:
-            self.device.tap(*self._xy(action, obs))
+            self.device.tap(*self._xy(action, obs, geometry))
         elif k == ActionKind.USE_ITEM:
             item = next((i for i in obs.inventory if i.id == action.item), None)
             if item is None:
                 raise ExecutionError(f"item '{action.item}' not in inventory")
-            self.device.tap(*item.xy)
-            self.device.tap(*self._xy(action, obs))
-        elif k == ActionKind.SWIPE and action.xy and action.xy2:
-            self.device.swipe(*action.xy, *action.xy2)
-        elif k == ActionKind.WAIT:
-            pass
-        elif k == ActionKind.BACK:
-            raise NotImplementedError("Member 5: map BACK to the game's back control / adb keyevent 4")
+            item_xy = self._checked(item.xy, geometry, "inventory point")
+            target_xy = self._xy(action, obs, geometry)
+            self.device.tap(*item_xy)
+            self.device.tap(*target_xy)
+        elif k == ActionKind.SWIPE:
+            start = self._checked(action.xy, geometry, "swipe start")
+            end = self._checked(action.xy2, geometry, "swipe end")
+            self.device.swipe(*start, *end)
+
+    def _geometry(self, observed_size: PixelPoint | None | _ObservationSize) -> ScreenGeometry:
+        if observed_size is None:
+            raise FrameGeometryError("observation frame dimensions are unknown")
+        try:
+            size = frame_size(self.device.screenshot())
+        except (OSError, SubprocessError) as exc:
+            raise FrameGeometryError("could not capture current frame dimensions") from exc
+        if size is None:
+            raise FrameGeometryError("current frame dimensions are unknown")
+        if observed_size is not _ObservationSize.UNSPECIFIED and size != observed_size:
+            raise FrameGeometryError(f"frame size changed from {observed_size} to {size}; recapture and replan")
+        return ScreenGeometry(size)
 
     @staticmethod
-    def _xy(action: Action, obs: Observation) -> tuple[int, int]:
-        if action.xy:
-            return action.xy
+    def _checked(point: PixelPoint | None, geometry: ScreenGeometry, label: str) -> PixelPoint:
+        if point is None or not geometry.contains_point(point):
+            raise ExecutionError(f"{label} outside current frame: {point}")
+        return point
+
+    @classmethod
+    def _xy(cls, action: Action, obs: Observation, geometry: ScreenGeometry) -> PixelPoint:
+        if action.xy is not None:
+            return cls._checked(action.xy, geometry, "target point")
         h = next((h for h in obs.hotspots if h.id == action.target), None)
         if h is None:
             raise ExecutionError(f"hotspot '{action.target}' not on screen")
+        if not geometry.contains_bbox(h.bbox):
+            raise ExecutionError(f"hotspot '{h.id}' box outside current frame: {h.bbox}")
         return h.center

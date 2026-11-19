@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+from tricky_doors.core.frame import frame_size
 from tricky_doors.core.registries import DEVICES
 
 
@@ -17,7 +18,10 @@ class ReplayDevice:
         self.taps: list[tuple[int, int]] = []
 
     def size(self) -> tuple[int, int]:
-        return 1080, 1920
+        size = frame_size(self.screenshot())
+        if size is None:
+            raise ValueError("replay has no readable frame dimensions")
+        return size
 
     def screenshot(self) -> Path | None:
         return self.files[self.i] if self.files else None

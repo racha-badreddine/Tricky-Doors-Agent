@@ -8,8 +8,9 @@ from pathlib import Path
 from tricky_doors.app.build import Components
 from tricky_doors.contracts.skill import Event, Termination
 from tricky_doors.core.config import AppConfig
+from tricky_doors.core.frame import frame_size
 from tricky_doors.execution.capture import stable_frame
-from tricky_doors.execution.executor import ExecutionError, Executor
+from tricky_doors.execution.executor import ExecutionError, Executor, FrameGeometryError
 from tricky_doors.execution.verifier import build_feedback
 from tricky_doors.strategy.episode_log import EpisodeLog
 from tricky_doors.strategy.goal_manager import GoalManager
@@ -35,7 +36,8 @@ class Agent:
         self.log = EpisodeLog(log_path)
 
     def _observe(self, step: int):
-        return self.p.perceiver.observe(stable_frame(self.p.device), step)
+        frame = stable_frame(self.p.device)
+        return self.p.perceiver.observe(frame, step), frame_size(frame)
 
     def run(self) -> EpisodeResult:
         p, world = self.p, self.p.world
@@ -43,23 +45,30 @@ class Agent:
         event: Event | None = Event.START
         step = 0
         world.start_episode()
-        obs = self._observe(step)
+        obs, observed_size = self._observe(step)
         world.update(observation=obs)
         while step < self.cfg.run.max_steps and not p.device.is_done():
             goal = self.goals.current(world)
             sel = p.router.select(world, goal, event)
             proposal = sel.skill.propose(world, goal)
+            proposal_size = observed_size
             counts[sel.skill.name] = counts.get(sel.skill.name, 0) + 1
             event, term = None, Termination.CONTINUE
             for action in proposal.actions:
                 step += 1
                 try:
-                    self.executor.run(action, obs)
+                    self.executor.run(action, obs, observed_size=proposal_size)
+                except FrameGeometryError as e:
+                    self.log.write(step=step, skill=sel.skill.name, error=str(e))
+                    obs, observed_size = self._observe(step)
+                    world.update(observation=obs)
+                    event = Event.NEW_INFO
+                    break
                 except (ExecutionError, NotImplementedError) as e:
                     self.log.write(step=step, skill=sel.skill.name, error=str(e))
                     event = Event.SKILL_FAILED
                     break
-                after = self._observe(step)
+                after, observed_size = self._observe(step)
                 fb = build_feedback(step, action, obs, after)
                 world.update(observation=after, feedback=fb)
                 term = sel.skill.check_termination(world, fb)
@@ -71,6 +80,9 @@ class Agent:
                     event = Event.NEW_INFO
                 obs = after
                 if p.device.is_done():
+                    break
+                if observed_size != proposal_size:
+                    event = Event.NEW_INFO
                     break
             if term == Termination.FAILED:
                 event = event or Event.SKILL_FAILED

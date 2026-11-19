@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from tricky_doors.contracts.observation import Observation
+from tricky_doors.core.frame import frame_size
 from tricky_doors.core.registries import PERCEIVERS
 
 from .interface import Extractor
@@ -29,7 +30,7 @@ class VisionPerceiver:
             obs.puzzle_kind = part.puzzle_kind or obs.puzzle_kind
             obs.puzzle_state = part.puzzle_state or obs.puzzle_state
             obs.confidence = min(obs.confidence, part.confidence)
-        problems = validate(obs)
+        problems = validate(obs, frame_size(frame))
         if problems:
             obs.confidence = min(obs.confidence, 0.3)
             obs.texts.append("VALIDATION: " + "; ".join(problems))
