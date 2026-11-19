@@ -1,0 +1,179 @@
+{
+  "image": "fixtures/screenshots/world01/living_room/window_box/magnet_pickup.jpg",
+  "image_size": [
+    1600,
+    720
+  ],
+  "scene_id": "world01_living_room_window_box",
+  "room_id": "living_room",
+  "view_type": "closeup",
+  "visit_id": null,
+  "inventory": [
+    "bottle",
+    "rope",
+    "match"
+  ],
+  "puzzle_kind": null,
+  "hotspots": [],
+  "review": {
+    "visit_id": "Archive filenames do not establish visit boundaries.",
+    "hotspots": "Item overlay covers or disables underlying targets."
+  },
+  "source_image": "tricky doors ss/WhatsApp Image 2026-11-18 at 12.56.48 (4).jpeg",
+  "objects": [
+    {
+      "id": "window_box",
+      "kind": "container",
+      "bbox": [
+        648,
+        400,
+        960,
+        524
+      ],
+      "visibility": "partial"
+    },
+    {
+      "id": "magnet_icon",
+      "kind": "pickup_item",
+      "bbox": [
+        764,
+        254,
+        833,
+        327
+      ],
+      "visibility": "clear"
+    }
+  ],
+  "inventory_detections": [
+    {
+      "id": "inventory_1",
+      "item_id": "bottle",
+      "slot_index": 0,
+      "bbox": [
+        484,
+        623,
+        555,
+        700
+      ],
+      "visibility": "clear"
+    },
+    {
+      "id": "inventory_2",
+      "item_id": "rope",
+      "slot_index": 1,
+      "bbox": [
+        573,
+        620,
+        650,
+        703
+      ],
+      "visibility": "clear"
+    },
+    {
+      "id": "inventory_3",
+      "item_id": "match",
+      "slot_index": 2,
+      "bbox": [
+        669,
+        624,
+        743,
+        700
+      ],
+      "visibility": "clear"
+    }
+  ],
+  "ui_elements": [
+    {
+      "id": "menu",
+      "bbox": [
+        116,
+        631,
+        198,
+        709
+      ],
+      "role": "control",
+      "layer": "background",
+      "state": "unknown"
+    },
+    {
+      "id": "back",
+      "bbox": [
+        1440,
+        631,
+        1522,
+        709
+      ],
+      "role": "control",
+      "layer": "background",
+      "state": "unknown"
+    },
+    {
+      "id": "currency_hud",
+      "bbox": [
+        1454,
+        0,
+        1589,
+        50
+      ],
+      "role": "indicator",
+      "layer": "background"
+    },
+    {
+      "id": "currency_plus",
+      "bbox": [
+        1539,
+        3,
+        1584,
+        48
+      ],
+      "role": "control",
+      "layer": "background",
+      "state": "unknown"
+    },
+    {
+      "id": "hint",
+      "bbox": [
+        1268,
+        630,
+        1347,
+        710
+      ],
+      "role": "control",
+      "layer": "background",
+      "state": "unknown"
+    },
+    {
+      "id": "inventory_strip",
+      "bbox": [
+        446,
+        600,
+        1153,
+        720
+      ],
+      "role": "region",
+      "layer": "background"
+    },
+    {
+      "id": "dialog",
+      "bbox": [
+        624,
+        116,
+        972,
+        404
+      ],
+      "role": "region",
+      "layer": "foreground"
+    }
+  ],
+  "interaction_targets": [],
+  "coverage": {
+    "objects": "partial",
+    "inventory_detections": "complete",
+    "ui_elements": "partial",
+    "interaction_targets": "occluded",
+    "notes": [
+      "Only the exposed part of the box below the pickup dialog is boxed.",
+      "Background controls remain visible; their availability under the overlay is unknown."
+    ]
+  }
+}

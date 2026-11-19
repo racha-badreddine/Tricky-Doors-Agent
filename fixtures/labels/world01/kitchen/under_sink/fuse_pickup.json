@@ -1,0 +1,201 @@
+{
+  "image": "fixtures/screenshots/world01/kitchen/under_sink/fuse_pickup.jpg",
+  "image_size": [
+    1600,
+    720
+  ],
+  "scene_id": "world01_kitchen_under_sink",
+  "room_id": "kitchen",
+  "view_type": "closeup",
+  "visit_id": null,
+  "inventory": [
+    "bottle",
+    "match",
+    "paper"
+  ],
+  "puzzle_kind": null,
+  "hotspots": [],
+  "review": {
+    "visit_id": "Archive filenames do not establish visit boundaries.",
+    "hotspots": "Item overlay covers or disables underlying targets."
+  },
+  "source_image": "tricky doors ss/WhatsApp Image 2026-11-18 at 12.56.45 (3).jpeg",
+  "objects": [
+    {
+      "id": "bin",
+      "kind": "container",
+      "bbox": [
+        888,
+        188,
+        1312,
+        628
+      ],
+      "visibility": "partial"
+    },
+    {
+      "id": "drain_pipe",
+      "kind": "pipe",
+      "bbox": [
+        956,
+        56,
+        1096,
+        196
+      ],
+      "visibility": "partial"
+    },
+    {
+      "id": "water_valve",
+      "kind": "valve",
+      "bbox": [
+        572,
+        408,
+        636,
+        556
+      ],
+      "visibility": "clear"
+    },
+    {
+      "id": "fuse_icon",
+      "kind": "pickup_item",
+      "bbox": [
+        768,
+        260,
+        848,
+        344
+      ],
+      "visibility": "clear"
+    }
+  ],
+  "inventory_detections": [
+    {
+      "id": "inventory_1",
+      "item_id": "bottle",
+      "slot_index": 0,
+      "bbox": [
+        484,
+        623,
+        555,
+        700
+      ],
+      "visibility": "clear"
+    },
+    {
+      "id": "inventory_2",
+      "item_id": "match",
+      "slot_index": 1,
+      "bbox": [
+        575,
+        624,
+        649,
+        700
+      ],
+      "visibility": "clear"
+    },
+    {
+      "id": "inventory_3",
+      "item_id": "paper",
+      "slot_index": 2,
+      "bbox": [
+        670,
+        625,
+        745,
+        698
+      ],
+      "visibility": "clear"
+    }
+  ],
+  "ui_elements": [
+    {
+      "id": "menu",
+      "bbox": [
+        116,
+        631,
+        198,
+        709
+      ],
+      "role": "control",
+      "layer": "background",
+      "state": "unknown"
+    },
+    {
+      "id": "back",
+      "bbox": [
+        1440,
+        631,
+        1522,
+        709
+      ],
+      "role": "control",
+      "layer": "background",
+      "state": "unknown"
+    },
+    {
+      "id": "currency_hud",
+      "bbox": [
+        1454,
+        0,
+        1589,
+        50
+      ],
+      "role": "indicator",
+      "layer": "background"
+    },
+    {
+      "id": "currency_plus",
+      "bbox": [
+        1539,
+        3,
+        1584,
+        48
+      ],
+      "role": "control",
+      "layer": "background",
+      "state": "unknown"
+    },
+    {
+      "id": "hint",
+      "bbox": [
+        1268,
+        630,
+        1347,
+        710
+      ],
+      "role": "control",
+      "layer": "background",
+      "state": "unknown"
+    },
+    {
+      "id": "inventory_strip",
+      "bbox": [
+        446,
+        600,
+        1153,
+        720
+      ],
+      "role": "region",
+      "layer": "background"
+    },
+    {
+      "id": "dialog",
+      "bbox": [
+        628,
+        120,
+        972,
+        404
+      ],
+      "role": "region",
+      "layer": "foreground"
+    }
+  ],
+  "interaction_targets": [],
+  "coverage": {
+    "objects": "partial",
+    "inventory_detections": "complete",
+    "ui_elements": "partial",
+    "interaction_targets": "occluded",
+    "notes": [
+      "The pickup dialog obscures portions of the drain pipe and bin.",
+      "Background controls remain visible; their availability under the overlay is unknown."
+    ]
+  }
+}

@@ -1,0 +1,236 @@
+{
+  "image": "fixtures/screenshots/world01/living_room/fireplace/match_use_message.jpg",
+  "image_size": [
+    1600,
+    720
+  ],
+  "scene_id": "world01_living_room_fireplace",
+  "room_id": "living_room",
+  "view_type": "closeup",
+  "visit_id": null,
+  "inventory": [
+    "colored_chips",
+    "bottle",
+    "rope",
+    "match"
+  ],
+  "puzzle_kind": null,
+  "hotspots": [
+    {
+      "id": "menu",
+      "kind": "ui",
+      "bbox": [
+        116,
+        631,
+        198,
+        709
+      ]
+    },
+    {
+      "id": "back",
+      "kind": "ui",
+      "bbox": [
+        1440,
+        631,
+        1522,
+        709
+      ]
+    }
+  ],
+  "review": {
+    "visit_id": "Archive filenames do not establish visit boundaries."
+  },
+  "source_image": "tricky doors ss/WhatsApp Image 2026-11-18 at 12.56.50 (5).jpeg",
+  "inventory_counts": {
+    "colored_chips": 4
+  },
+  "objects": [
+    {
+      "id": "firebox",
+      "kind": "compartment",
+      "bbox": [
+        552,
+        44,
+        1132,
+        456
+      ],
+      "visibility": "partial"
+    },
+    {
+      "id": "grate",
+      "kind": "grate",
+      "bbox": [
+        468,
+        280,
+        1132,
+        556
+      ],
+      "visibility": "clear"
+    }
+  ],
+  "inventory_detections": [
+    {
+      "id": "inventory_1",
+      "item_id": "colored_chips",
+      "slot_index": 0,
+      "bbox": [
+        473,
+        626,
+        557,
+        706
+      ],
+      "visibility": "clear",
+      "count": 4
+    },
+    {
+      "id": "inventory_2",
+      "item_id": "bottle",
+      "slot_index": 1,
+      "bbox": [
+        578,
+        623,
+        649,
+        700
+      ],
+      "visibility": "clear"
+    },
+    {
+      "id": "inventory_3",
+      "item_id": "rope",
+      "slot_index": 2,
+      "bbox": [
+        667,
+        620,
+        744,
+        703
+      ],
+      "visibility": "clear"
+    },
+    {
+      "id": "inventory_4",
+      "item_id": "match",
+      "slot_index": 3,
+      "bbox": [
+        760,
+        593,
+        843,
+        685
+      ],
+      "visibility": "clear"
+    }
+  ],
+  "ui_elements": [
+    {
+      "id": "menu",
+      "bbox": [
+        116,
+        631,
+        198,
+        709
+      ],
+      "role": "control",
+      "layer": "hud",
+      "state": "unknown"
+    },
+    {
+      "id": "back",
+      "bbox": [
+        1440,
+        631,
+        1522,
+        709
+      ],
+      "role": "control",
+      "layer": "hud",
+      "state": "unknown"
+    },
+    {
+      "id": "currency_hud",
+      "bbox": [
+        1454,
+        0,
+        1589,
+        50
+      ],
+      "role": "indicator",
+      "layer": "hud"
+    },
+    {
+      "id": "currency_plus",
+      "bbox": [
+        1539,
+        3,
+        1584,
+        48
+      ],
+      "role": "control",
+      "layer": "hud",
+      "state": "unknown"
+    },
+    {
+      "id": "hint",
+      "bbox": [
+        1268,
+        630,
+        1347,
+        710
+      ],
+      "role": "control",
+      "layer": "hud",
+      "state": "unknown"
+    },
+    {
+      "id": "inventory_strip",
+      "bbox": [
+        446,
+        600,
+        1153,
+        720
+      ],
+      "role": "region",
+      "layer": "hud"
+    },
+    {
+      "id": "message_strip",
+      "bbox": [
+        0,
+        0,
+        1600,
+        50
+      ],
+      "role": "region",
+      "layer": "foreground"
+    }
+  ],
+  "interaction_targets": [
+    {
+      "ref": "grate",
+      "status": "candidate"
+    },
+    {
+      "ref": "inventory_1",
+      "status": "candidate"
+    },
+    {
+      "ref": "inventory_2",
+      "status": "candidate"
+    },
+    {
+      "ref": "inventory_3",
+      "status": "candidate"
+    },
+    {
+      "ref": "inventory_4",
+      "status": "candidate"
+    }
+  ],
+  "coverage": {
+    "objects": "partial",
+    "inventory_detections": "complete",
+    "ui_elements": "complete",
+    "interaction_targets": "complete",
+    "notes": [
+      "The grate is visible; small objects behind it are indistinct."
+    ]
+  }
+}

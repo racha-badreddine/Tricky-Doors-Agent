@@ -1,0 +1,164 @@
+{
+  "image": "fixtures/screenshots/world01/living_room/overview/dark_empty_inventory.jpg",
+  "image_size": [
+    1600,
+    720
+  ],
+  "scene_id": "world01_living_room_overview",
+  "room_id": "living_room",
+  "view_type": "room",
+  "visit_id": null,
+  "inventory": [],
+  "puzzle_kind": null,
+  "hotspots": [
+    {
+      "id": "menu",
+      "kind": "ui",
+      "bbox": [
+        116,
+        631,
+        198,
+        709
+      ]
+    }
+  ],
+  "review": {
+    "visit_id": "Archive filenames do not establish visit boundaries.",
+    "hotspots": "Room is dark; object targets need manual confirmation."
+  },
+  "source_image": "tricky doors ss/WhatsApp Image 2026-11-18 at 12.56.53 (3).jpeg",
+  "objects": [
+    {
+      "id": "window",
+      "kind": "window",
+      "bbox": [
+        512,
+        64,
+        696,
+        252
+      ],
+      "visibility": "clear"
+    },
+    {
+      "id": "aquarium",
+      "kind": "aquarium",
+      "bbox": [
+        324,
+        156,
+        460,
+        260
+      ],
+      "visibility": "partial"
+    },
+    {
+      "id": "fireplace",
+      "kind": "fireplace",
+      "bbox": [
+        736,
+        112,
+        948,
+        320
+      ],
+      "visibility": "partial"
+    }
+  ],
+  "inventory_detections": [],
+  "ui_elements": [
+    {
+      "id": "menu",
+      "bbox": [
+        116,
+        631,
+        198,
+        709
+      ],
+      "role": "control",
+      "layer": "hud",
+      "state": "unknown"
+    },
+    {
+      "id": "back",
+      "bbox": [
+        1440,
+        631,
+        1522,
+        709
+      ],
+      "role": "control",
+      "layer": "hud",
+      "state": "unknown"
+    },
+    {
+      "id": "currency_hud",
+      "bbox": [
+        1454,
+        0,
+        1589,
+        50
+      ],
+      "role": "indicator",
+      "layer": "hud"
+    },
+    {
+      "id": "currency_plus",
+      "bbox": [
+        1539,
+        3,
+        1584,
+        48
+      ],
+      "role": "control",
+      "layer": "hud",
+      "state": "unknown"
+    },
+    {
+      "id": "hint",
+      "bbox": [
+        1268,
+        630,
+        1347,
+        710
+      ],
+      "role": "control",
+      "layer": "hud",
+      "state": "unknown"
+    },
+    {
+      "id": "inventory_strip",
+      "bbox": [
+        446,
+        600,
+        1153,
+        720
+      ],
+      "role": "region",
+      "layer": "hud"
+    },
+    {
+      "id": "message_strip",
+      "bbox": [
+        0,
+        0,
+        1600,
+        50
+      ],
+      "role": "region",
+      "layer": "foreground"
+    }
+  ],
+  "interaction_targets": [
+    {
+      "ref": "window",
+      "status": "candidate"
+    }
+  ],
+  "coverage": {
+    "objects": "partial",
+    "inventory_detections": "complete",
+    "ui_elements": "complete",
+    "interaction_targets": "partial",
+    "notes": [
+      "Door, floor and right-wall details are poorly lit and left unboxed."
+    ]
+  }
+}
