@@ -1,0 +1,1 @@
+The agent will be running on a PC while adb is controlling the Android device. This does not necessarily mean we are accessing the adb over the PC, we can run adb on a device using Shizuku and make the device send its results back to the PC. In the end we will be having a set of adb commands achieving our goals.
