@@ -1,0 +1,349 @@
+{
+  "image": "fixtures/screenshots/world01/living_room/colored_chip_board/active.jpg",
+  "image_size": [
+    1600,
+    720
+  ],
+  "scene_id": "world01_living_room_colored_chip_board",
+  "room_id": "living_room",
+  "view_type": "puzzle",
+  "visit_id": null,
+  "inventory": null,
+  "puzzle_kind": "color_chip_placement",
+  "hotspots": [
+    {
+      "id": "menu",
+      "kind": "ui",
+      "bbox": [
+        116,
+        631,
+        198,
+        709
+      ]
+    },
+    {
+      "id": "back",
+      "kind": "ui",
+      "bbox": [
+        1440,
+        631,
+        1522,
+        709
+      ]
+    }
+  ],
+  "review": {
+    "visit_id": "Archive filenames do not establish visit boundaries.",
+    "inventory": "Puzzle UI hides the inventory strip."
+  },
+  "source_image": "tricky doors ss/WhatsApp Image 2026-11-18 at 12.56.50.jpeg",
+  "objects": [
+    {
+      "id": "chip_board",
+      "kind": "puzzle_board",
+      "bbox": [
+        168,
+        0,
+        1432,
+        652
+      ],
+      "visibility": "clear"
+    },
+    {
+      "id": "socket_purple",
+      "kind": "slot",
+      "bbox": [
+        488,
+        0,
+        632,
+        128
+      ],
+      "visibility": "partial",
+      "parent_id": "chip_board",
+      "slot_index": 0
+    },
+    {
+      "id": "purple_chip",
+      "kind": "token",
+      "bbox": [
+        504,
+        8,
+        616,
+        112
+      ],
+      "visibility": "partial",
+      "parent_id": "socket_purple",
+      "color": "purple"
+    },
+    {
+      "id": "socket_top_right",
+      "kind": "slot",
+      "bbox": [
+        960,
+        0,
+        1108,
+        128
+      ],
+      "visibility": "partial",
+      "parent_id": "chip_board",
+      "slot_index": 1
+    },
+    {
+      "id": "socket_blue",
+      "kind": "slot",
+      "bbox": [
+        264,
+        212,
+        408,
+        348
+      ],
+      "visibility": "clear",
+      "parent_id": "chip_board",
+      "slot_index": 2
+    },
+    {
+      "id": "blue_chip",
+      "kind": "token",
+      "bbox": [
+        280,
+        220,
+        392,
+        332
+      ],
+      "visibility": "clear",
+      "parent_id": "socket_blue",
+      "color": "blue"
+    },
+    {
+      "id": "socket_orange",
+      "kind": "slot",
+      "bbox": [
+        1180,
+        212,
+        1320,
+        348
+      ],
+      "visibility": "clear",
+      "parent_id": "chip_board",
+      "slot_index": 3
+    },
+    {
+      "id": "orange_chip",
+      "kind": "token",
+      "bbox": [
+        1196,
+        220,
+        1304,
+        332
+      ],
+      "visibility": "clear",
+      "parent_id": "socket_orange",
+      "color": "orange"
+    },
+    {
+      "id": "socket_yellow",
+      "kind": "slot",
+      "bbox": [
+        488,
+        448,
+        628,
+        588
+      ],
+      "visibility": "clear",
+      "parent_id": "chip_board",
+      "slot_index": 4
+    },
+    {
+      "id": "yellow_chip",
+      "kind": "token",
+      "bbox": [
+        504,
+        456,
+        612,
+        572
+      ],
+      "visibility": "clear",
+      "parent_id": "socket_yellow",
+      "color": "yellow"
+    },
+    {
+      "id": "socket_green",
+      "kind": "slot",
+      "bbox": [
+        960,
+        448,
+        1104,
+        588
+      ],
+      "visibility": "clear",
+      "parent_id": "chip_board",
+      "slot_index": 5
+    },
+    {
+      "id": "green_chip",
+      "kind": "token",
+      "bbox": [
+        976,
+        456,
+        1088,
+        572
+      ],
+      "visibility": "clear",
+      "parent_id": "socket_green",
+      "color": "green"
+    }
+  ],
+  "inventory_detections": [],
+  "ui_elements": [
+    {
+      "id": "menu",
+      "bbox": [
+        116,
+        631,
+        198,
+        709
+      ],
+      "role": "control",
+      "layer": "hud",
+      "state": "unknown"
+    },
+    {
+      "id": "back",
+      "bbox": [
+        1440,
+        631,
+        1522,
+        709
+      ],
+      "role": "control",
+      "layer": "hud",
+      "state": "unknown"
+    },
+    {
+      "id": "currency_hud",
+      "bbox": [
+        1454,
+        0,
+        1589,
+        50
+      ],
+      "role": "indicator",
+      "layer": "hud"
+    },
+    {
+      "id": "currency_plus",
+      "bbox": [
+        1539,
+        3,
+        1584,
+        48
+      ],
+      "role": "control",
+      "layer": "hud",
+      "state": "unknown"
+    },
+    {
+      "id": "puzzle_left_control",
+      "bbox": [
+        518,
+        627,
+        596,
+        712
+      ],
+      "role": "control",
+      "layer": "hud",
+      "state": "unknown"
+    },
+    {
+      "id": "puzzle_help",
+      "bbox": [
+        1004,
+        626,
+        1080,
+        712
+      ],
+      "role": "control",
+      "layer": "hud",
+      "state": "unknown"
+    },
+    {
+      "id": "puzzle_right_control",
+      "bbox": [
+        1268,
+        628,
+        1344,
+        711
+      ],
+      "role": "control",
+      "layer": "hud",
+      "state": "unknown"
+    },
+    {
+      "id": "puzzle_status_panel",
+      "bbox": [
+        595,
+        630,
+        1006,
+        720
+      ],
+      "role": "region",
+      "layer": "hud"
+    }
+  ],
+  "interaction_targets": [
+    {
+      "ref": "socket_purple",
+      "status": "candidate"
+    },
+    {
+      "ref": "purple_chip",
+      "status": "candidate"
+    },
+    {
+      "ref": "socket_top_right",
+      "status": "candidate"
+    },
+    {
+      "ref": "socket_blue",
+      "status": "candidate"
+    },
+    {
+      "ref": "blue_chip",
+      "status": "candidate"
+    },
+    {
+      "ref": "socket_orange",
+      "status": "candidate"
+    },
+    {
+      "ref": "orange_chip",
+      "status": "candidate"
+    },
+    {
+      "ref": "socket_yellow",
+      "status": "candidate"
+    },
+    {
+      "ref": "yellow_chip",
+      "status": "candidate"
+    },
+    {
+      "ref": "socket_green",
+      "status": "candidate"
+    },
+    {
+      "ref": "green_chip",
+      "status": "candidate"
+    }
+  ],
+  "coverage": {
+    "objects": "partial",
+    "inventory_detections": "occluded",
+    "ui_elements": "complete",
+    "interaction_targets": "complete",
+    "notes": [
+      "The upper sockets touch the frame edge; only visible portions are boxed.",
+      "The puzzle UI covers the inventory strip."
+    ]
+  }
+}

@@ -1,0 +1,929 @@
+{
+  "image": "fixtures/screenshots/world01/kitchen/under_sink/water_supply/pipes_and_valves.jpg",
+  "image_size": [
+    1600,
+    720
+  ],
+  "scene_id": "world01_kitchen_under_sink_water_supply",
+  "room_id": "kitchen",
+  "view_type": "puzzle",
+  "visit_id": null,
+  "inventory": [
+    "bottle",
+    "match",
+    "paper"
+  ],
+  "puzzle_kind": "pipe_rotation",
+  "hotspots": [
+    {
+      "id": "menu",
+      "kind": "ui",
+      "bbox": [
+        116,
+        631,
+        198,
+        709
+      ]
+    },
+    {
+      "id": "back",
+      "kind": "ui",
+      "bbox": [
+        1440,
+        631,
+        1522,
+        709
+      ]
+    }
+  ],
+  "review": {
+    "visit_id": "Archive filenames do not establish visit boundaries.",
+    "state": "A slotted fitting is visible. The missing-part message does not establish which fitting takes the part."
+  },
+  "source_image": "tricky doors ss/WhatsApp Image 2026-11-18 at 12.56.46 (1).jpeg",
+  "objects": [
+    {
+      "id": "pipe_board",
+      "kind": "puzzle_board",
+      "bbox": [
+        80,
+        40,
+        1524,
+        604
+      ],
+      "visibility": "partial"
+    },
+    {
+      "id": "pipe_0_0",
+      "kind": "pipe_cell",
+      "bbox": [
+        100,
+        56,
+        256,
+        152
+      ],
+      "visibility": "partial",
+      "parent_id": "pipe_board",
+      "row": 0,
+      "col": 0
+    },
+    {
+      "id": "pipe_0_1",
+      "kind": "pipe_cell",
+      "bbox": [
+        256,
+        56,
+        412,
+        152
+      ],
+      "visibility": "partial",
+      "parent_id": "pipe_board",
+      "row": 0,
+      "col": 1
+    },
+    {
+      "id": "pipe_0_2",
+      "kind": "pipe_cell",
+      "bbox": [
+        412,
+        56,
+        572,
+        152
+      ],
+      "visibility": "partial",
+      "parent_id": "pipe_board",
+      "row": 0,
+      "col": 2
+    },
+    {
+      "id": "pipe_0_3",
+      "kind": "pipe_cell",
+      "bbox": [
+        572,
+        56,
+        728,
+        152
+      ],
+      "visibility": "partial",
+      "parent_id": "pipe_board",
+      "row": 0,
+      "col": 3
+    },
+    {
+      "id": "pipe_0_4",
+      "kind": "pipe_cell",
+      "bbox": [
+        728,
+        56,
+        888,
+        152
+      ],
+      "visibility": "partial",
+      "parent_id": "pipe_board",
+      "row": 0,
+      "col": 4
+    },
+    {
+      "id": "pipe_0_5",
+      "kind": "pipe_cell",
+      "bbox": [
+        888,
+        56,
+        1044,
+        152
+      ],
+      "visibility": "partial",
+      "parent_id": "pipe_board",
+      "row": 0,
+      "col": 5
+    },
+    {
+      "id": "pipe_0_6",
+      "kind": "pipe_cell",
+      "bbox": [
+        1044,
+        56,
+        1200,
+        152
+      ],
+      "visibility": "partial",
+      "parent_id": "pipe_board",
+      "row": 0,
+      "col": 6
+    },
+    {
+      "id": "pipe_0_7",
+      "kind": "pipe_cell",
+      "bbox": [
+        1200,
+        56,
+        1356,
+        152
+      ],
+      "visibility": "partial",
+      "parent_id": "pipe_board",
+      "row": 0,
+      "col": 7
+    },
+    {
+      "id": "pipe_0_8",
+      "kind": "pipe_cell",
+      "bbox": [
+        1356,
+        56,
+        1516,
+        152
+      ],
+      "visibility": "partial",
+      "parent_id": "pipe_board",
+      "row": 0,
+      "col": 8
+    },
+    {
+      "id": "pipe_1_0",
+      "kind": "pipe_cell",
+      "bbox": [
+        100,
+        152,
+        256,
+        300
+      ],
+      "visibility": "clear",
+      "parent_id": "pipe_board",
+      "row": 1,
+      "col": 0
+    },
+    {
+      "id": "pipe_1_1",
+      "kind": "pipe_cell",
+      "bbox": [
+        256,
+        152,
+        412,
+        300
+      ],
+      "visibility": "clear",
+      "parent_id": "pipe_board",
+      "row": 1,
+      "col": 1
+    },
+    {
+      "id": "pipe_1_2",
+      "kind": "pipe_cell",
+      "bbox": [
+        412,
+        152,
+        572,
+        300
+      ],
+      "visibility": "clear",
+      "parent_id": "pipe_board",
+      "row": 1,
+      "col": 2
+    },
+    {
+      "id": "pipe_1_3",
+      "kind": "pipe_cell",
+      "bbox": [
+        572,
+        152,
+        728,
+        300
+      ],
+      "visibility": "clear",
+      "parent_id": "pipe_board",
+      "row": 1,
+      "col": 3
+    },
+    {
+      "id": "pipe_1_4",
+      "kind": "pipe_cell",
+      "bbox": [
+        728,
+        152,
+        888,
+        300
+      ],
+      "visibility": "clear",
+      "parent_id": "pipe_board",
+      "row": 1,
+      "col": 4
+    },
+    {
+      "id": "pipe_1_5",
+      "kind": "pipe_cell",
+      "bbox": [
+        888,
+        152,
+        1044,
+        300
+      ],
+      "visibility": "clear",
+      "parent_id": "pipe_board",
+      "row": 1,
+      "col": 5
+    },
+    {
+      "id": "pipe_1_6",
+      "kind": "pipe_cell",
+      "bbox": [
+        1044,
+        152,
+        1200,
+        300
+      ],
+      "visibility": "clear",
+      "parent_id": "pipe_board",
+      "row": 1,
+      "col": 6
+    },
+    {
+      "id": "pipe_1_7",
+      "kind": "pipe_cell",
+      "bbox": [
+        1200,
+        152,
+        1356,
+        300
+      ],
+      "visibility": "clear",
+      "parent_id": "pipe_board",
+      "row": 1,
+      "col": 7
+    },
+    {
+      "id": "pipe_1_8",
+      "kind": "pipe_cell",
+      "bbox": [
+        1356,
+        152,
+        1516,
+        300
+      ],
+      "visibility": "clear",
+      "parent_id": "pipe_board",
+      "row": 1,
+      "col": 8
+    },
+    {
+      "id": "pipe_2_0",
+      "kind": "pipe_cell",
+      "bbox": [
+        100,
+        300,
+        256,
+        448
+      ],
+      "visibility": "clear",
+      "parent_id": "pipe_board",
+      "row": 2,
+      "col": 0
+    },
+    {
+      "id": "pipe_2_1",
+      "kind": "pipe_cell",
+      "bbox": [
+        256,
+        300,
+        412,
+        448
+      ],
+      "visibility": "clear",
+      "parent_id": "pipe_board",
+      "row": 2,
+      "col": 1
+    },
+    {
+      "id": "pipe_2_2",
+      "kind": "pipe_cell",
+      "bbox": [
+        412,
+        300,
+        572,
+        448
+      ],
+      "visibility": "clear",
+      "parent_id": "pipe_board",
+      "row": 2,
+      "col": 2
+    },
+    {
+      "id": "pipe_2_3",
+      "kind": "pipe_cell",
+      "bbox": [
+        572,
+        300,
+        728,
+        448
+      ],
+      "visibility": "clear",
+      "parent_id": "pipe_board",
+      "row": 2,
+      "col": 3
+    },
+    {
+      "id": "pipe_2_4",
+      "kind": "pipe_cell",
+      "bbox": [
+        728,
+        300,
+        888,
+        448
+      ],
+      "visibility": "clear",
+      "parent_id": "pipe_board",
+      "row": 2,
+      "col": 4
+    },
+    {
+      "id": "pipe_2_5",
+      "kind": "pipe_cell",
+      "bbox": [
+        888,
+        300,
+        1044,
+        448
+      ],
+      "visibility": "clear",
+      "parent_id": "pipe_board",
+      "row": 2,
+      "col": 5
+    },
+    {
+      "id": "pipe_2_6",
+      "kind": "pipe_cell",
+      "bbox": [
+        1044,
+        300,
+        1200,
+        448
+      ],
+      "visibility": "clear",
+      "parent_id": "pipe_board",
+      "row": 2,
+      "col": 6
+    },
+    {
+      "id": "pipe_2_7",
+      "kind": "pipe_cell",
+      "bbox": [
+        1200,
+        300,
+        1356,
+        448
+      ],
+      "visibility": "clear",
+      "parent_id": "pipe_board",
+      "row": 2,
+      "col": 7
+    },
+    {
+      "id": "pipe_2_8",
+      "kind": "pipe_cell",
+      "bbox": [
+        1356,
+        300,
+        1516,
+        448
+      ],
+      "visibility": "clear",
+      "parent_id": "pipe_board",
+      "row": 2,
+      "col": 8
+    },
+    {
+      "id": "pipe_3_0",
+      "kind": "pipe_cell",
+      "bbox": [
+        100,
+        448,
+        256,
+        600
+      ],
+      "visibility": "clear",
+      "parent_id": "pipe_board",
+      "row": 3,
+      "col": 0
+    },
+    {
+      "id": "pipe_3_1",
+      "kind": "pipe_cell",
+      "bbox": [
+        256,
+        448,
+        412,
+        600
+      ],
+      "visibility": "clear",
+      "parent_id": "pipe_board",
+      "row": 3,
+      "col": 1
+    },
+    {
+      "id": "pipe_3_2",
+      "kind": "pipe_cell",
+      "bbox": [
+        412,
+        448,
+        572,
+        600
+      ],
+      "visibility": "clear",
+      "parent_id": "pipe_board",
+      "row": 3,
+      "col": 2
+    },
+    {
+      "id": "pipe_3_3",
+      "kind": "pipe_cell",
+      "bbox": [
+        572,
+        448,
+        728,
+        600
+      ],
+      "visibility": "clear",
+      "parent_id": "pipe_board",
+      "row": 3,
+      "col": 3
+    },
+    {
+      "id": "pipe_3_4",
+      "kind": "pipe_cell",
+      "bbox": [
+        728,
+        448,
+        888,
+        600
+      ],
+      "visibility": "clear",
+      "parent_id": "pipe_board",
+      "row": 3,
+      "col": 4
+    },
+    {
+      "id": "pipe_3_5",
+      "kind": "pipe_cell",
+      "bbox": [
+        888,
+        448,
+        1044,
+        600
+      ],
+      "visibility": "clear",
+      "parent_id": "pipe_board",
+      "row": 3,
+      "col": 5
+    },
+    {
+      "id": "pipe_3_6",
+      "kind": "pipe_cell",
+      "bbox": [
+        1044,
+        448,
+        1200,
+        600
+      ],
+      "visibility": "clear",
+      "parent_id": "pipe_board",
+      "row": 3,
+      "col": 6
+    },
+    {
+      "id": "pipe_3_7",
+      "kind": "pipe_cell",
+      "bbox": [
+        1200,
+        448,
+        1356,
+        600
+      ],
+      "visibility": "clear",
+      "parent_id": "pipe_board",
+      "row": 3,
+      "col": 7
+    },
+    {
+      "id": "pipe_3_8",
+      "kind": "pipe_cell",
+      "bbox": [
+        1356,
+        448,
+        1516,
+        600
+      ],
+      "visibility": "clear",
+      "parent_id": "pipe_board",
+      "row": 3,
+      "col": 8
+    },
+    {
+      "id": "valve_1",
+      "kind": "valve",
+      "bbox": [
+        260,
+        456,
+        420,
+        596
+      ],
+      "visibility": "clear",
+      "parent_id": "pipe_3_1"
+    },
+    {
+      "id": "valve_2",
+      "kind": "valve",
+      "bbox": [
+        572,
+        304,
+        732,
+        444
+      ],
+      "visibility": "clear",
+      "parent_id": "pipe_2_3"
+    },
+    {
+      "id": "valve_3",
+      "kind": "valve",
+      "bbox": [
+        888,
+        156,
+        1056,
+        300
+      ],
+      "visibility": "clear",
+      "parent_id": "pipe_1_5"
+    },
+    {
+      "id": "valve_4",
+      "kind": "valve",
+      "bbox": [
+        1364,
+        452,
+        1524,
+        600
+      ],
+      "visibility": "clear",
+      "parent_id": "pipe_3_8"
+    },
+    {
+      "id": "slotted_fitting",
+      "kind": "fitting",
+      "bbox": [
+        1224,
+        56,
+        1340,
+        132
+      ],
+      "visibility": "partial",
+      "parent_id": "pipe_0_7"
+    }
+  ],
+  "inventory_detections": [
+    {
+      "id": "inventory_1",
+      "item_id": "bottle",
+      "slot_index": 0,
+      "bbox": [
+        484,
+        623,
+        555,
+        700
+      ],
+      "visibility": "clear"
+    },
+    {
+      "id": "inventory_2",
+      "item_id": "match",
+      "slot_index": 1,
+      "bbox": [
+        575,
+        624,
+        649,
+        700
+      ],
+      "visibility": "clear"
+    },
+    {
+      "id": "inventory_3",
+      "item_id": "paper",
+      "slot_index": 2,
+      "bbox": [
+        670,
+        625,
+        745,
+        698
+      ],
+      "visibility": "clear"
+    }
+  ],
+  "ui_elements": [
+    {
+      "id": "menu",
+      "bbox": [
+        116,
+        631,
+        198,
+        709
+      ],
+      "role": "control",
+      "layer": "hud",
+      "state": "unknown"
+    },
+    {
+      "id": "back",
+      "bbox": [
+        1440,
+        631,
+        1522,
+        709
+      ],
+      "role": "control",
+      "layer": "hud",
+      "state": "unknown"
+    },
+    {
+      "id": "currency_hud",
+      "bbox": [
+        1454,
+        0,
+        1589,
+        50
+      ],
+      "role": "indicator",
+      "layer": "hud"
+    },
+    {
+      "id": "currency_plus",
+      "bbox": [
+        1539,
+        3,
+        1584,
+        48
+      ],
+      "role": "control",
+      "layer": "hud",
+      "state": "unknown"
+    },
+    {
+      "id": "hint",
+      "bbox": [
+        1268,
+        630,
+        1347,
+        710
+      ],
+      "role": "control",
+      "layer": "hud",
+      "state": "unknown"
+    },
+    {
+      "id": "inventory_strip",
+      "bbox": [
+        446,
+        600,
+        1153,
+        720
+      ],
+      "role": "region",
+      "layer": "hud"
+    },
+    {
+      "id": "message_strip",
+      "bbox": [
+        0,
+        0,
+        1600,
+        50
+      ],
+      "role": "region",
+      "layer": "foreground"
+    }
+  ],
+  "interaction_targets": [
+    {
+      "ref": "pipe_0_0",
+      "status": "candidate"
+    },
+    {
+      "ref": "pipe_0_1",
+      "status": "candidate"
+    },
+    {
+      "ref": "pipe_0_2",
+      "status": "candidate"
+    },
+    {
+      "ref": "pipe_0_3",
+      "status": "candidate"
+    },
+    {
+      "ref": "pipe_0_4",
+      "status": "candidate"
+    },
+    {
+      "ref": "pipe_0_5",
+      "status": "candidate"
+    },
+    {
+      "ref": "pipe_0_6",
+      "status": "candidate"
+    },
+    {
+      "ref": "pipe_0_7",
+      "status": "candidate"
+    },
+    {
+      "ref": "pipe_0_8",
+      "status": "candidate"
+    },
+    {
+      "ref": "pipe_1_0",
+      "status": "candidate"
+    },
+    {
+      "ref": "pipe_1_1",
+      "status": "candidate"
+    },
+    {
+      "ref": "pipe_1_2",
+      "status": "candidate"
+    },
+    {
+      "ref": "pipe_1_3",
+      "status": "candidate"
+    },
+    {
+      "ref": "pipe_1_4",
+      "status": "candidate"
+    },
+    {
+      "ref": "pipe_1_5",
+      "status": "candidate"
+    },
+    {
+      "ref": "pipe_1_6",
+      "status": "candidate"
+    },
+    {
+      "ref": "pipe_1_7",
+      "status": "candidate"
+    },
+    {
+      "ref": "pipe_1_8",
+      "status": "candidate"
+    },
+    {
+      "ref": "pipe_2_0",
+      "status": "candidate"
+    },
+    {
+      "ref": "pipe_2_1",
+      "status": "candidate"
+    },
+    {
+      "ref": "pipe_2_2",
+      "status": "candidate"
+    },
+    {
+      "ref": "pipe_2_3",
+      "status": "candidate"
+    },
+    {
+      "ref": "pipe_2_4",
+      "status": "candidate"
+    },
+    {
+      "ref": "pipe_2_5",
+      "status": "candidate"
+    },
+    {
+      "ref": "pipe_2_6",
+      "status": "candidate"
+    },
+    {
+      "ref": "pipe_2_7",
+      "status": "candidate"
+    },
+    {
+      "ref": "pipe_2_8",
+      "status": "candidate"
+    },
+    {
+      "ref": "pipe_3_0",
+      "status": "candidate"
+    },
+    {
+      "ref": "pipe_3_1",
+      "status": "candidate"
+    },
+    {
+      "ref": "pipe_3_2",
+      "status": "candidate"
+    },
+    {
+      "ref": "pipe_3_3",
+      "status": "candidate"
+    },
+    {
+      "ref": "pipe_3_4",
+      "status": "candidate"
+    },
+    {
+      "ref": "pipe_3_5",
+      "status": "candidate"
+    },
+    {
+      "ref": "pipe_3_6",
+      "status": "candidate"
+    },
+    {
+      "ref": "pipe_3_7",
+      "status": "candidate"
+    },
+    {
+      "ref": "pipe_3_8",
+      "status": "candidate"
+    },
+    {
+      "ref": "valve_1",
+      "status": "candidate"
+    },
+    {
+      "ref": "valve_2",
+      "status": "candidate"
+    },
+    {
+      "ref": "valve_3",
+      "status": "candidate"
+    },
+    {
+      "ref": "valve_4",
+      "status": "candidate"
+    },
+    {
+      "ref": "slotted_fitting",
+      "status": "candidate"
+    },
+    {
+      "ref": "inventory_1",
+      "status": "candidate"
+    },
+    {
+      "ref": "inventory_2",
+      "status": "candidate"
+    },
+    {
+      "ref": "inventory_3",
+      "status": "candidate"
+    }
+  ],
+  "coverage": {
+    "objects": "partial",
+    "inventory_detections": "complete",
+    "ui_elements": "complete",
+    "interaction_targets": "partial",
+    "notes": [
+      "The message overlaps the top of the board; top-row modules are boxed only below it."
+    ]
+  }
+}

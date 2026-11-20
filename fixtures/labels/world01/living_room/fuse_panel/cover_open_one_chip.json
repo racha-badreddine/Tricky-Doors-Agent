@@ -1,0 +1,192 @@
+{
+  "image": "fixtures/screenshots/world01/living_room/fuse_panel/cover_open_one_chip.jpg",
+  "image_size": [
+    1600,
+    720
+  ],
+  "scene_id": "world01_living_room_fuse_panel",
+  "room_id": "living_room",
+  "view_type": "closeup",
+  "visit_id": null,
+  "inventory": [
+    "colored_chips"
+  ],
+  "puzzle_kind": null,
+  "hotspots": [
+    {
+      "id": "menu",
+      "kind": "ui",
+      "bbox": [
+        116,
+        631,
+        198,
+        709
+      ]
+    },
+    {
+      "id": "back",
+      "kind": "ui",
+      "bbox": [
+        1440,
+        631,
+        1522,
+        709
+      ]
+    }
+  ],
+  "review": {
+    "visit_id": "Archive filenames do not establish visit boundaries.",
+    "state": "The disc is not visible in the open panel. The 1/5 inventory count does not identify which color is held."
+  },
+  "source_image": "tricky doors ss/WhatsApp Image 2026-11-18 at 12.56.53.jpeg",
+  "inventory_counts": {
+    "colored_chips": 1
+  },
+  "objects": [
+    {
+      "id": "fuse_panel",
+      "kind": "panel",
+      "bbox": [
+        648,
+        148,
+        872,
+        420
+      ],
+      "visibility": "clear"
+    },
+    {
+      "id": "open_cover",
+      "kind": "lid",
+      "bbox": [
+        608,
+        384,
+        856,
+        460
+      ],
+      "visibility": "clear",
+      "parent_id": "fuse_panel"
+    },
+    {
+      "id": "wiring",
+      "kind": "wiring",
+      "bbox": [
+        692,
+        196,
+        848,
+        384
+      ],
+      "visibility": "partial",
+      "parent_id": "fuse_panel"
+    }
+  ],
+  "inventory_detections": [
+    {
+      "id": "inventory_1",
+      "item_id": "colored_chips",
+      "slot_index": 0,
+      "bbox": [
+        473,
+        626,
+        557,
+        706
+      ],
+      "visibility": "clear",
+      "count": 1
+    }
+  ],
+  "ui_elements": [
+    {
+      "id": "menu",
+      "bbox": [
+        116,
+        631,
+        198,
+        709
+      ],
+      "role": "control",
+      "layer": "hud",
+      "state": "unknown"
+    },
+    {
+      "id": "back",
+      "bbox": [
+        1440,
+        631,
+        1522,
+        709
+      ],
+      "role": "control",
+      "layer": "hud",
+      "state": "unknown"
+    },
+    {
+      "id": "currency_hud",
+      "bbox": [
+        1454,
+        0,
+        1589,
+        50
+      ],
+      "role": "indicator",
+      "layer": "hud"
+    },
+    {
+      "id": "currency_plus",
+      "bbox": [
+        1539,
+        3,
+        1584,
+        48
+      ],
+      "role": "control",
+      "layer": "hud",
+      "state": "unknown"
+    },
+    {
+      "id": "hint",
+      "bbox": [
+        1268,
+        630,
+        1347,
+        710
+      ],
+      "role": "control",
+      "layer": "hud",
+      "state": "unknown"
+    },
+    {
+      "id": "inventory_strip",
+      "bbox": [
+        446,
+        600,
+        1153,
+        720
+      ],
+      "role": "region",
+      "layer": "hud"
+    }
+  ],
+  "interaction_targets": [
+    {
+      "ref": "fuse_panel",
+      "status": "candidate"
+    },
+    {
+      "ref": "open_cover",
+      "status": "candidate"
+    },
+    {
+      "ref": "inventory_1",
+      "status": "candidate"
+    }
+  ],
+  "coverage": {
+    "objects": "partial",
+    "inventory_detections": "complete",
+    "ui_elements": "complete",
+    "interaction_targets": "complete",
+    "notes": [
+      "Small dark wiring components are boxed as a group."
+    ]
+  }
+}

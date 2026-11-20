@@ -1,0 +1,205 @@
+{
+  "image": "fixtures/screenshots/world01/living_room/aquarium/key_in_inventory.jpg",
+  "image_size": [
+    1600,
+    720
+  ],
+  "scene_id": "world01_living_room_aquarium",
+  "room_id": "living_room",
+  "view_type": "closeup",
+  "visit_id": null,
+  "inventory": [
+    "bottle",
+    "match",
+    "key"
+  ],
+  "puzzle_kind": null,
+  "hotspots": [
+    {
+      "id": "menu",
+      "kind": "ui",
+      "bbox": [
+        116,
+        631,
+        198,
+        709
+      ]
+    },
+    {
+      "id": "back",
+      "kind": "ui",
+      "bbox": [
+        1440,
+        631,
+        1522,
+        709
+      ]
+    }
+  ],
+  "review": {
+    "visit_id": "Archive filenames do not establish visit boundaries.",
+    "state": "A gold key is visible in the inventory and the corresponding tank spot is empty; this frame records no tap."
+  },
+  "source_image": "tricky doors ss/WhatsApp Image 2026-11-18 at 12.56.48 (1).jpeg",
+  "objects": [
+    {
+      "id": "tank",
+      "kind": "aquarium",
+      "bbox": [
+        464,
+        192,
+        1132,
+        564
+      ],
+      "visibility": "clear"
+    },
+    {
+      "id": "tank_lid",
+      "kind": "lid",
+      "bbox": [
+        472,
+        184,
+        1132,
+        292
+      ],
+      "visibility": "clear"
+    }
+  ],
+  "inventory_detections": [
+    {
+      "id": "inventory_1",
+      "item_id": "bottle",
+      "slot_index": 0,
+      "bbox": [
+        484,
+        623,
+        555,
+        700
+      ],
+      "visibility": "clear"
+    },
+    {
+      "id": "inventory_2",
+      "item_id": "match",
+      "slot_index": 1,
+      "bbox": [
+        575,
+        624,
+        649,
+        700
+      ],
+      "visibility": "clear"
+    },
+    {
+      "id": "inventory_3",
+      "item_id": "key",
+      "slot_index": 2,
+      "bbox": [
+        668,
+        622,
+        744,
+        701
+      ],
+      "visibility": "clear"
+    }
+  ],
+  "ui_elements": [
+    {
+      "id": "menu",
+      "bbox": [
+        116,
+        631,
+        198,
+        709
+      ],
+      "role": "control",
+      "layer": "hud",
+      "state": "unknown"
+    },
+    {
+      "id": "back",
+      "bbox": [
+        1440,
+        631,
+        1522,
+        709
+      ],
+      "role": "control",
+      "layer": "hud",
+      "state": "unknown"
+    },
+    {
+      "id": "currency_hud",
+      "bbox": [
+        1454,
+        0,
+        1589,
+        50
+      ],
+      "role": "indicator",
+      "layer": "hud"
+    },
+    {
+      "id": "currency_plus",
+      "bbox": [
+        1539,
+        3,
+        1584,
+        48
+      ],
+      "role": "control",
+      "layer": "hud",
+      "state": "unknown"
+    },
+    {
+      "id": "hint",
+      "bbox": [
+        1268,
+        630,
+        1347,
+        710
+      ],
+      "role": "control",
+      "layer": "hud",
+      "state": "unknown"
+    },
+    {
+      "id": "inventory_strip",
+      "bbox": [
+        446,
+        600,
+        1153,
+        720
+      ],
+      "role": "region",
+      "layer": "hud"
+    }
+  ],
+  "interaction_targets": [
+    {
+      "ref": "tank_lid",
+      "status": "candidate"
+    },
+    {
+      "ref": "inventory_1",
+      "status": "candidate"
+    },
+    {
+      "ref": "inventory_2",
+      "status": "candidate"
+    },
+    {
+      "ref": "inventory_3",
+      "status": "candidate"
+    }
+  ],
+  "coverage": {
+    "objects": "partial",
+    "inventory_detections": "complete",
+    "ui_elements": "complete",
+    "interaction_targets": "complete",
+    "notes": [
+      "Small objects inside the aquarium cannot be separated reliably."
+    ]
+  }
+}

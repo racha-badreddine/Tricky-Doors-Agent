@@ -1,0 +1,246 @@
+{
+  "image": "fixtures/screenshots/world01/kitchen/table_cups/cups_glued_message.jpg",
+  "image_size": [
+    1600,
+    720
+  ],
+  "scene_id": "world01_kitchen_table_cups",
+  "room_id": "kitchen",
+  "view_type": "closeup",
+  "visit_id": null,
+  "inventory": [
+    "bottle",
+    "match",
+    "paper"
+  ],
+  "puzzle_kind": null,
+  "hotspots": [
+    {
+      "id": "menu",
+      "kind": "ui",
+      "bbox": [
+        116,
+        631,
+        198,
+        709
+      ]
+    },
+    {
+      "id": "back",
+      "kind": "ui",
+      "bbox": [
+        1440,
+        631,
+        1522,
+        709
+      ]
+    }
+  ],
+  "review": {
+    "visit_id": "Archive filenames do not establish visit boundaries."
+  },
+  "source_image": "tricky doors ss/WhatsApp Image 2026-11-18 at 12.56.47 (4).jpeg",
+  "objects": [
+    {
+      "id": "cups",
+      "kind": "cup_group",
+      "bbox": [
+        540,
+        180,
+        800,
+        444
+      ],
+      "visibility": "clear"
+    },
+    {
+      "id": "cup_top_left",
+      "kind": "cup",
+      "bbox": [
+        544,
+        188,
+        660,
+        288
+      ],
+      "visibility": "clear"
+    },
+    {
+      "id": "cup_top_right",
+      "kind": "cup",
+      "bbox": [
+        688,
+        184,
+        796,
+        288
+      ],
+      "visibility": "clear"
+    },
+    {
+      "id": "cup_bottom_left",
+      "kind": "cup",
+      "bbox": [
+        544,
+        316,
+        660,
+        424
+      ],
+      "visibility": "clear"
+    },
+    {
+      "id": "cup_bottom_right",
+      "kind": "cup",
+      "bbox": [
+        688,
+        316,
+        796,
+        428
+      ],
+      "visibility": "clear"
+    }
+  ],
+  "inventory_detections": [
+    {
+      "id": "inventory_1",
+      "item_id": "bottle",
+      "slot_index": 0,
+      "bbox": [
+        484,
+        623,
+        555,
+        700
+      ],
+      "visibility": "clear"
+    },
+    {
+      "id": "inventory_2",
+      "item_id": "match",
+      "slot_index": 1,
+      "bbox": [
+        575,
+        624,
+        649,
+        700
+      ],
+      "visibility": "clear"
+    },
+    {
+      "id": "inventory_3",
+      "item_id": "paper",
+      "slot_index": 2,
+      "bbox": [
+        670,
+        625,
+        745,
+        698
+      ],
+      "visibility": "clear"
+    }
+  ],
+  "ui_elements": [
+    {
+      "id": "menu",
+      "bbox": [
+        116,
+        631,
+        198,
+        709
+      ],
+      "role": "control",
+      "layer": "hud",
+      "state": "unknown"
+    },
+    {
+      "id": "back",
+      "bbox": [
+        1440,
+        631,
+        1522,
+        709
+      ],
+      "role": "control",
+      "layer": "hud",
+      "state": "unknown"
+    },
+    {
+      "id": "currency_hud",
+      "bbox": [
+        1454,
+        0,
+        1589,
+        50
+      ],
+      "role": "indicator",
+      "layer": "hud"
+    },
+    {
+      "id": "currency_plus",
+      "bbox": [
+        1539,
+        3,
+        1584,
+        48
+      ],
+      "role": "control",
+      "layer": "hud",
+      "state": "unknown"
+    },
+    {
+      "id": "hint",
+      "bbox": [
+        1268,
+        630,
+        1347,
+        710
+      ],
+      "role": "control",
+      "layer": "hud",
+      "state": "unknown"
+    },
+    {
+      "id": "inventory_strip",
+      "bbox": [
+        446,
+        600,
+        1153,
+        720
+      ],
+      "role": "region",
+      "layer": "hud"
+    },
+    {
+      "id": "message_strip",
+      "bbox": [
+        0,
+        0,
+        1600,
+        50
+      ],
+      "role": "region",
+      "layer": "foreground"
+    }
+  ],
+  "interaction_targets": [
+    {
+      "ref": "cups",
+      "status": "candidate"
+    },
+    {
+      "ref": "inventory_1",
+      "status": "candidate"
+    },
+    {
+      "ref": "inventory_2",
+      "status": "candidate"
+    },
+    {
+      "ref": "inventory_3",
+      "status": "candidate"
+    }
+  ],
+  "coverage": {
+    "objects": "complete",
+    "inventory_detections": "complete",
+    "ui_elements": "complete",
+    "interaction_targets": "complete",
+    "notes": []
+  }
+}

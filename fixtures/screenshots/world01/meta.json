@@ -1,0 +1,44 @@
+{
+  "world_id": "world01",
+  "level": null,
+  "model": null,
+  "android": null,
+  "wm_size": null,
+  "wm_density": null,
+  "image_size": [
+    1600,
+    720
+  ],
+  "orientation": "landscape",
+  "source_archive": "tricky doors ss.zip",
+  "source_count": 55,
+  "selected_count": 50,
+  "metadata_review": "Official level title and device properties were not provided.",
+  "excluded": [
+    {
+      "source_image": "tricky doors ss/WhatsApp Image 2026-11-18 at 12.56.47 (3).jpeg",
+      "selected_counterpart": "tricky doors ss/WhatsApp Image 2026-11-18 at 12.56.46 (2).jpeg",
+      "reason": "Near-redundant kitchen overview; same visible inventory. The freezer-closed view is covered by source 13."
+    },
+    {
+      "source_image": "tricky doors ss/WhatsApp Image 2026-11-18 at 12.56.51 (3).jpeg",
+      "selected_counterpart": "tricky doors ss/WhatsApp Image 2026-11-18 at 12.56.51 (5).jpeg",
+      "reason": "Near-identical window view; inventory variation also appears in source 34."
+    },
+    {
+      "source_image": "tricky doors ss/WhatsApp Image 2026-11-18 at 12.56.51.jpeg",
+      "selected_counterpart": "tricky doors ss/WhatsApp Image 2026-11-18 at 12.17.01.jpeg",
+      "reason": "Byte-identical duplicate."
+    },
+    {
+      "source_image": "tricky doors ss/WhatsApp Image 2026-11-18 at 12.56.52 (5).jpeg",
+      "selected_counterpart": "tricky doors ss/WhatsApp Image 2026-11-18 at 12.56.52 (4).jpeg",
+      "reason": "Near-identical lit room and same visible inventory."
+    },
+    {
+      "source_image": "tricky doors ss/WhatsApp Image 2026-11-18 at 12.56.52 (8).jpeg",
+      "selected_counterpart": "tricky doors ss/WhatsApp Image 2026-11-18 at 12.56.52 (7).jpeg",
+      "reason": "Same visible room and inventory; source 48 adds the chair-leg pickup dialog."
+    }
+  ]
+}

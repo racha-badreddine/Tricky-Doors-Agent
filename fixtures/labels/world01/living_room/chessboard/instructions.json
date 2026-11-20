@@ -1,0 +1,165 @@
+{
+  "image": "fixtures/screenshots/world01/living_room/chessboard/instructions.jpg",
+  "image_size": [
+    1600,
+    720
+  ],
+  "scene_id": "world01_living_room_chessboard",
+  "room_id": "living_room",
+  "view_type": "puzzle",
+  "visit_id": null,
+  "inventory": null,
+  "puzzle_kind": "queens",
+  "hotspots": [],
+  "review": {
+    "visit_id": "Archive filenames do not establish visit boundaries.",
+    "hotspots": "Instruction overlay hides or disables underlying controls.",
+    "inventory": "Puzzle UI hides the inventory strip."
+  },
+  "source_image": "tricky doors ss/WhatsApp Image 2026-11-18 at 12.56.50 (6).jpeg",
+  "objects": [
+    {
+      "id": "chessboard",
+      "kind": "puzzle_board",
+      "bbox": [
+        116,
+        48,
+        1328,
+        652
+      ],
+      "visibility": "partial"
+    }
+  ],
+  "inventory_detections": [],
+  "ui_elements": [
+    {
+      "id": "menu",
+      "bbox": [
+        116,
+        631,
+        198,
+        709
+      ],
+      "role": "control",
+      "layer": "background",
+      "state": "unknown"
+    },
+    {
+      "id": "back",
+      "bbox": [
+        1440,
+        631,
+        1522,
+        709
+      ],
+      "role": "control",
+      "layer": "background",
+      "state": "unknown"
+    },
+    {
+      "id": "currency_hud",
+      "bbox": [
+        1454,
+        0,
+        1589,
+        50
+      ],
+      "role": "indicator",
+      "layer": "background"
+    },
+    {
+      "id": "currency_plus",
+      "bbox": [
+        1539,
+        3,
+        1584,
+        48
+      ],
+      "role": "control",
+      "layer": "background",
+      "state": "unknown"
+    },
+    {
+      "id": "puzzle_left_control",
+      "bbox": [
+        518,
+        627,
+        596,
+        712
+      ],
+      "role": "control",
+      "layer": "background",
+      "state": "unknown"
+    },
+    {
+      "id": "puzzle_help",
+      "bbox": [
+        1004,
+        626,
+        1080,
+        712
+      ],
+      "role": "control",
+      "layer": "background",
+      "state": "unknown"
+    },
+    {
+      "id": "puzzle_right_control",
+      "bbox": [
+        1268,
+        628,
+        1344,
+        711
+      ],
+      "role": "control",
+      "layer": "background",
+      "state": "unknown"
+    },
+    {
+      "id": "puzzle_status_panel",
+      "bbox": [
+        595,
+        630,
+        1006,
+        720
+      ],
+      "role": "region",
+      "layer": "background"
+    },
+    {
+      "id": "dialog",
+      "bbox": [
+        408,
+        144,
+        1196,
+        584
+      ],
+      "role": "region",
+      "layer": "foreground"
+    },
+    {
+      "id": "dialog_close",
+      "bbox": [
+        1140,
+        128,
+        1200,
+        200
+      ],
+      "role": "control",
+      "layer": "foreground",
+      "state": "unknown"
+    }
+  ],
+  "interaction_targets": [],
+  "coverage": {
+    "objects": "partial",
+    "inventory_detections": "occluded",
+    "ui_elements": "partial",
+    "interaction_targets": "occluded",
+    "notes": [
+      "The instruction dialog covers the playing grid and several pieces.",
+      "The puzzle UI covers the inventory strip.",
+      "Background controls remain visible; their availability under the overlay is unknown."
+    ]
+  }
+}

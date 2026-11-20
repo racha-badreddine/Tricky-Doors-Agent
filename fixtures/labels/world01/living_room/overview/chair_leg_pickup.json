@@ -1,0 +1,190 @@
+{
+  "image": "fixtures/screenshots/world01/living_room/overview/chair_leg_pickup.jpg",
+  "image_size": [
+    1600,
+    720
+  ],
+  "scene_id": "world01_living_room_overview",
+  "room_id": "living_room",
+  "view_type": "item_popup",
+  "visit_id": null,
+  "inventory": [
+    "colored_chips"
+  ],
+  "puzzle_kind": null,
+  "hotspots": [],
+  "review": {
+    "visit_id": "Archive filenames do not establish visit boundaries.",
+    "hotspots": "Item overlay covers or disables underlying targets."
+  },
+  "source_image": "tricky doors ss/WhatsApp Image 2026-11-18 at 12.56.52 (7).jpeg",
+  "inventory_counts": {
+    "colored_chips": 1
+  },
+  "objects": [
+    {
+      "id": "left_door",
+      "kind": "door",
+      "bbox": [
+        132,
+        16,
+        264,
+        348
+      ],
+      "visibility": "partial"
+    },
+    {
+      "id": "right_door",
+      "kind": "door",
+      "bbox": [
+        1088,
+        32,
+        1252,
+        360
+      ],
+      "visibility": "partial"
+    },
+    {
+      "id": "sofa_box",
+      "kind": "container",
+      "bbox": [
+        372,
+        312,
+        508,
+        400
+      ],
+      "visibility": "clear"
+    },
+    {
+      "id": "aquarium",
+      "kind": "aquarium",
+      "bbox": [
+        320,
+        156,
+        460,
+        256
+      ],
+      "visibility": "clear"
+    },
+    {
+      "id": "chair_leg_icon",
+      "kind": "pickup_item",
+      "bbox": [
+        759,
+        252,
+        831,
+        326
+      ],
+      "visibility": "partial"
+    }
+  ],
+  "inventory_detections": [
+    {
+      "id": "inventory_1",
+      "item_id": "colored_chips",
+      "slot_index": 0,
+      "bbox": [
+        473,
+        626,
+        557,
+        706
+      ],
+      "visibility": "clear",
+      "count": 1
+    }
+  ],
+  "ui_elements": [
+    {
+      "id": "menu",
+      "bbox": [
+        116,
+        631,
+        198,
+        709
+      ],
+      "role": "control",
+      "layer": "background",
+      "state": "unknown"
+    },
+    {
+      "id": "back",
+      "bbox": [
+        1440,
+        631,
+        1522,
+        709
+      ],
+      "role": "control",
+      "layer": "background",
+      "state": "unknown"
+    },
+    {
+      "id": "currency_hud",
+      "bbox": [
+        1454,
+        0,
+        1589,
+        50
+      ],
+      "role": "indicator",
+      "layer": "background"
+    },
+    {
+      "id": "currency_plus",
+      "bbox": [
+        1539,
+        3,
+        1584,
+        48
+      ],
+      "role": "control",
+      "layer": "background",
+      "state": "unknown"
+    },
+    {
+      "id": "hint",
+      "bbox": [
+        1268,
+        630,
+        1347,
+        710
+      ],
+      "role": "control",
+      "layer": "background",
+      "state": "unknown"
+    },
+    {
+      "id": "inventory_strip",
+      "bbox": [
+        446,
+        600,
+        1153,
+        720
+      ],
+      "role": "region",
+      "layer": "background"
+    },
+    {
+      "id": "dialog",
+      "bbox": [
+        628,
+        116,
+        976,
+        404
+      ],
+      "role": "region",
+      "layer": "foreground"
+    }
+  ],
+  "interaction_targets": [],
+  "coverage": {
+    "objects": "partial",
+    "inventory_detections": "complete",
+    "ui_elements": "partial",
+    "interaction_targets": "occluded",
+    "notes": [
+      "The pickup dialog blocks room targets; the thin leg icon is approximate.",
+      "Background controls remain visible; their availability under the overlay is unknown."
+    ]
+  }
+}

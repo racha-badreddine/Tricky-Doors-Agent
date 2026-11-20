@@ -1,0 +1,260 @@
+{
+  "image": "fixtures/screenshots/world01/living_room/fireplace/dark_grate_pry_tool_in_inventory.jpg",
+  "image_size": [
+    1600,
+    720
+  ],
+  "scene_id": "world01_living_room_fireplace",
+  "room_id": "living_room",
+  "view_type": "closeup",
+  "visit_id": null,
+  "inventory": [
+    "colored_chips",
+    "bottle",
+    "rope",
+    "match",
+    "bent_pry_tool",
+    "chess_piece"
+  ],
+  "puzzle_kind": null,
+  "hotspots": [
+    {
+      "id": "menu",
+      "kind": "ui",
+      "bbox": [
+        116,
+        631,
+        198,
+        709
+      ]
+    },
+    {
+      "id": "back",
+      "kind": "ui",
+      "bbox": [
+        1440,
+        631,
+        1522,
+        709
+      ]
+    }
+  ],
+  "review": {
+    "visit_id": "Archive filenames do not establish visit boundaries.",
+    "state": "A chess piece is visible in the inventory. The frame does not record its source or the collecting action."
+  },
+  "source_image": "tricky doors ss/WhatsApp Image 2026-11-18 at 12.56.51 (6).jpeg",
+  "inventory_counts": {
+    "colored_chips": 3
+  },
+  "objects": [
+    {
+      "id": "firebox",
+      "kind": "compartment",
+      "bbox": [
+        552,
+        44,
+        1132,
+        456
+      ],
+      "visibility": "partial"
+    },
+    {
+      "id": "grate",
+      "kind": "grate",
+      "bbox": [
+        468,
+        280,
+        1132,
+        556
+      ],
+      "visibility": "clear"
+    }
+  ],
+  "inventory_detections": [
+    {
+      "id": "inventory_1",
+      "item_id": "colored_chips",
+      "slot_index": 0,
+      "bbox": [
+        473,
+        626,
+        557,
+        706
+      ],
+      "visibility": "clear",
+      "count": 3
+    },
+    {
+      "id": "inventory_2",
+      "item_id": "bottle",
+      "slot_index": 1,
+      "bbox": [
+        578,
+        623,
+        649,
+        700
+      ],
+      "visibility": "clear"
+    },
+    {
+      "id": "inventory_3",
+      "item_id": "rope",
+      "slot_index": 2,
+      "bbox": [
+        667,
+        620,
+        744,
+        703
+      ],
+      "visibility": "clear"
+    },
+    {
+      "id": "inventory_4",
+      "item_id": "match",
+      "slot_index": 3,
+      "bbox": [
+        763,
+        624,
+        837,
+        700
+      ],
+      "visibility": "clear"
+    },
+    {
+      "id": "inventory_5",
+      "item_id": "bent_pry_tool",
+      "slot_index": 4,
+      "bbox": [
+        858,
+        623,
+        932,
+        702
+      ],
+      "visibility": "clear"
+    },
+    {
+      "id": "inventory_6",
+      "item_id": "chess_piece",
+      "slot_index": 5,
+      "bbox": [
+        951,
+        623,
+        1027,
+        702
+      ],
+      "visibility": "clear"
+    }
+  ],
+  "ui_elements": [
+    {
+      "id": "menu",
+      "bbox": [
+        116,
+        631,
+        198,
+        709
+      ],
+      "role": "control",
+      "layer": "hud",
+      "state": "unknown"
+    },
+    {
+      "id": "back",
+      "bbox": [
+        1440,
+        631,
+        1522,
+        709
+      ],
+      "role": "control",
+      "layer": "hud",
+      "state": "unknown"
+    },
+    {
+      "id": "currency_hud",
+      "bbox": [
+        1454,
+        0,
+        1589,
+        50
+      ],
+      "role": "indicator",
+      "layer": "hud"
+    },
+    {
+      "id": "currency_plus",
+      "bbox": [
+        1539,
+        3,
+        1584,
+        48
+      ],
+      "role": "control",
+      "layer": "hud",
+      "state": "unknown"
+    },
+    {
+      "id": "hint",
+      "bbox": [
+        1268,
+        630,
+        1347,
+        710
+      ],
+      "role": "control",
+      "layer": "hud",
+      "state": "unknown"
+    },
+    {
+      "id": "inventory_strip",
+      "bbox": [
+        446,
+        600,
+        1153,
+        720
+      ],
+      "role": "region",
+      "layer": "hud"
+    }
+  ],
+  "interaction_targets": [
+    {
+      "ref": "grate",
+      "status": "candidate"
+    },
+    {
+      "ref": "inventory_1",
+      "status": "candidate"
+    },
+    {
+      "ref": "inventory_2",
+      "status": "candidate"
+    },
+    {
+      "ref": "inventory_3",
+      "status": "candidate"
+    },
+    {
+      "ref": "inventory_4",
+      "status": "candidate"
+    },
+    {
+      "ref": "inventory_5",
+      "status": "candidate"
+    },
+    {
+      "ref": "inventory_6",
+      "status": "candidate"
+    }
+  ],
+  "coverage": {
+    "objects": "partial",
+    "inventory_detections": "complete",
+    "ui_elements": "complete",
+    "interaction_targets": "complete",
+    "notes": [
+      "The dark firebox contents cannot be separated reliably."
+    ]
+  }
+}

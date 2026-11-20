@@ -1,0 +1,1242 @@
+{
+  "image": "fixtures/screenshots/world01/living_room/chessboard/board_with_side_compartment.jpg",
+  "image_size": [
+    1600,
+    720
+  ],
+  "scene_id": "world01_living_room_chessboard",
+  "room_id": "living_room",
+  "view_type": "puzzle",
+  "visit_id": null,
+  "inventory": [
+    "colored_chips",
+    "bottle",
+    "rope",
+    "match"
+  ],
+  "puzzle_kind": "queens",
+  "hotspots": [
+    {
+      "id": "menu",
+      "kind": "ui",
+      "bbox": [
+        116,
+        631,
+        198,
+        709
+      ]
+    },
+    {
+      "id": "back",
+      "kind": "ui",
+      "bbox": [
+        1440,
+        631,
+        1522,
+        709
+      ]
+    }
+  ],
+  "review": {
+    "visit_id": "Archive filenames do not establish visit boundaries.",
+    "state": "The side compartment is open and a yellow token is visible; this view alone does not establish puzzle completion."
+  },
+  "source_image": "tricky doors ss/WhatsApp Image 2026-11-18 at 12.56.50 (3).jpeg",
+  "inventory_counts": {
+    "colored_chips": 4
+  },
+  "objects": [
+    {
+      "id": "chessboard",
+      "kind": "puzzle_board",
+      "bbox": [
+        116,
+        48,
+        1328,
+        648
+      ],
+      "visibility": "clear"
+    },
+    {
+      "id": "side_compartment",
+      "kind": "compartment",
+      "bbox": [
+        1280,
+        364,
+        1492,
+        572
+      ],
+      "visibility": "clear"
+    },
+    {
+      "id": "yellow_chip",
+      "kind": "token",
+      "bbox": [
+        1312,
+        452,
+        1452,
+        548
+      ],
+      "visibility": "clear"
+    },
+    {
+      "id": "cell_0_0",
+      "kind": "board_cell",
+      "bbox": [
+        367,
+        74,
+        492,
+        131
+      ],
+      "visibility": "clear",
+      "parent_id": "chessboard",
+      "row": 0,
+      "col": 0
+    },
+    {
+      "id": "cell_0_1",
+      "kind": "board_cell",
+      "bbox": [
+        475,
+        78,
+        598,
+        135
+      ],
+      "visibility": "partial",
+      "parent_id": "chessboard",
+      "row": 0,
+      "col": 1
+    },
+    {
+      "id": "cell_0_2",
+      "kind": "board_cell",
+      "bbox": [
+        583,
+        82,
+        703,
+        139
+      ],
+      "visibility": "clear",
+      "parent_id": "chessboard",
+      "row": 0,
+      "col": 2
+    },
+    {
+      "id": "cell_0_3",
+      "kind": "board_cell",
+      "bbox": [
+        691,
+        85,
+        808,
+        143
+      ],
+      "visibility": "clear",
+      "parent_id": "chessboard",
+      "row": 0,
+      "col": 3
+    },
+    {
+      "id": "cell_0_4",
+      "kind": "board_cell",
+      "bbox": [
+        799,
+        89,
+        914,
+        147
+      ],
+      "visibility": "clear",
+      "parent_id": "chessboard",
+      "row": 0,
+      "col": 4
+    },
+    {
+      "id": "cell_0_5",
+      "kind": "board_cell",
+      "bbox": [
+        906,
+        93,
+        1019,
+        151
+      ],
+      "visibility": "partial",
+      "parent_id": "chessboard",
+      "row": 0,
+      "col": 5
+    },
+    {
+      "id": "cell_0_6",
+      "kind": "board_cell",
+      "bbox": [
+        1014,
+        96,
+        1124,
+        154
+      ],
+      "visibility": "clear",
+      "parent_id": "chessboard",
+      "row": 0,
+      "col": 6
+    },
+    {
+      "id": "cell_0_7",
+      "kind": "board_cell",
+      "bbox": [
+        1122,
+        100,
+        1231,
+        158
+      ],
+      "visibility": "partial",
+      "parent_id": "chessboard",
+      "row": 0,
+      "col": 7
+    },
+    {
+      "id": "cell_1_0",
+      "kind": "board_cell",
+      "bbox": [
+        348,
+        126,
+        476,
+        186
+      ],
+      "visibility": "partial",
+      "parent_id": "chessboard",
+      "row": 1,
+      "col": 0
+    },
+    {
+      "id": "cell_1_1",
+      "kind": "board_cell",
+      "bbox": [
+        458,
+        130,
+        584,
+        190
+      ],
+      "visibility": "clear",
+      "parent_id": "chessboard",
+      "row": 1,
+      "col": 1
+    },
+    {
+      "id": "cell_1_2",
+      "kind": "board_cell",
+      "bbox": [
+        569,
+        134,
+        692,
+        194
+      ],
+      "visibility": "clear",
+      "parent_id": "chessboard",
+      "row": 1,
+      "col": 2
+    },
+    {
+      "id": "cell_1_3",
+      "kind": "board_cell",
+      "bbox": [
+        679,
+        138,
+        800,
+        198
+      ],
+      "visibility": "clear",
+      "parent_id": "chessboard",
+      "row": 1,
+      "col": 3
+    },
+    {
+      "id": "cell_1_4",
+      "kind": "board_cell",
+      "bbox": [
+        789,
+        142,
+        907,
+        202
+      ],
+      "visibility": "clear",
+      "parent_id": "chessboard",
+      "row": 1,
+      "col": 4
+    },
+    {
+      "id": "cell_1_5",
+      "kind": "board_cell",
+      "bbox": [
+        900,
+        146,
+        1015,
+        206
+      ],
+      "visibility": "partial",
+      "parent_id": "chessboard",
+      "row": 1,
+      "col": 5
+    },
+    {
+      "id": "cell_1_6",
+      "kind": "board_cell",
+      "bbox": [
+        1010,
+        150,
+        1123,
+        210
+      ],
+      "visibility": "clear",
+      "parent_id": "chessboard",
+      "row": 1,
+      "col": 6
+    },
+    {
+      "id": "cell_1_7",
+      "kind": "board_cell",
+      "bbox": [
+        1120,
+        153,
+        1232,
+        214
+      ],
+      "visibility": "partial",
+      "parent_id": "chessboard",
+      "row": 1,
+      "col": 7
+    },
+    {
+      "id": "cell_2_0",
+      "kind": "board_cell",
+      "bbox": [
+        328,
+        180,
+        459,
+        242
+      ],
+      "visibility": "partial",
+      "parent_id": "chessboard",
+      "row": 2,
+      "col": 0
+    },
+    {
+      "id": "cell_2_1",
+      "kind": "board_cell",
+      "bbox": [
+        441,
+        185,
+        570,
+        247
+      ],
+      "visibility": "clear",
+      "parent_id": "chessboard",
+      "row": 2,
+      "col": 1
+    },
+    {
+      "id": "cell_2_2",
+      "kind": "board_cell",
+      "bbox": [
+        554,
+        189,
+        680,
+        251
+      ],
+      "visibility": "partial",
+      "parent_id": "chessboard",
+      "row": 2,
+      "col": 2
+    },
+    {
+      "id": "cell_2_3",
+      "kind": "board_cell",
+      "bbox": [
+        667,
+        193,
+        790,
+        255
+      ],
+      "visibility": "clear",
+      "parent_id": "chessboard",
+      "row": 2,
+      "col": 3
+    },
+    {
+      "id": "cell_2_4",
+      "kind": "board_cell",
+      "bbox": [
+        780,
+        197,
+        901,
+        260
+      ],
+      "visibility": "clear",
+      "parent_id": "chessboard",
+      "row": 2,
+      "col": 4
+    },
+    {
+      "id": "cell_2_5",
+      "kind": "board_cell",
+      "bbox": [
+        893,
+        201,
+        1011,
+        264
+      ],
+      "visibility": "partial",
+      "parent_id": "chessboard",
+      "row": 2,
+      "col": 5
+    },
+    {
+      "id": "cell_2_6",
+      "kind": "board_cell",
+      "bbox": [
+        1006,
+        205,
+        1121,
+        268
+      ],
+      "visibility": "clear",
+      "parent_id": "chessboard",
+      "row": 2,
+      "col": 6
+    },
+    {
+      "id": "cell_2_7",
+      "kind": "board_cell",
+      "bbox": [
+        1119,
+        209,
+        1233,
+        273
+      ],
+      "visibility": "clear",
+      "parent_id": "chessboard",
+      "row": 2,
+      "col": 7
+    },
+    {
+      "id": "cell_3_0",
+      "kind": "board_cell",
+      "bbox": [
+        307,
+        237,
+        442,
+        301
+      ],
+      "visibility": "partial",
+      "parent_id": "chessboard",
+      "row": 3,
+      "col": 0
+    },
+    {
+      "id": "cell_3_1",
+      "kind": "board_cell",
+      "bbox": [
+        422,
+        241,
+        555,
+        306
+      ],
+      "visibility": "clear",
+      "parent_id": "chessboard",
+      "row": 3,
+      "col": 1
+    },
+    {
+      "id": "cell_3_2",
+      "kind": "board_cell",
+      "bbox": [
+        538,
+        246,
+        668,
+        310
+      ],
+      "visibility": "partial",
+      "parent_id": "chessboard",
+      "row": 3,
+      "col": 2
+    },
+    {
+      "id": "cell_3_3",
+      "kind": "board_cell",
+      "bbox": [
+        654,
+        250,
+        781,
+        315
+      ],
+      "visibility": "clear",
+      "parent_id": "chessboard",
+      "row": 3,
+      "col": 3
+    },
+    {
+      "id": "cell_3_4",
+      "kind": "board_cell",
+      "bbox": [
+        770,
+        254,
+        894,
+        319
+      ],
+      "visibility": "partial",
+      "parent_id": "chessboard",
+      "row": 3,
+      "col": 4
+    },
+    {
+      "id": "cell_3_5",
+      "kind": "board_cell",
+      "bbox": [
+        885,
+        259,
+        1007,
+        324
+      ],
+      "visibility": "clear",
+      "parent_id": "chessboard",
+      "row": 3,
+      "col": 5
+    },
+    {
+      "id": "cell_3_6",
+      "kind": "board_cell",
+      "bbox": [
+        1001,
+        263,
+        1120,
+        329
+      ],
+      "visibility": "clear",
+      "parent_id": "chessboard",
+      "row": 3,
+      "col": 6
+    },
+    {
+      "id": "cell_3_7",
+      "kind": "board_cell",
+      "bbox": [
+        1117,
+        267,
+        1234,
+        333
+      ],
+      "visibility": "clear",
+      "parent_id": "chessboard",
+      "row": 3,
+      "col": 7
+    },
+    {
+      "id": "cell_4_0",
+      "kind": "board_cell",
+      "bbox": [
+        285,
+        296,
+        423,
+        363
+      ],
+      "visibility": "clear",
+      "parent_id": "chessboard",
+      "row": 4,
+      "col": 0
+    },
+    {
+      "id": "cell_4_1",
+      "kind": "board_cell",
+      "bbox": [
+        403,
+        300,
+        539,
+        367
+      ],
+      "visibility": "clear",
+      "parent_id": "chessboard",
+      "row": 4,
+      "col": 1
+    },
+    {
+      "id": "cell_4_2",
+      "kind": "board_cell",
+      "bbox": [
+        522,
+        305,
+        655,
+        372
+      ],
+      "visibility": "partial",
+      "parent_id": "chessboard",
+      "row": 4,
+      "col": 2
+    },
+    {
+      "id": "cell_4_3",
+      "kind": "board_cell",
+      "bbox": [
+        640,
+        309,
+        771,
+        377
+      ],
+      "visibility": "clear",
+      "parent_id": "chessboard",
+      "row": 4,
+      "col": 3
+    },
+    {
+      "id": "cell_4_4",
+      "kind": "board_cell",
+      "bbox": [
+        759,
+        314,
+        886,
+        382
+      ],
+      "visibility": "partial",
+      "parent_id": "chessboard",
+      "row": 4,
+      "col": 4
+    },
+    {
+      "id": "cell_4_5",
+      "kind": "board_cell",
+      "bbox": [
+        878,
+        318,
+        1002,
+        387
+      ],
+      "visibility": "clear",
+      "parent_id": "chessboard",
+      "row": 4,
+      "col": 5
+    },
+    {
+      "id": "cell_4_6",
+      "kind": "board_cell",
+      "bbox": [
+        996,
+        323,
+        1118,
+        392
+      ],
+      "visibility": "partial",
+      "parent_id": "chessboard",
+      "row": 4,
+      "col": 6
+    },
+    {
+      "id": "cell_4_7",
+      "kind": "board_cell",
+      "bbox": [
+        1115,
+        328,
+        1235,
+        396
+      ],
+      "visibility": "clear",
+      "parent_id": "chessboard",
+      "row": 4,
+      "col": 7
+    },
+    {
+      "id": "cell_5_0",
+      "kind": "board_cell",
+      "bbox": [
+        262,
+        357,
+        404,
+        427
+      ],
+      "visibility": "clear",
+      "parent_id": "chessboard",
+      "row": 5,
+      "col": 0
+    },
+    {
+      "id": "cell_5_1",
+      "kind": "board_cell",
+      "bbox": [
+        383,
+        362,
+        523,
+        432
+      ],
+      "visibility": "clear",
+      "parent_id": "chessboard",
+      "row": 5,
+      "col": 1
+    },
+    {
+      "id": "cell_5_2",
+      "kind": "board_cell",
+      "bbox": [
+        505,
+        366,
+        641,
+        437
+      ],
+      "visibility": "clear",
+      "parent_id": "chessboard",
+      "row": 5,
+      "col": 2
+    },
+    {
+      "id": "cell_5_3",
+      "kind": "board_cell",
+      "bbox": [
+        627,
+        371,
+        760,
+        442
+      ],
+      "visibility": "partial",
+      "parent_id": "chessboard",
+      "row": 5,
+      "col": 3
+    },
+    {
+      "id": "cell_5_4",
+      "kind": "board_cell",
+      "bbox": [
+        748,
+        376,
+        879,
+        447
+      ],
+      "visibility": "partial",
+      "parent_id": "chessboard",
+      "row": 5,
+      "col": 4
+    },
+    {
+      "id": "cell_5_5",
+      "kind": "board_cell",
+      "bbox": [
+        870,
+        381,
+        997,
+        452
+      ],
+      "visibility": "clear",
+      "parent_id": "chessboard",
+      "row": 5,
+      "col": 5
+    },
+    {
+      "id": "cell_5_6",
+      "kind": "board_cell",
+      "bbox": [
+        991,
+        386,
+        1116,
+        457
+      ],
+      "visibility": "partial",
+      "parent_id": "chessboard",
+      "row": 5,
+      "col": 6
+    },
+    {
+      "id": "cell_5_7",
+      "kind": "board_cell",
+      "bbox": [
+        1113,
+        391,
+        1236,
+        462
+      ],
+      "visibility": "clear",
+      "parent_id": "chessboard",
+      "row": 5,
+      "col": 7
+    },
+    {
+      "id": "cell_6_0",
+      "kind": "board_cell",
+      "bbox": [
+        238,
+        421,
+        384,
+        494
+      ],
+      "visibility": "clear",
+      "parent_id": "chessboard",
+      "row": 6,
+      "col": 0
+    },
+    {
+      "id": "cell_6_1",
+      "kind": "board_cell",
+      "bbox": [
+        363,
+        426,
+        506,
+        499
+      ],
+      "visibility": "clear",
+      "parent_id": "chessboard",
+      "row": 6,
+      "col": 1
+    },
+    {
+      "id": "cell_6_2",
+      "kind": "board_cell",
+      "bbox": [
+        487,
+        431,
+        628,
+        504
+      ],
+      "visibility": "clear",
+      "parent_id": "chessboard",
+      "row": 6,
+      "col": 2
+    },
+    {
+      "id": "cell_6_3",
+      "kind": "board_cell",
+      "bbox": [
+        612,
+        436,
+        749,
+        510
+      ],
+      "visibility": "partial",
+      "parent_id": "chessboard",
+      "row": 6,
+      "col": 3
+    },
+    {
+      "id": "cell_6_4",
+      "kind": "board_cell",
+      "bbox": [
+        737,
+        441,
+        871,
+        515
+      ],
+      "visibility": "clear",
+      "parent_id": "chessboard",
+      "row": 6,
+      "col": 4
+    },
+    {
+      "id": "cell_6_5",
+      "kind": "board_cell",
+      "bbox": [
+        861,
+        446,
+        992,
+        520
+      ],
+      "visibility": "clear",
+      "parent_id": "chessboard",
+      "row": 6,
+      "col": 5
+    },
+    {
+      "id": "cell_6_6",
+      "kind": "board_cell",
+      "bbox": [
+        986,
+        451,
+        1114,
+        526
+      ],
+      "visibility": "partial",
+      "parent_id": "chessboard",
+      "row": 6,
+      "col": 6
+    },
+    {
+      "id": "cell_6_7",
+      "kind": "board_cell",
+      "bbox": [
+        1111,
+        456,
+        1237,
+        531
+      ],
+      "visibility": "clear",
+      "parent_id": "chessboard",
+      "row": 6,
+      "col": 7
+    },
+    {
+      "id": "cell_7_0",
+      "kind": "board_cell",
+      "bbox": [
+        213,
+        487,
+        364,
+        563
+      ],
+      "visibility": "clear",
+      "parent_id": "chessboard",
+      "row": 7,
+      "col": 0
+    },
+    {
+      "id": "cell_7_1",
+      "kind": "board_cell",
+      "bbox": [
+        341,
+        493,
+        488,
+        569
+      ],
+      "visibility": "clear",
+      "parent_id": "chessboard",
+      "row": 7,
+      "col": 1
+    },
+    {
+      "id": "cell_7_2",
+      "kind": "board_cell",
+      "bbox": [
+        469,
+        498,
+        613,
+        575
+      ],
+      "visibility": "clear",
+      "parent_id": "chessboard",
+      "row": 7,
+      "col": 2
+    },
+    {
+      "id": "cell_7_3",
+      "kind": "board_cell",
+      "bbox": [
+        597,
+        503,
+        738,
+        580
+      ],
+      "visibility": "partial",
+      "parent_id": "chessboard",
+      "row": 7,
+      "col": 3
+    },
+    {
+      "id": "cell_7_4",
+      "kind": "board_cell",
+      "bbox": [
+        725,
+        509,
+        862,
+        586
+      ],
+      "visibility": "clear",
+      "parent_id": "chessboard",
+      "row": 7,
+      "col": 4
+    },
+    {
+      "id": "cell_7_5",
+      "kind": "board_cell",
+      "bbox": [
+        853,
+        514,
+        987,
+        592
+      ],
+      "visibility": "clear",
+      "parent_id": "chessboard",
+      "row": 7,
+      "col": 5
+    },
+    {
+      "id": "cell_7_6",
+      "kind": "board_cell",
+      "bbox": [
+        981,
+        519,
+        1112,
+        597
+      ],
+      "visibility": "clear",
+      "parent_id": "chessboard",
+      "row": 7,
+      "col": 6
+    },
+    {
+      "id": "cell_7_7",
+      "kind": "board_cell",
+      "bbox": [
+        1109,
+        525,
+        1238,
+        603
+      ],
+      "visibility": "clear",
+      "parent_id": "chessboard",
+      "row": 7,
+      "col": 7
+    },
+    {
+      "id": "queen_1",
+      "kind": "chess_piece",
+      "bbox": [
+        357,
+        130,
+        430,
+        283
+      ],
+      "visibility": "clear",
+      "parent_id": "chessboard",
+      "color": "wood"
+    },
+    {
+      "id": "queen_2",
+      "kind": "chess_piece",
+      "bbox": [
+        509,
+        0,
+        574,
+        128
+      ],
+      "visibility": "partial",
+      "parent_id": "chessboard",
+      "color": "wood"
+    },
+    {
+      "id": "queen_3",
+      "kind": "chess_piece",
+      "bbox": [
+        562,
+        202,
+        635,
+        358
+      ],
+      "visibility": "clear",
+      "parent_id": "chessboard",
+      "color": "wood"
+    },
+    {
+      "id": "queen_4",
+      "kind": "chess_piece",
+      "bbox": [
+        637,
+        394,
+        702,
+        552
+      ],
+      "visibility": "clear",
+      "parent_id": "chessboard",
+      "color": "wood"
+    },
+    {
+      "id": "queen_5",
+      "kind": "chess_piece",
+      "bbox": [
+        768,
+        272,
+        848,
+        430
+      ],
+      "visibility": "clear",
+      "parent_id": "chessboard",
+      "color": "wood"
+    },
+    {
+      "id": "queen_6",
+      "kind": "chess_piece",
+      "bbox": [
+        906,
+        101,
+        979,
+        254
+      ],
+      "visibility": "clear",
+      "parent_id": "chessboard",
+      "color": "wood"
+    },
+    {
+      "id": "queen_7",
+      "kind": "chess_piece",
+      "bbox": [
+        997,
+        346,
+        1086,
+        504
+      ],
+      "visibility": "clear",
+      "parent_id": "chessboard",
+      "color": "wood"
+    },
+    {
+      "id": "queen_8",
+      "kind": "chess_piece",
+      "bbox": [
+        1122,
+        53,
+        1200,
+        214
+      ],
+      "visibility": "clear",
+      "parent_id": "chessboard",
+      "color": "wood"
+    }
+  ],
+  "inventory_detections": [
+    {
+      "id": "inventory_1",
+      "item_id": "colored_chips",
+      "slot_index": 0,
+      "bbox": [
+        473,
+        626,
+        557,
+        706
+      ],
+      "visibility": "clear",
+      "count": 4
+    },
+    {
+      "id": "inventory_2",
+      "item_id": "bottle",
+      "slot_index": 1,
+      "bbox": [
+        578,
+        623,
+        649,
+        700
+      ],
+      "visibility": "clear"
+    },
+    {
+      "id": "inventory_3",
+      "item_id": "rope",
+      "slot_index": 2,
+      "bbox": [
+        667,
+        620,
+        744,
+        703
+      ],
+      "visibility": "clear"
+    },
+    {
+      "id": "inventory_4",
+      "item_id": "match",
+      "slot_index": 3,
+      "bbox": [
+        763,
+        624,
+        837,
+        700
+      ],
+      "visibility": "clear"
+    }
+  ],
+  "ui_elements": [
+    {
+      "id": "menu",
+      "bbox": [
+        116,
+        631,
+        198,
+        709
+      ],
+      "role": "control",
+      "layer": "hud",
+      "state": "unknown"
+    },
+    {
+      "id": "back",
+      "bbox": [
+        1440,
+        631,
+        1522,
+        709
+      ],
+      "role": "control",
+      "layer": "hud",
+      "state": "unknown"
+    },
+    {
+      "id": "currency_hud",
+      "bbox": [
+        1454,
+        0,
+        1589,
+        50
+      ],
+      "role": "indicator",
+      "layer": "hud"
+    },
+    {
+      "id": "currency_plus",
+      "bbox": [
+        1539,
+        3,
+        1584,
+        48
+      ],
+      "role": "control",
+      "layer": "hud",
+      "state": "unknown"
+    },
+    {
+      "id": "hint",
+      "bbox": [
+        1268,
+        630,
+        1347,
+        710
+      ],
+      "role": "control",
+      "layer": "hud",
+      "state": "unknown"
+    },
+    {
+      "id": "inventory_strip",
+      "bbox": [
+        446,
+        600,
+        1153,
+        720
+      ],
+      "role": "region",
+      "layer": "hud"
+    }
+  ],
+  "interaction_targets": [
+    {
+      "ref": "side_compartment",
+      "status": "candidate"
+    },
+    {
+      "ref": "yellow_chip",
+      "status": "candidate"
+    },
+    {
+      "ref": "inventory_1",
+      "status": "candidate"
+    },
+    {
+      "ref": "inventory_2",
+      "status": "candidate"
+    },
+    {
+      "ref": "inventory_3",
+      "status": "candidate"
+    },
+    {
+      "ref": "inventory_4",
+      "status": "candidate"
+    }
+  ],
+  "coverage": {
+    "objects": "partial",
+    "inventory_detections": "complete",
+    "ui_elements": "complete",
+    "interaction_targets": "complete",
+    "notes": [
+      "One queen is clipped by the top of the image; its visible part is boxed."
+    ]
+  },
+  "view_state": "reward_compartment_open"
+}

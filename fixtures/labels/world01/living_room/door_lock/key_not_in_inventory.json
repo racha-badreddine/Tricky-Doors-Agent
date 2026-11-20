@@ -1,0 +1,241 @@
+{
+  "image": "fixtures/screenshots/world01/living_room/door_lock/key_not_in_inventory.jpg",
+  "image_size": [
+    1600,
+    720
+  ],
+  "scene_id": "world01_living_room_door_lock",
+  "room_id": "living_room",
+  "view_type": "closeup",
+  "visit_id": null,
+  "inventory": [
+    "bottle",
+    "match"
+  ],
+  "puzzle_kind": null,
+  "hotspots": [
+    {
+      "id": "menu",
+      "kind": "ui",
+      "bbox": [
+        116,
+        631,
+        198,
+        709
+      ]
+    },
+    {
+      "id": "back",
+      "kind": "ui",
+      "bbox": [
+        1440,
+        631,
+        1522,
+        709
+      ]
+    }
+  ],
+  "review": {
+    "visit_id": "Archive filenames do not establish visit boundaries.",
+    "state": "An unidentified insert is visible in the keyhole even though no key is visible in the inventory."
+  },
+  "source_image": "tricky doors ss/WhatsApp Image 2026-11-18 at 12.56.47 (6).jpeg",
+  "objects": [
+    {
+      "id": "door",
+      "kind": "door",
+      "bbox": [
+        464,
+        40,
+        1140,
+        572
+      ],
+      "visibility": "partial"
+    },
+    {
+      "id": "lock_plate",
+      "kind": "lock",
+      "bbox": [
+        732,
+        48,
+        832,
+        452
+      ],
+      "visibility": "clear",
+      "parent_id": "door"
+    },
+    {
+      "id": "keyhole",
+      "kind": "keyhole",
+      "bbox": [
+        759,
+        347,
+        777,
+        362
+      ],
+      "visibility": "partial",
+      "parent_id": "lock_cylinder"
+    },
+    {
+      "id": "handle",
+      "kind": "handle",
+      "bbox": [
+        735,
+        143,
+        1004,
+        376
+      ],
+      "visibility": "clear",
+      "parent_id": "lock_plate"
+    },
+    {
+      "id": "lock_cylinder",
+      "kind": "lock_cylinder",
+      "parent_id": "lock_plate",
+      "bbox": [
+        736,
+        309,
+        811,
+        406
+      ],
+      "visibility": "clear"
+    },
+    {
+      "id": "keyhole_insert",
+      "kind": "unknown_object",
+      "parent_id": "lock_cylinder",
+      "bbox": [
+        737,
+        346,
+        776,
+        383
+      ],
+      "visibility": "clear"
+    }
+  ],
+  "inventory_detections": [
+    {
+      "id": "inventory_1",
+      "item_id": "bottle",
+      "slot_index": 0,
+      "bbox": [
+        484,
+        623,
+        555,
+        700
+      ],
+      "visibility": "clear"
+    },
+    {
+      "id": "inventory_2",
+      "item_id": "match",
+      "slot_index": 1,
+      "bbox": [
+        575,
+        624,
+        649,
+        700
+      ],
+      "visibility": "clear"
+    }
+  ],
+  "ui_elements": [
+    {
+      "id": "menu",
+      "bbox": [
+        116,
+        631,
+        198,
+        709
+      ],
+      "role": "control",
+      "layer": "hud",
+      "state": "unknown"
+    },
+    {
+      "id": "back",
+      "bbox": [
+        1440,
+        631,
+        1522,
+        709
+      ],
+      "role": "control",
+      "layer": "hud",
+      "state": "unknown"
+    },
+    {
+      "id": "currency_hud",
+      "bbox": [
+        1454,
+        0,
+        1589,
+        50
+      ],
+      "role": "indicator",
+      "layer": "hud"
+    },
+    {
+      "id": "currency_plus",
+      "bbox": [
+        1539,
+        3,
+        1584,
+        48
+      ],
+      "role": "control",
+      "layer": "hud",
+      "state": "unknown"
+    },
+    {
+      "id": "hint",
+      "bbox": [
+        1268,
+        630,
+        1347,
+        710
+      ],
+      "role": "control",
+      "layer": "hud",
+      "state": "unknown"
+    },
+    {
+      "id": "inventory_strip",
+      "bbox": [
+        446,
+        600,
+        1153,
+        720
+      ],
+      "role": "region",
+      "layer": "hud"
+    }
+  ],
+  "interaction_targets": [
+    {
+      "ref": "keyhole",
+      "status": "candidate"
+    },
+    {
+      "ref": "handle",
+      "status": "candidate"
+    },
+    {
+      "ref": "inventory_1",
+      "status": "candidate"
+    },
+    {
+      "ref": "inventory_2",
+      "status": "candidate"
+    }
+  ],
+  "coverage": {
+    "objects": "partial",
+    "inventory_detections": "complete",
+    "ui_elements": "complete",
+    "interaction_targets": "complete",
+    "notes": [
+      "Only the visible portion of the door is boxed; keyhole contents are unclear."
+    ]
+  }
+}

@@ -13,3 +13,6 @@ memory_store/
 .vscode/
 # raw captures are large; keep only curated fixtures
 fixtures/screenshots/_raw/
+
+# local screenshot annotation review output
+/fixtures/review_visualizations/
