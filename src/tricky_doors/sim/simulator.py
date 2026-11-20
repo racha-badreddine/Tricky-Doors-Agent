@@ -22,6 +22,12 @@ def _in(bbox: list[int], x: int, y: int) -> bool:
     return bbox[0] <= x <= bbox[2] and bbox[1] <= y <= bbox[3]
 
 
+class _SimFrame(dict[str, Any]):
+    """Dict frame with dimensions read by the same path as image frames."""
+
+    size = (1080, 1920)
+
+
 @DEVICES.register("sim")
 class SimDevice:
     def __init__(self, scenario: str = "two_rooms", path: str | None = None, **_: Any) -> None:
@@ -32,7 +38,7 @@ class SimDevice:
 
     # --- Device protocol
     def size(self) -> tuple[int, int]:
-        return 1080, 1920
+        return _SimFrame.size
 
     def reset(self) -> None:
         self.scene: str = self.spec["start"]
@@ -47,14 +53,14 @@ class SimDevice:
 
     def screenshot(self) -> dict[str, Any]:
         spots = [] if self.is_done() else self.spec["scenes"][self.scene]["hotspots"]
-        return {
+        return _SimFrame({
             "scene": self.scene,
             "hotspots": [
                 {"id": h["id"], "bbox": h["bbox"], "kind": h.get("kind", "unknown")} for h in spots
             ],
             "inventory": [{"id": it, "xy": (60 + 120 * i, _INV_Y)} for i, it in enumerate(self.inventory)],
             "puzzle_kind": None,
-        }
+        })
 
     def swipe(self, x1: int, y1: int, x2: int, y2: int, duration_ms: int = 300) -> None:
         self.taps += 1

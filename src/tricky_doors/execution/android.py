@@ -9,6 +9,7 @@ import subprocess
 from collections.abc import Callable
 from typing import Any
 
+from tricky_doors.core.frame import png_size
 from tricky_doors.core.registries import DEVICES
 
 Runner = Callable[[list[str]], bytes]
@@ -33,11 +34,17 @@ class AdbDevice:
         self.reset_mode, self.snapshot = reset_mode, snapshot
         self._run = runner or _run
         self._size: tuple[int, int] | None = None
+        self._frame_size: tuple[int, int] | None = None
+        self._capture_attempted = False
 
     def _adb(self, *args: str) -> list[str]:
         return ["adb", *(["-s", self.serial] if self.serial else []), *args]
 
     def size(self) -> tuple[int, int]:
+        if self._frame_size is not None:
+            return self._frame_size
+        if self._capture_attempted:
+            raise ValueError("last ADB capture has no readable frame dimensions")
         if self._size is None:
             out = self._run(self._adb("shell", "wm", "size")).decode()
             w, h = out.strip().split(":")[-1].strip().split("x")
@@ -45,7 +52,11 @@ class AdbDevice:
         return self._size
 
     def screenshot(self) -> bytes:
-        return self._run(self._adb("exec-out", "screencap", "-p"))
+        self._capture_attempted = True
+        self._frame_size = None
+        frame = self._run(self._adb("exec-out", "screencap", "-p"))
+        self._frame_size = png_size(frame)
+        return frame
 
     def tap(self, x: int, y: int) -> None:
         self._run(self._adb("shell", "input", "tap", str(x), str(y)))
@@ -65,6 +76,7 @@ class AdbDevice:
         return None
 
     def reset(self) -> None:
+        self._frame_size = None
         if self.reset_mode == "manual":
             input("Put the game back in its start state on the phone, then press Enter... ")
         elif self.reset_mode == "clear_data" and self.package:   # WARNING: wipes game progress
