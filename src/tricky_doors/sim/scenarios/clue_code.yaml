@@ -1,0 +1,22 @@
+# A note in the study shows a code; the keypad in the kitchen needs it to unlock the exit door.
+# The code is only readable as text (Observation.texts), so an agent has to carry a clue across rooms.
+start: hall
+goal_scene: exit
+scenes:
+  hall:
+    hotspots:
+      - {id: to_study,   bbox: [80, 500, 380, 1100],  kind: door, goto: study}
+      - {id: to_kitchen, bbox: [400, 500, 680, 1100], kind: door, goto: kitchen}
+      - {id: exit_door,  bbox: [720, 500, 1000, 1100], kind: door, locked: true, state: locked, state_after: open, goto: exit}
+  study:
+    hotspots:
+      - {id: bookshelf, bbox: [80, 300, 480, 1000],  kind: object}
+      - {id: note,      bbox: [560, 800, 860, 1000], kind: object, shows_text: "Kitchen code: 1984"}
+      - {id: back,      bbox: [880, 1560, 1040, 1680], kind: ui, goto: hall}
+  kitchen:
+    keypad:
+      code: "1984"
+      bbox: [240, 400, 840, 1200]
+      on_success: {unlock: hall/exit_door}
+    hotspots:
+      - {id: back, bbox: [880, 1560, 1040, 1680], kind: ui, goto: hall}

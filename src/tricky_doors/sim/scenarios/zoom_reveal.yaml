@@ -1,0 +1,15 @@
+# Overview -> desk close-up; opening the drawer reveals a hidden key; "back" returns to the overview.
+start: overview
+goal_scene: exit
+scenes:
+  overview:
+    hotspots:
+      - {id: window, bbox: [60, 200, 400, 700],    kind: object}
+      - {id: desk,   bbox: [60, 1000, 600, 1400],  kind: container, goto: desk_closeup}
+      - {id: door,   bbox: [680, 300, 1000, 1200], kind: door, requires: key, state: locked, state_after: open, goto: exit}
+  desk_closeup:
+    hotspots:
+      - {id: drawer, bbox: [140, 800, 940, 1200], kind: container, state: closed, state_after: open,
+         reveals: [key_in_drawer]}
+      - {id: key_in_drawer, bbox: [440, 900, 640, 1050], kind: item, hidden: true, gives: key}
+      - {id: back, bbox: [880, 1560, 1040, 1680], kind: ui, goto: overview}

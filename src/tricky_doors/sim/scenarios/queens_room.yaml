@@ -1,0 +1,19 @@
+# Chessboard close-up (like world01 living_room/chessboard): place 4 queens; a compartment opens with the door key.
+start: living_room
+goal_scene: exit
+scenes:
+  living_room:
+    hotspots:
+      - {id: sofa,       bbox: [60, 1000, 500, 1300],  kind: object}
+      - {id: chessboard, bbox: [560, 1000, 1000, 1300], kind: puzzle, goto: chessboard}
+      - {id: door_lock,  bbox: [380, 300, 700, 900],   kind: door, requires: key, state: locked, state_after: open, goto: exit}
+  chessboard:
+    puzzle:
+      kind: queens
+      n: 4
+      board_bbox: [140, 300, 940, 1100]
+      on_success: {reveals: [compartment]}
+    hotspots:
+      - {id: compartment, bbox: [140, 1200, 940, 1400], kind: container, hidden: true,
+         state: closed, state_after: open, gives: key}
+      - {id: back, bbox: [880, 1560, 1040, 1680], kind: ui, goto: living_room}
