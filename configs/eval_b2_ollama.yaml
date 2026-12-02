@@ -1,0 +1,13 @@
+# B2 with a local model served by Ollama (RTX 4060 8 GB: 7-8B models at 4-bit fit).
+# Setup once:  ollama pull qwen2.5:7b-instruct   (Ollama then serves http://localhost:11434/v1)
+# On Colab: run Ollama there, open a tunnel, and set base_url to the tunnel URL + /v1.
+extends: default.yaml
+name: eval_b2_ollama
+llm:
+  kind: openai_compat
+  call_budget: 200
+  options:
+    base_url: http://localhost:11434/v1
+    model: qwen2.5:7b-instruct
+    temperature: 0.0
+router: {kind: llm}

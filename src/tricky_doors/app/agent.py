@@ -1,5 +1,3 @@
-"""The control loop: perceive -> update memory -> goal -> route -> skill -> execute -> verify."""
-
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -25,6 +23,7 @@ class EpisodeResult:
     scenes_seen: int
     llm_calls: int
     skill_counts: dict[str, int]
+    llm_model: str = ""                     # which model produced the LLM decisions (for fair comparisons)
 
 
 class Agent:
@@ -96,4 +95,5 @@ class Agent:
         return EpisodeResult(
             solved=p.device.is_done(), steps=step, taps=taps, scenes_seen=len(world.state.scenes),
             llm_calls=getattr(p.llm, "calls", 0), skill_counts=counts,
+            llm_model=str(getattr(p.llm, "model", "")),
         )

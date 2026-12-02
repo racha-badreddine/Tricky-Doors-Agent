@@ -1,8 +1,12 @@
-"""LLM clients (Member 4). All are behind the ``LLMClient`` protocol and counted by a budget."""
-
 from __future__ import annotations
 
+import json
 import os
+import re
+import time
+import urllib.error
+import urllib.request
+from collections.abc import Callable
 from typing import Any
 
 from tricky_doors.core.registries import LLMS
@@ -67,11 +71,132 @@ class AnthropicLLM:
         return answer if answer in options else None
 
 
+class LLMHTTPError(RuntimeError):
+    """Raised by a transport for a non-2xx answer (``status``) so the client can decide to retry."""
+
+    def __init__(self, status: int, body: str = "") -> None:
+        super().__init__(f"HTTP {status}: {body[:200]}")
+        self.status = status
+
+
+def _urllib_transport(url: str, headers: dict[str, str], payload: dict[str, Any], timeout: float) -> dict[str, Any]:
+    req = urllib.request.Request(url, data=json.dumps(payload).encode("utf-8"), headers=headers, method="POST")
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:  # noqa: S310 (url comes from our own config)
+            return json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as e:
+        raise LLMHTTPError(e.code, e.read().decode("utf-8", "replace")) from e
+
+
+_THINK = re.compile(r"<think>.*?</think>", re.DOTALL | re.IGNORECASE)
+_RETRY_STATUS = {429, 500, 502, 503, 504}
+
+
+def parse_choice(answer: str, options: list[str]) -> str | None:
+    """Map a free-text answer to one of ``options`` (exact name first, else the only option mentioned)."""
+    text = _THINK.sub("", answer).strip().strip("`\"'*.:;, \n").lower()
+    by_lower = {o.lower(): o for o in options}
+    if text in by_lower:
+        return by_lower[text]
+    mentioned = [o for o in options if re.search(rf"(?<![\w]){re.escape(o.lower())}(?![\w])", text)]
+    return mentioned[0] if len(mentioned) == 1 else None
+
+
+@LLMS.register("openai_compat")
+class OpenAICompatLLM:
+    """One client for every OpenAI-compatible ``/chat/completions`` server.
+
+    Works with Ollama / LM Studio / llama.cpp (local, or on Colab behind a tunnel) and hosted free tiers
+    (Groq, OpenRouter, Gemini's OpenAI endpoint, Cerebras, Mistral, GitHub Models). Text only for now;
+    needs no extra dependency. Failures (network, quota, bad JSON) never raise: the call abstains
+    (``""`` / ``None``), so the router falls back to its priority order and the run keeps going.
+    """
+
+    def __init__(
+        self,
+        base_url: str = "http://localhost:11434/v1",
+        model: str = "qwen2.5:7b-instruct",
+        api_key: str = "",
+        api_key_env: str = "",
+        temperature: float = 0.0,
+        max_tokens: int = 300,
+        timeout: float = 120.0,
+        max_retries: int = 2,
+        retry_backoff: float = 1.0,
+        extra_body: dict[str, Any] | None = None,
+        transport: Callable[[str, dict[str, str], dict[str, Any], float], dict[str, Any]] | None = None,
+        **_: Any,
+    ) -> None:
+        self.base_url = base_url.rstrip("/")
+        self.model = model
+        self.temperature, self.max_tokens, self.timeout = temperature, max_tokens, timeout
+        self.max_retries, self.retry_backoff = max_retries, retry_backoff
+        self.extra_body = dict(extra_body or {})
+        self._key = api_key or (os.environ.get(api_key_env, "") if api_key_env else "")
+        self._send = transport or _urllib_transport
+        self.calls = 0
+        self.errors = 0
+        self.last_error = ""
+        self.prompt_tokens = self.completion_tokens = 0
+
+    def _headers(self) -> dict[str, str]:
+        h = {"Content-Type": "application/json"}
+        if self._key:
+            h["Authorization"] = f"Bearer {self._key}"
+        return h
+
+    def complete(self, prompt: str) -> str:
+        self.calls += 1
+        payload = {
+            "model": self.model,
+            "messages": [{"role": "user", "content": prompt}],
+            "temperature": self.temperature,
+            "max_tokens": self.max_tokens,
+            **self.extra_body,
+        }
+        url = f"{self.base_url}/chat/completions"
+        for attempt in range(self.max_retries + 1):
+            try:
+                data = self._send(url, self._headers(), payload, self.timeout)
+                usage = data.get("usage") or {}
+                self.prompt_tokens += int(usage.get("prompt_tokens", 0) or 0)
+                self.completion_tokens += int(usage.get("completion_tokens", 0) or 0)
+                content = data["choices"][0]["message"]["content"] or ""
+                return _THINK.sub("", content).strip()
+            except LLMHTTPError as e:
+                self.last_error = str(e)
+                if e.status not in _RETRY_STATUS or attempt == self.max_retries:
+                    break
+            except (urllib.error.URLError, TimeoutError, ConnectionError, OSError) as e:
+                self.last_error = f"{type(e).__name__}: {e}"
+                if attempt == self.max_retries:
+                    break
+            except (KeyError, IndexError, TypeError, ValueError) as e:  # malformed answer: retrying will not help
+                self.last_error = f"bad response: {type(e).__name__}: {e}"
+                break
+            time.sleep(self.retry_backoff * (2**attempt))
+        self.errors += 1
+        return ""
+
+    def choose(self, prompt: str, options: list[str]) -> str | None:
+        if not options:
+            return None
+        answer = self.complete(
+            f"{prompt}\n\nAnswer with exactly one of these words and nothing else: {', '.join(options)}"
+        )
+        return parse_choice(answer, options)
+
+
 class BudgetedLLM:
     """Wraps any client and refuses (abstains) after ``budget`` calls."""
 
     def __init__(self, inner: Any, budget: int = 0) -> None:
         self.inner, self.budget, self.calls = inner, budget, 0
+
+    @property
+    def model(self) -> str:
+        """Name logged with every episode so results can be compared fairly."""
+        return str(getattr(self.inner, "model", type(self.inner).__name__))
 
     def _ok(self) -> bool:
         if self.budget and self.calls >= self.budget:
