@@ -192,6 +192,7 @@ class BudgetedLLM:
 
     def __init__(self, inner: Any, budget: int = 0) -> None:
         self.inner, self.budget, self.calls = inner, budget, 0
+        self.abstentions = 0                      # choose() calls that returned no usable answer
 
     @property
     def model(self) -> str:
@@ -208,4 +209,7 @@ class BudgetedLLM:
         return self.inner.complete(prompt) if self._ok() else ""
 
     def choose(self, prompt: str, options: list[str]) -> str | None:
-        return self.inner.choose(prompt, options) if self._ok() else None
+        answer = self.inner.choose(prompt, options) if self._ok() else None
+        if answer is None:
+            self.abstentions += 1
+        return answer

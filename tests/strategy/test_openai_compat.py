@@ -81,6 +81,7 @@ def test_budget_wrapper_exposes_model_name():
     assert budgeted.model == "qwen-test"
     assert budgeted.choose("q", ["a", "b"]) == "a"
     assert budgeted.choose("q", ["a", "b"]) is None                      # budget spent -> abstains, no request
+    assert budgeted.abstentions == 1
 
 
 def test_b2_config_builds_and_logs_model(cfg_path):
