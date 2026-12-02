@@ -16,3 +16,6 @@ fixtures/screenshots/_raw/
 
 # local screenshot annotation review output
 /fixtures/review_visualizations/
+
+# macOS
+.DS_Store
