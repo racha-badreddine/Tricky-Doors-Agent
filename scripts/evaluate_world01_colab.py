@@ -25,15 +25,18 @@ SETTINGS = {
 }
 IOU = 0.5
 RUNNER = "scripts/evaluate_world01_colab.py"
+AGENT_ADAPTER = Path("src/tricky_doors/perception/model_observe.py")
 REPORTS = ("metrics.json", "summary.md", "contact_sheet.png")
-# Known source revisions before JSON retry and checkpoint support, in LF and CRLF.
-# Completed predictions remain usable with this upgrade.
+# Known compatible source revisions, in LF and CRLF. The Observation refactor
+# leaves standalone inference and artifacts unchanged.
 LEGACY_SOURCE_HASHES = {
     RUNNER: {
         "d756dfc38b23660c5c17ea9c461d06527fc8ad1d67ca58f07a059ddfd02e83e1",
         "e3c37d42c7cdb1ff216280eca51d5dd7f07dfd964cce4d77b2cb2ac62c70d14f",
         "f0fea3ad0328e82434661ae2aa31d23e51a78b8de4bae539ad3adff3405848c8",
         "fb0a69ca5a3907d09f2a58034ff158e155706793d63686eef555f7a36ff9b54d",
+        "a4fd28573aad7d19ae9ae1a9671b10520b8ea5e625fe916a0001892c412c6548",
+        "9a371e356ad9b2e7fc029f5009563914e8c294d8eaf4b27aadb3cc499bc59472",
     },
     "src/tricky_doors/perception/scene_analysis.py": {
         "2ef297bd0853afa162052bb2553e39cc236aca0732f0f57391224db13926ce53",
@@ -46,6 +49,8 @@ LEGACY_SOURCE_HASHES = {
     "src/tricky_doors/perception/two_stage.py": {
         "0fffa962c07b426ce83e8ce47f2ec0058f99c0cff241c47c13d6ca0346c4ad41",
         "d6cfbc0866ef0f98adb70a2cf059a451ac0cc2d04d97697925e3f910fca4b9bc",
+        "1271ae7493b2ad85c4f1ad0f81e964a264b2d126eed751b5517622f8254f4240",
+        "e237894287616b025f91e86d6f29377516309abe6d74b74810c448ec83b19307",
     },
 }
 
@@ -58,9 +63,11 @@ def split(root: Path) -> tuple[list[str], list[str]]:
 
 
 def source_files(root: Path) -> list[Path]:
+    # The opt-in agent adapter does not run in the standalone evaluation.
+    modules = (path for path in (root / "src").rglob("*.py") if path != root / AGENT_ADAPTER)
     return sorted([
         root / "README.md", root / "pyproject.toml", root / "scripts/evaluate_perception.py",
-        root / RUNNER, *(root / "src").rglob("*.py"), *(root / "src").rglob("*.yaml"),
+        root / RUNNER, *modules, *(root / "src").rglob("*.yaml"),
     ])
 
 

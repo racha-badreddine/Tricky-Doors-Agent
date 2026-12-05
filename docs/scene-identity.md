@@ -29,7 +29,7 @@ if match.scene_id is not None:
     print(match.scene_id)
 ```
 
-An explicit ID can be supplied during enrollment when one already exists. The registry also accepts encoded bytes, Pillow images, and uint8 grayscale/BGR/BGRA arrays. It persists the ID, exemplars, and matcher gates. If no ID is available, avoid writing to a shared hotspot cache: the world model indexes observations by the exact `Observation.scene_id` string, so sending every unresolved frame as the same ID would combine their scene records. This component exposes the result for a caller to handle before constructing or ingesting an observation. It has no automatic observation wiring.
+An explicit ID can be supplied during enrollment when one already exists. The registry also accepts encoded bytes, Pillow images, and uint8 grayscale/BGR/BGRA arrays. It persists the ID, exemplars, and matcher gates. The world model indexes observations by the exact `Observation.scene_id` string. The [opt-in model adapter](model-observation.md) stops the observation when the matcher abstains. Use a resolved ID for a shared hotspot cache.
 
 ### Open questions for Member 2
 

@@ -67,9 +67,9 @@ exclusive right and bottom edges.
   0.50 (0.40 across small-object passes). The higher raw DINO score wins. Grid cells retain a distinct suppression
   rule and spatial validation so separate controls can survive.
 
-The demo output is separate from the shared `Observation` contract. Stable
-scene identity and interaction verification remain responsibilities of the
-agent integration. See the [M2 mapping in the Florence guide](model-perception-baseline.md#m2-mapping).
+The demo writes review artifacts. The [opt-in agent perceiver](model-observation.md)
+uses the same in-memory predictions to build an `Observation` for an enrolled
+scene and a resolved inventory. Live interaction verification remains open.
 
 ## Free GPU Colab
 

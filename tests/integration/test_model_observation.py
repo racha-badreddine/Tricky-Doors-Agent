@@ -1,0 +1,220 @@
+from pathlib import Path
+
+import pytest
+from PIL import Image
+
+from tricky_doors.app.agent import Agent
+from tricky_doors.app.build import build
+from tricky_doors.app.main import main
+from tricky_doors.contracts.observation import Observation
+from tricky_doors.core.config import load_config
+from tricky_doors.core.protocols import Perceiver
+from tricky_doors.core.registries import PERCEIVERS
+from tricky_doors.perception.model_backend import Detection
+from tricky_doors.perception.scene_analysis import SceneAnalysis
+from tricky_doors.perception.validator import validate
+
+FIXTURES = Path(__file__).resolve().parents[2] / "fixtures/screenshots/world01"
+KITCHEN = FIXTURES / "kitchen/overview/fridge_closed.jpg"
+DARK = FIXTURES / "living_room/overview/dark_empty_inventory.jpg"
+LIT = FIXTURES / "living_room/overview/lit_bottle_and_chair_leg.jpg"
+
+
+@pytest.fixture
+def adapter():
+    pytest.importorskip("cv2")
+    pytest.importorskip("numpy")
+    from tricky_doors.perception import model_observe
+
+    return model_observe
+
+
+@pytest.fixture
+def model_config(adapter, cfg_path, tmp_path, monkeypatch):
+    def make(*, scenes=(), templates=None, names=(), detections=(), foreground_region=None):
+        registry = adapter.SceneIdentifier()
+        for scene_id, path in scenes:
+            registry.register(path, scene_id)
+        registry_path = tmp_path / "scenes.json"
+        registry.save(registry_path)
+        scene = SceneAnalysis(
+            scene_description="Visible game screenshot.",
+            view_type="close_up" if foreground_region else "room",
+            foreground_region=foreground_region,
+            foreground_objects=list(names),
+        )
+
+        def ground(self, image, prompts):
+            return tuple(d for d in detections if d.label in prompts)
+
+        monkeypatch.setattr(adapter.QwenSceneAnalyzer, "analyze", lambda self, image: scene)
+        monkeypatch.setattr(adapter.GroundingDinoBackend, "ground", ground)
+        return load_config(cfg_path("model_perception"), {"perception": {"options": {
+            "scene_registry": str(registry_path),
+            "inventory_templates": templates or {},
+        }}})
+
+    return make
+
+
+def _templates(path, item_ids, tmp_path):
+    # Copy the detected crops to exercise the actual template loader and matcher.
+    # Using the query frame as a template demonstrates wiring, not identity accuracy.
+    from tricky_doors.perception.hud import inspect_hud
+
+    with Image.open(path) as image:
+        _, slots, _ = inspect_hud(image)
+        templates = {}
+        for item_id, slot in zip(item_ids, slots, strict=False):
+            crop = tmp_path / f"{item_id}-{slot.slot_index}.png"
+            image.crop(slot.bbox).save(crop)
+            templates.setdefault(item_id, []).append(str(crop))
+    return templates
+
+
+def test_fixture_builds_valid_observation(adapter, model_config, tmp_path, monkeypatch):
+    detections = (
+        Detection("door", (-2, 100.4, 120.8, 240.2), 0.91, "door"),
+        Detection("cabinet", (300, 200, 380, 300), 0.85, "cabinet"),
+        Detection("rope", (400, 200, 460, 275), 0.83, "rope"),
+        Detection("chessboard", (800, 200, 970, 350), 0.93, "chessboard"),
+        Detection("candle", (1000, 200, 1050, 265), 0.81, "lamp"),
+        Detection("door", (20, 20, 10, 10), 0.99, "door"),
+        Detection("rope", (1700, 10, 1800, 50), 0.99, "rope"),
+        Detection("cabinet", (float("nan"), 20, 50, 60), 0.99, "cabinet"),
+        Detection("door", (480, 620, 530, 680), 0.99, "door"),
+    )
+    cfg = model_config(
+        scenes=[("kitchen", KITCHEN)],
+        templates=_templates(KITCHEN, ["bottle", "match"], tmp_path),
+        names=[d.label for d in detections], detections=detections,
+    )
+    perceiver = build(cfg).perceiver
+    assert isinstance(perceiver, Perceiver)
+    assert isinstance(perceiver, adapter.ModelPerceiver)
+    assert PERCEIVERS.get("qwen_dino") is adapter.ModelPerceiver
+
+    def no_artifacts(*args, **kwargs):
+        pytest.fail("Observation should not generate review artifacts")
+
+    monkeypatch.setattr("tricky_doors.perception.two_stage.write_artifacts", no_artifacts)
+    obs = perceiver.observe(KITCHEN.read_bytes(), 4)
+    assert type(obs) is Observation
+    assert Observation.model_validate_json(obs.model_dump_json()) == obs
+    assert validate(obs, (1600, 720)) == []
+    assert obs.step == 4 and obs.scene_id == "kitchen"
+    assert obs.source == "Qwen/Qwen2.5-VL-3B-Instruct + IDEA-Research/grounding-dino-tiny"
+    assert obs.confidence == 0.0
+    assert obs.puzzle_kind is None and obs.puzzle_state is None and obs.texts == []
+    assert {(h.label, h.kind, h.bbox) for h in obs.hotspots if h.kind != "ui"} == {
+        ("door", "door", (0, 100, 121, 241)),
+        ("cabinet", "container", (300, 200, 380, 300)),
+        ("rope", "item", (400, 200, 460, 275)),
+        ("chessboard", "puzzle", (800, 200, 970, 350)),
+        (None, "unknown", (1000, 200, 1050, 265)),
+    }
+    assert {h.label for h in obs.hotspots if h.kind == "ui"} == {"menu", "back", "hint", "currency_plus"}
+    assert [(item.id, item.xy) for item in obs.inventory] == [("bottle", (514, 662)), ("match", (610, 662))]
+    assert len({h.id for h in obs.hotspots}) == len(obs.hotspots)
+    assert perceiver.observe(KITCHEN, 4) == obs
+
+
+def test_supported_revisit_and_missing_detections(model_config, tmp_path):
+    cfg = model_config(
+        scenes=[("living_room", DARK), ("kitchen", KITCHEN)],
+        templates=_templates(LIT, ["colored_chips", "chair_leg", "bottle"], tmp_path),
+    )
+    perceiver = build(cfg).perceiver
+    first = perceiver.observe(DARK, 0)
+    later = perceiver.observe(LIT, 1)
+    assert first.scene_id == later.scene_id == "living_room"
+    assert all(h.kind == "ui" for obs in (first, later) for h in obs.hotspots)
+    assert first.inventory == []
+    assert {item.id for item in later.inventory} == {"colored_chips", "chair_leg", "bottle"}
+    earlier_ui = {h.label: h.id for h in first.hotspots}
+    assert all(h.id == earlier_ui[h.label] for h in later.hotspots if h.label in earlier_ui)
+
+
+def test_crop_result_stays_in_full_frame_pixels(model_config):
+    cfg = model_config(
+        scenes=[("living_room", DARK)], names=["door"],
+        detections=[Detection("door", (10, 20, 80, 90), 0.9, "door")],
+        foreground_region=(250, 250, 750, 750),
+    )
+    obs = build(cfg).perceiver.observe(DARK, 0)
+    assert next(h.bbox for h in obs.hotspots if h.kind == "door") == (386, 176, 456, 246)
+
+
+@pytest.mark.parametrize(("scenes", "status"), [
+    ([], "empty_registry"),
+    ([("living_room", DARK)], "unknown"),
+    ([("kitchen", KITCHEN), ("another_view", KITCHEN)], "ambiguous"),
+])
+def test_scene_abstention_stops_before_inference(adapter, model_config, monkeypatch, scenes, status):
+    cfg = model_config(scenes=scenes)
+
+    def no_inference(*args):
+        pytest.fail("Scene abstention must stop before inference")
+
+    monkeypatch.setattr(adapter.TwoStagePerceiver, "predict", no_inference)
+    with pytest.raises(adapter.ObservationUnavailable, match=rf"abstained: {status}"):
+        build(cfg).perceiver.observe(KITCHEN, 0)
+
+
+def test_invalid_frame_abstains(adapter, model_config):
+    cfg = model_config(scenes=[("living_room", DARK)])
+    with pytest.raises(adapter.ObservationUnavailable, match="Cannot identify scene"):
+        build(cfg).perceiver.observe(b"invalid image", 0)
+
+
+@pytest.mark.parametrize(("ids", "reason"), [
+    ([], "no recognized item ID"),
+    (["bottle"], "no recognized item ID"),
+    (["bottle", "bottle"], "multiple slots"),
+])
+def test_unresolved_inventory_does_not_emit_partial_observation(adapter, model_config, tmp_path, ids, reason):
+    cfg = model_config(scenes=[("kitchen", KITCHEN)], templates=_templates(KITCHEN, ids, tmp_path))
+    with pytest.raises(adapter.ObservationUnavailable, match=reason):
+        build(cfg).perceiver.observe(KITCHEN, 0)
+
+
+def test_hidden_inventory_is_not_an_empty_inventory(adapter, model_config, monkeypatch):
+    cfg = model_config(scenes=[("living_room", DARK)])
+    monkeypatch.setattr(
+        "tricky_doors.perception.two_stage.inspect_hud",
+        lambda image: ([], [], {"inventory_strip": False}),
+    )
+    with pytest.raises(adapter.ObservationUnavailable, match="Inventory strip is not visible"):
+        build(cfg).perceiver.observe(DARK, 0)
+
+
+@pytest.mark.parametrize("unresolved_after_tap", [False, True])
+def test_agent_loop_consumes_observation_on_replay(adapter, model_config, tmp_path, unresolved_after_tap):
+    cfg = model_config(
+        scenes=[("living_room", DARK), ("kitchen", KITCHEN)],
+        names=["door"], detections=[Detection("door", (400, 200, 600, 400), 0.9, "door")],
+    )
+    cfg.device.kind = "replay"
+    replay = tmp_path / "replay"
+    replay.mkdir()
+    cfg.device.options = {"folder": str(replay)}
+    for name, path in [("1.png", DARK), ("2.png", KITCHEN if unresolved_after_tap else DARK)]:
+        with Image.open(path) as image:
+            image.save(replay / name)
+    parts = build(cfg)
+    if unresolved_after_tap:
+        with pytest.raises(adapter.ObservationUnavailable, match="no recognized item ID"):
+            Agent(cfg, parts).run()
+        assert parts.world.scene_id == "living_room" and not parts.world.state.attempts
+        assert not parts.world.state.transitions and not parts.world.state.facts
+    else:
+        assert Agent(cfg, parts).run().steps == 1
+        [attempt] = parts.world.state.attempts
+        assert attempt.outcome == "no_change"
+        assert parts.world.hotspots()[0].id == attempt.target
+    assert parts.device.taps == [(500, 300)]
+
+
+def test_model_config_check(adapter, cfg_path, capsys):
+    assert main(["--config", cfg_path("model_perception"), "--check"]) == 0
+    assert "perceiver: qwen_dino" in capsys.readouterr().out

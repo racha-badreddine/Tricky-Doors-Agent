@@ -14,7 +14,7 @@ from .demo import annotate, read_screenshot, write_artifacts
 from .grid import locate_cells
 from .grounding_dino import Grounder
 from .grounding_labels import label_status
-from .hud import inspect_hud, is_hud_label
+from .hud import HudDetection, inspect_hud, is_hud_label
 from .inventory_identity import InventoryRecognizer, inventory_records
 from .model_backend import frame_bbox
 from .puzzle_inspection import inspect_puzzle_type
@@ -45,6 +45,15 @@ class GroundedObject:
 
     def record(self) -> dict:
         return {**asdict(self), "tap_point": self.tap_point, "tap_verified": False}
+
+
+@dataclass(frozen=True)
+class TwoStagePrediction:
+    records: dict
+    world: list[GroundedObject]
+    ui: list[HudDetection]
+    inventory: list[HudDetection]
+    grid_marks: list[GroundedObject]
 
 
 def _phrases(values: list[str]) -> tuple[str, ...]:
@@ -237,8 +246,8 @@ class TwoStagePerceiver:
                  for cell, obj in zip(layout, ordered, strict=True)]
         return {"status": "located", "panel": panel.record(), "cells": records}, [panel, *marks], panels
 
-    def run(self, image_path: Path, output_dir: Path) -> tuple[Path, Path]:
-        image = read_screenshot(image_path, output_dir)
+    def predict(self, image: Image.Image) -> TwoStagePrediction:
+        """Analyze an RGB screenshot in memory, using its original pixel coordinates."""
         geometry = ScreenGeometry(image.size)
         if not all(geometry.contains_bbox(region) for region in self.fixed_ui_regions):
             raise ValueError("fixed UI regions must be nonempty boxes inside the screenshot")
@@ -333,7 +342,6 @@ class TwoStagePerceiver:
         result = {
             "analyzer": {"model": self.analyzer.model_id, "revision": self.analyzer.revision},
             "grounder": {"model": self.grounder.model_id, "revision": self.grounder.revision},
-            "image": str(image_path),
             "image_size": {"width": image.width, "height": image.height},
             **scene.model_dump(mode="json", exclude={"foreground_region_invalid"}),
             "foreground_bbox": focus,
@@ -364,7 +372,17 @@ class TwoStagePerceiver:
             result["qwen_scene_attempts"] = scene.qwen_scene_attempts
         if focus_from_grid:
             result["foreground_source"] = "grid_panel"
-        overlay = annotate(image, detections)
-        overlay = annotate(overlay, ui, "#e493ff")
-        overlay = annotate(overlay, inventory, "#e6af62")
-        return write_artifacts(output_dir, result, annotate(overlay, marks, "#68f098"))
+        return TwoStagePrediction(result, detections, ui, inventory, marks)
+
+    def run(self, image_path: Path, output_dir: Path) -> tuple[Path, Path]:
+        image = read_screenshot(image_path, output_dir)
+        prediction = self.predict(image)
+        records = prediction.records
+        result = {
+            "analyzer": records["analyzer"], "grounder": records["grounder"],
+            "image": str(image_path), **records,
+        }
+        overlay = annotate(image, prediction.world)
+        overlay = annotate(overlay, prediction.ui, "#e493ff")
+        overlay = annotate(overlay, prediction.inventory, "#e6af62")
+        return write_artifacts(output_dir, result, annotate(overlay, prediction.grid_marks, "#68f098"))

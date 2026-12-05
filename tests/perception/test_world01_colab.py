@@ -346,3 +346,18 @@ def test_legacy_manifest_remains_compatible(workflow, dataset, tmp_path, runner_
     assert workflow.predict_pending(root, restored, environment, factory, 1, 1) == 2
     assert calls == [root / workflow.SCREENSHOTS / held_out[1]]
     assert workflow.read_json(restored / "run.json")["previous_source_sha256"] == [manifest["source_sha256"]]
+
+
+def test_pre_observation_manifest_remains_compatible(workflow, dataset):
+    root, _, _ = dataset
+    environment = {"gpu": "mock"}
+    current = workflow.run_manifest(root, environment)
+    saved = {**current, "source_sha256": {
+        **current["source_sha256"],
+        workflow.RUNNER: "a4fd28573aad7d19ae9ae1a9671b10520b8ea5e625fe916a0001892c412c6548",
+        "src/tricky_doors/perception/two_stage.py": "1271ae7493b2ad85c4f1ad0f81e964a264b2d126eed751b5517622f8254f4240",
+    }}
+    assert workflow.AGENT_ADAPTER.as_posix() not in current["source_sha256"]
+    assert workflow.validate_manifest(root, saved, environment) == {
+        **current, "previous_source_sha256": [saved["source_sha256"]],
+    }
