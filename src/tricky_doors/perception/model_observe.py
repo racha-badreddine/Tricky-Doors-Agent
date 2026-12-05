@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from contextlib import nullcontext
 from hashlib import blake2s
 from itertools import chain
 from pathlib import Path
@@ -90,6 +91,7 @@ class ModelPerceiver:
         device: str = "auto", visual_tokens: int = 640, inventory_method: str = "template",
     ) -> None:
         self.scenes = SceneIdentifier.load(Path(scene_registry)) if scene_registry else SceneIdentifier()
+        self.stage = nullcontext
         self.pipeline = TwoStagePerceiver(
             QwenSceneAnalyzer(device, visual_tokens), GroundingDinoBackend(device), RefinementConfig(24),
             retry_missed=2, inventory_recognizer=_recognizer(inventory_templates, inventory_method),
@@ -98,26 +100,33 @@ class ModelPerceiver:
     def observe(self, frame: Frame, step: int) -> Observation:
         try:
             # Device PNG bytes, replay paths and BGR arrays use the same decoder.
-            image = Image.fromarray(probe_image(frame)[:, :, ::-1])
-            scene = self.scenes.identify(image)
+            with self.stage("image_preprocessing"):
+                image = Image.fromarray(probe_image(frame)[:, :, ::-1])
+            with self.stage("scene_identification"):
+                scene = self.scenes.identify(image)
         except (OSError, ValueError, Image.DecompressionBombError) as exc:
             raise ObservationUnavailable(f"Cannot identify scene from frame: {exc}") from exc
         if scene.status != "matched" or scene.scene_id is None:
             raise ObservationUnavailable(f"Scene identification abstained: {scene.status}.")
 
         prediction = self.pipeline.predict(image)
-        geometry = ScreenGeometry(image.size)
-        analyzer = prediction.records["analyzer"]["model"]
-        grounder = prediction.records["grounder"]["model"]
-        observation = Observation(
-            step=step,
-            scene_id=scene.scene_id,
-            hotspots=_hotspots(prediction, geometry),
-            inventory=_inventory(prediction, geometry),
-            source=f"{analyzer} + {grounder}",
-            # The contract requires a number. No observation-wide score has been calibrated.
-            confidence=0.0,
-        )
-        if problems := validate(observation, geometry.size):
-            raise ObservationUnavailable("; ".join(problems))
-        return observation
+        with self.stage("observation_construction"):
+            return _observation(prediction, image.size, scene.scene_id, step)
+
+
+def _observation(prediction: TwoStagePrediction, size: tuple[int, int], scene_id: str, step: int) -> Observation:
+    geometry = ScreenGeometry(size)
+    analyzer = prediction.records["analyzer"]["model"]
+    grounder = prediction.records["grounder"]["model"]
+    observation = Observation(
+        step=step,
+        scene_id=scene_id,
+        hotspots=_hotspots(prediction, geometry),
+        inventory=_inventory(prediction, geometry),
+        source=f"{analyzer} + {grounder}",
+        # The contract requires a number. No observation-wide score has been calibrated.
+        confidence=0.0,
+    )
+    if problems := validate(observation, geometry.size):
+        raise ObservationUnavailable("; ".join(problems))
+    return observation

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Iterator
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 
 from PIL.Image import Image
 
@@ -65,6 +65,7 @@ class QwenSceneAnalyzer:
             raise ValueError("Qwen visual token budget must be at least 4")
         self.device = device
         self.visual_tokens = visual_tokens
+        self._runtime = None
 
     def analyze(self, image: Image) -> SceneAnalysis:
         attempts = []
@@ -89,7 +90,10 @@ class QwenSceneAnalyzer:
             return answer
 
     @contextmanager
-    def _generation_session(self, image: Image) -> Iterator[Callable[[str, int], tuple[str, int]]]:
+    def resident(self) -> Iterator[None]:
+        """Hold the same checkpoint in memory across an opt-in experiment batch."""
+        if self._runtime is not None:
+            raise RuntimeError("Qwen is already loaded.")
         try:
             import torch
             from huggingface_hub import snapshot_download
@@ -112,8 +116,19 @@ class QwenSceneAnalyzer:
             snapshot, dtype=dtype, device_map={"": device},
             attn_implementation="sdpa", use_safetensors=True,
         ).eval()
+        self._runtime = torch, processor, model, device
+        try:
+            yield
+        finally:
+            self._runtime = None
+            del model
+            if device == "cuda":
+                torch.cuda.empty_cache()
 
+    @contextmanager
+    def _generation_session(self, image: Image) -> Iterator[Callable[[str, int], tuple[str, int]]]:
         def generate(instructions: str, limit: int) -> tuple[str, int]:
+            torch, processor, model, device = self._runtime
             messages = [{"role": "user", "content": [{"type": "image"}, {"type": "text", "text": instructions}]}]
             prompt = processor.apply_chat_template(messages, tokenize=False, add_generation_prompt=True)
             inputs = processor(text=[prompt], images=[image], return_tensors="pt").to(device)
@@ -123,9 +138,5 @@ class QwenSceneAnalyzer:
             answer, = processor.batch_decode(generated, skip_special_tokens=True, clean_up_tokenization_spaces=False)
             return answer, generated.shape[1]
 
-        try:
+        with self.resident() if self._runtime is None else nullcontext():
             yield generate
-        finally:
-            model = None
-            if device == "cuda":
-                torch.cuda.empty_cache()

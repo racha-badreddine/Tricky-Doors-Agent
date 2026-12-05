@@ -27,12 +27,15 @@ IOU = 0.5
 RUNNER = "scripts/evaluate_world01_colab.py"
 SCORER = "scripts/evaluate_perception.py"
 AGENT_ADAPTER = Path("src/tricky_doors/perception/model_observe.py")
+EXPERIMENT_MODULE = Path("src/tricky_doors/perception/experiments.py")
 REPORTS = ("metrics.json", "summary.md", "contact_sheet.png")
 # Known compatible source revisions in LF and CRLF. The Observation refactor
 # and offline scoring leave saved predictions compatible. The Colab pipeline
 # still runs with no inventory recognizer.
 LEGACY_SOURCE_HASHES = {
     RUNNER: {
+        "bab4c1f45d65fc0e5f39efb2a66630a2663ec79f8cc7ab83b2d90da6126656d7",
+        "50dfabb7d4e9859fd3099598a7589195c8fe85cb672f4286e94645d7853e3727",
         "d756dfc38b23660c5c17ea9c461d06527fc8ad1d67ca58f07a059ddfd02e83e1",
         "e3c37d42c7cdb1ff216280eca51d5dd7f07dfd964cce4d77b2cb2ac62c70d14f",
         "f0fea3ad0328e82434661ae2aa31d23e51a78b8de4bae539ad3adff3405848c8",
@@ -65,6 +68,8 @@ LEGACY_SOURCE_HASHES = {
         "a64b92d179a7c46f28f45214c71fc54eacb9b743109ccf42ac22522f225e9339",
     },
     "src/tricky_doors/perception/qwen_scene.py": {
+        "0d7f07a10c4bbdc1b8e408c427997d4d6fcd8d7687d215ddea0029e3cb15961d",
+        "ec33ebdb76250891ae81f76bff849ff66b0940d87e45756a35f8ea1810f1fc27",
         "c4c2b98bc82d45e1efd130d5ad9c0ad034ba601b5661136ef83e76d9bef4cbd2",
         "b5a14055cf0c7c05ac6a5f48a557e85528517831b62a989ee506176af3a59861",
     },
@@ -73,6 +78,8 @@ LEGACY_SOURCE_HASHES = {
         "12efcb75baaf35ae7d1140dcb9e956ffd8890f63092b4f4833fbfb014aaf1dd5",
     },
     "src/tricky_doors/perception/two_stage.py": {
+        "44882f7bd4f359c79b0f264d10ba6cf2c917c6a1fa8f150db6277ce8f9b65d04",
+        "8e3815b5d9a84ad418295ebc1e356613541eb0ce9c25d35c36479a9a253bd4a7",
         "0fffa962c07b426ce83e8ce47f2ec0058f99c0cff241c47c13d6ca0346c4ad41",
         "d6cfbc0866ef0f98adb70a2cf059a451ac0cc2d04d97697925e3f910fca4b9bc",
         "1271ae7493b2ad85c4f1ad0f81e964a264b2d126eed751b5517622f8254f4240",
@@ -90,7 +97,7 @@ def split(root: Path) -> tuple[list[str], list[str]]:
 
 def source_files(root: Path) -> list[Path]:
     # The opt-in agent adapter does not run in the standalone evaluation.
-    modules = (path for path in (root / "src").rglob("*.py") if path != root / AGENT_ADAPTER)
+    modules = (path for path in (root / "src").rglob("*.py") if path not in {root / AGENT_ADAPTER, root / EXPERIMENT_MODULE})
     return sorted([
         root / "README.md", root / "pyproject.toml", root / SCORER,
         root / RUNNER, *modules, *(root / "src").rglob("*.yaml"),
@@ -169,6 +176,10 @@ def run_manifest(root: Path, environment: dict, development_only: bool = False) 
 
 
 def validate_manifest(root: Path, saved: dict, environment: dict) -> dict:
+    if "experiment" in saved:
+        from world01_experiment_protocol import validate_run
+
+        return validate_run(root, saved, environment)
     current = run_manifest(root, environment, saved.get("development_only", False))
     sources = saved["source_sha256"]
     normalized = dict(sources)
@@ -207,12 +218,17 @@ def record_scene_failure(output: Path, key: str, attempts: list[dict]) -> None:
     write_json(path, record)
 
 
-def completed_prediction(output: Path, key: str) -> dict | None:
+def completed_prediction(output: Path, key: str, manifest: dict | None = None) -> dict | None:
     from evaluate_perception import _image_key
 
     folder = output / prediction_folder(key)
     try:
         result = read_json(folder / "prediction.json")
+        if manifest is not None and "experiment" in manifest:
+            from world01_experiment_protocol import fingerprint
+
+            if result.get("run_fingerprint") != fingerprint(manifest):
+                return None
         image = result["image"]
         if not isinstance(image, str) or _image_key(image) != key:
             return None
@@ -285,11 +301,15 @@ def write_checkpoint(root: Path, output: Path, archive: Path, final: bool = Fals
     manifest = read_json(output / "run.json")
     validate_manifest(root, manifest, manifest["environment"])
     keys = selected_images(manifest)
-    finished = [key for key in keys if completed_prediction(output, key) is not None]
-    if final and (len(finished) != len(keys) or any(not (output / name).is_file() for name in REPORTS)):
+    finished = [key for key in keys if completed_prediction(output, key, manifest) is not None]
+    experimental = "experiment" in manifest
+    reports = (*REPORTS, "profiles.json") if experimental else REPORTS
+    if final and (len(finished) != len(keys) or any(not (output / name).is_file() for name in reports)):
         raise ValueError("Run inference and scoring to completion before exporting final results.")
 
     paths = [Path("run.json")]
+    if experimental and (output / "status.json").is_file():
+        paths.append(Path("status.json"))
     for key in finished:
         paths.extend(prediction_folder(key) / name for name in ("prediction.json", "annotated.png"))
     for key in keys:
@@ -297,7 +317,7 @@ def write_checkpoint(root: Path, output: Path, archive: Path, final: bool = Fals
         if (output / path).is_file():
             paths.append(path)
     if final:
-        paths.extend(map(Path, REPORTS))
+        paths.extend(map(Path, reports))
     archive.parent.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=archive.parent) as scratch:
         staged = Path(scratch) / "checkpoint.zip"
@@ -319,6 +339,9 @@ def restore_checkpoint(root: Path, output: Path, archive: Path) -> int:
         manifest = json.loads(bundle.read("run.json"))
         validate_manifest(root, manifest, manifest["environment"])
         allowed = {"run.json", *REPORTS}
+        experimental = "experiment" in manifest
+        if experimental:
+            allowed.update(("status.json", "profiles.json"))
         pairs = {}
         failures = {}
         for key in selected_images(manifest):
@@ -344,13 +367,18 @@ def restore_checkpoint(root: Path, output: Path, archive: Path) -> int:
                 (staged / prediction_folder(key)).mkdir(parents=True)
                 for name in pair:
                     (staged / name).write_bytes(bundle.read(name))
-                if completed_prediction(staged, key) is None:
+                if completed_prediction(staged, key, manifest) is None:
                     raise ValueError(f"Checkpoint prediction or overlay failed validation for {key}")
             for key, name in failures.items():
                 record = json.loads(bundle.read(name))
-                if record["image"] != (SCREENSHOTS / key).as_posix() or record["stage"] != "qwen_scene_json":
+                stages = {"qwen_scene_json", "experiment"} if experimental else {"qwen_scene_json"}
+                if record["image"] != (SCREENSHOTS / key).as_posix() or record["stage"] not in stages:
                     raise ValueError(f"Checkpoint failure record does not match {key}")
                 write_json(staged / name, record)
+            if experimental:
+                for name in (*REPORTS, "status.json", "profiles.json"):
+                    if name in names:
+                        (staged / name).write_bytes(bundle.read(name))
             staged.rename(output)
     return len(pairs)
 

@@ -1,5 +1,7 @@
 # World 01 GPU evaluation
 
+For the proposal and runtime experiments, use the [new experiment notebook and runbook](world01-experiments.md). This page covers the historical workflow.
+
 This page records the original evaluation procedure. For the current notebook's separate development and retrospective modes, use the [#41 follow-up procedure](perception-followup.md#resumable-colab-follow-up).
 
 Use the Colab notebook to evaluate the existing Qwen2.5-VL 3B + Grounding DINO Tiny pipeline on the 47 held-out World 01 fixture screenshots. The three development screenshots were used in the prior model comparison and are reserved by their full relative paths.

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from contextlib import nullcontext
 from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 
@@ -135,6 +136,7 @@ class TwoStagePerceiver:
         self.fixed_ui_regions = fixed_ui_regions
         self.retry_missed = retry_missed
         self.inventory_recognizer = inventory_recognizer
+        self.stage = nullcontext
 
     def _ground(
         self, image: Image.Image, prompts: tuple[str, ...], region: PixelBox | None = None, *, grid_pass: bool = False,
@@ -146,7 +148,9 @@ class TwoStagePerceiver:
         model_image = crop.image if crop is not None else image
         geometry = ScreenGeometry(model_image.size)
         grounded = []
-        for detection in self.grounder.ground(model_image, prompts):
+        with self.stage("dino"):
+            candidates = self.grounder.ground(model_image, prompts)
+        for detection in candidates:
             bbox = frame_bbox(detection.bbox, geometry)
             label = detection.label.strip().lower()
             if bbox is None or not label:
@@ -251,15 +255,18 @@ class TwoStagePerceiver:
         geometry = ScreenGeometry(image.size)
         if not all(geometry.contains_bbox(region) for region in self.fixed_ui_regions):
             raise ValueError("fixed UI regions must be nonempty boxes inside the screenshot")
-        scene = self.analyzer.analyze(image)
+        with self.stage("qwen"):
+            scene = self.analyzer.analyze(image)
         focus = _focus(scene, geometry)
         ui_prompts = _phrases(scene.ui_objects)
-        ui, inventory, ui_visibility = inspect_hud(image)
+        with self.stage("hud_inventory"):
+            ui, inventory, ui_visibility = inspect_hud(image)
         masks = list(dict.fromkeys((*self.fixed_ui_regions, *(obj.bbox for obj in ui))))
-        world = image.copy()
-        draw = ImageDraw.Draw(world)
-        for x1, y1, x2, y2 in masks:
-            draw.rectangle((x1, y1, x2 - 1, y2 - 1), fill=(96, 96, 96))
+        with self.stage("image_preprocessing"):
+            world = image.copy()
+            draw = ImageDraw.Draw(world)
+            for x1, y1, x2, y2 in masks:
+                draw.rectangle((x1, y1, x2 - 1, y2 - 1), fill=(96, 96, 96))
         ui_viewports = [ScreenGeometry(image.size, region) for region in masks]
 
         def clear_of_ui(obj: GroundedObject) -> bool:
@@ -309,7 +316,8 @@ class TwoStagePerceiver:
         world_prompts = tuple(distinct.values())
         if world_prompts:
             raw_detections = [obj for obj in self._ground(world, world_prompts, scope, suppress=False) if allowed(obj)]
-            detections = _deduplicate(raw_detections)
+            with self.stage("combination_deduplication"):
+                detections = _deduplicate(raw_detections)
             removed = len(raw_detections) - len(detections)
             seeds = sorted((index for index, obj in enumerate(detections) if obj.label_status != "unknown"),
                            key=lambda index: _area(detections[index].bbox))
@@ -327,7 +335,8 @@ class TwoStagePerceiver:
         )
         prior_count = len(detections) + len(small_detections)
         refinement_attempted = min(self.max_refinements, len(seeds))
-        detections = _deduplicate(detections + small_detections)
+        with self.stage("combination_deduplication"):
+            detections = _deduplicate(detections + small_detections)
 
         if scene.grid is None and grid_hint is not None:
             grid["prompt_source"] = "panel_probe"
@@ -339,6 +348,8 @@ class TwoStagePerceiver:
         grounding_scope = "foreground_crop" if scope else "full_frame"
         if focus is None:
             grounding_scope = "foreground_prompts_full_frame" if world_prompts else "unresolved"
+        with self.stage("hud_inventory"):
+            recognized_inventory = inventory_records(image, inventory, self.inventory_recognizer)
         result = {
             "analyzer": {"model": self.analyzer.model_id, "revision": self.analyzer.revision},
             "grounder": {"model": self.grounder.model_id, "revision": self.grounder.revision},
@@ -349,7 +360,7 @@ class TwoStagePerceiver:
             "detections": [obj.record() for obj in detections],
             "ui_detections": [obj.record() for obj in ui],
             "ui_visibility": ui_visibility,
-            "inventory_detections": inventory_records(image, inventory, self.inventory_recognizer),
+            "inventory_detections": recognized_inventory,
             "excluded_ui_regions": masks,
             "grounding_prompts": world_prompts,
             "small_object_candidates": candidate_audit,
