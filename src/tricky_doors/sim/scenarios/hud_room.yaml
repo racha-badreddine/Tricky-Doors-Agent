@@ -1,0 +1,29 @@
+# Real-perception-like room: opaque hotspot ids, object names only in `label`, mostly kind=unknown,
+# plus the game's HUD (menu / hint / currency plus). Tapping a HUD control opens a screen the agent
+# must never visit (menu, hint popup, shop). The key is inside the cabinet; the door needs it.
+start: room
+goal_scene: exit
+scenes:
+  room:
+    hotspots:
+      - {id: hotspot_m1, bbox: [20, 40, 140, 140],    kind: ui, label: menu, goto: menu_screen}
+      - {id: hotspot_h1, bbox: [160, 40, 280, 140],   kind: ui, label: hint, goto: hint_screen}
+      - {id: hotspot_c1, bbox: [880, 40, 1060, 140],  kind: ui, label: currency_plus, goto: shop}
+      - {id: hotspot_01, bbox: [60, 200, 340, 500],   kind: door, label: door, requires: key,
+         state: locked, state_after: open, goto: exit}
+      - {id: hotspot_02, bbox: [380, 200, 640, 500],  kind: unknown, label: painting}
+      - {id: hotspot_03, bbox: [680, 200, 1000, 500], kind: unknown, label: plant}
+      - {id: hotspot_04, bbox: [60, 600, 500, 900],   kind: unknown, label: sofa}
+      - {id: hotspot_05, bbox: [540, 600, 1000, 900], kind: unknown, label: lamp}
+      - {id: hotspot_06, bbox: [60, 1000, 600, 1400], kind: unknown, label: cabinet,
+         state: closed, state_after: open, reveals: [hotspot_07]}
+      - {id: hotspot_07, bbox: [200, 1100, 400, 1300], kind: item, label: key, hidden: true, gives: key}
+  menu_screen:
+    hotspots:
+      - {id: hotspot_x1, bbox: [880, 1560, 1040, 1680], kind: ui, label: back, goto: room}
+  hint_screen:
+    hotspots:
+      - {id: hotspot_x2, bbox: [880, 1560, 1040, 1680], kind: ui, label: back, goto: room}
+  shop:
+    hotspots:
+      - {id: hotspot_x3, bbox: [880, 1560, 1040, 1680], kind: ui, label: back, goto: room}

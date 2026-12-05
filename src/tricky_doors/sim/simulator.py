@@ -309,7 +309,7 @@ class SimDevice:
         return _SimFrame({
             "scene": self.scene,
             "hotspots": [
-                {"id": h["id"], "bbox": h["bbox"], "kind": h.get("kind", "unknown"),
+                {"id": h["id"], "bbox": h["bbox"], "kind": h.get("kind", "unknown"), "label": h.get("label"),
                  "state": self.states.get(f"{self.scene}/{h['id']}")}
                 for h in spots
             ],
@@ -414,16 +414,24 @@ class SimDevice:
 # --------------------------------------------------------------------------- perceivers
 @PERCEIVERS.register("sim")
 class SimPerceiver:
-    """Reads the simulator's ground-truth frame (replaces Member 1's vision in offline runs)."""
+    """Reads the simulator's ground-truth frame (replaces Member 1's vision in offline runs).
 
-    def __init__(self, **_: Any) -> None: ...
+    ``unknown_kinds=True`` reports every hotspot as ``kind="unknown"``, like most real-screen
+    predictions today, so exploration can be benchmarked without kind information.
+    """
+
+    def __init__(self, unknown_kinds: bool = False, **_: Any) -> None:
+        self.unknown_kinds = unknown_kinds
 
     def observe(self, frame: dict[str, Any], step: int) -> Observation:
         return Observation(
             step=step,
             scene_id=frame["scene"],
             hotspots=[
-                Hotspot(id=h["id"], bbox=tuple(h["bbox"]), kind=h["kind"], state=h.get("state"))
+                Hotspot(
+                    id=h["id"], bbox=tuple(h["bbox"]), kind="unknown" if self.unknown_kinds else h["kind"],
+                    label=h.get("label"), state=h.get("state"),
+                )
                 for h in frame["hotspots"]
             ],
             inventory=[InventoryItem(id=i["id"], xy=tuple(i["xy"])) for i in frame["inventory"]],
