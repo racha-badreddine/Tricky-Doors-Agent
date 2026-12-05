@@ -6,10 +6,12 @@ import argparse
 import json
 from collections import Counter
 from dataclasses import replace
+from hashlib import sha256
 from pathlib import Path
 from zipfile import ZipFile
 
 from evaluate_perception import _image_key, _score_model
+from evaluate_world01_colab import LABELS, SCREENSHOTS, digest
 
 from tricky_doors.perception.grounding_labels import label_status
 from tricky_doors.perception.puzzle_inspection import inspect_puzzle_type
@@ -17,6 +19,7 @@ from tricky_doors.perception.scene_analysis import SceneAnalysis
 from tricky_doors.perception.two_stage import GroundedObject, _deduplicate
 
 ROOT = Path(__file__).resolve().parents[1]
+FROZEN_ARCHIVE_SHA256 = "4d552a0677f40c4227e297fb1c560b067e2dc7ca5778beb0df3b60a12e93988d"
 
 
 def replay_world(result: dict) -> dict:
@@ -33,9 +36,21 @@ def replay_world(result: dict) -> dict:
     return {**result, "detections": [obj.record() for obj in _deduplicate(boxes)]}
 
 
-def audit(archive: Path) -> dict:
+def _center_report(score: dict) -> dict:
+    return {
+        "scopes": score["world_centers"],
+        "frames": {key: {"coverage": layer["coverage"], **layer["centers"]}
+                   for key, frame in score["frames"].items() if (layer := frame["world"])["scored"]},
+    }
+
+
+def audit(archive: Path, *, center_metrics: bool = False) -> dict:
+    archive_hash = digest(archive) if center_metrics else None
+    if center_metrics and archive_hash != FROZEN_ARCHIVE_SHA256:
+        raise ValueError("Expected the unchanged November 22 archive for the center metrics.")
     with ZipFile(archive) as bundle:
         saved = json.loads(bundle.read("metrics.json"))
+        screenshot_hashes = json.loads(bundle.read("run.json"))["screenshots_sha256"] if center_metrics else {}
         rows = [json.loads(bundle.read(name)) for name in bundle.namelist() if name.endswith("/prediction.json")]
     predictions = {_image_key(result["image"]): result for result in rows}
     keys = set(predictions)
@@ -43,18 +58,25 @@ def audit(archive: Path) -> dict:
         raise ValueError("Expected the original 47-image run and its metrics.")
     truth = {}
     for key in sorted(keys):
-        path = ROOT / "fixtures/labels/world01" / Path(key).with_suffix(".json")
-        truth[key] = json.loads(path.read_text(encoding="utf-8"))
-    baseline = _score_model(predictions, truth, keys, saved["iou"])["aggregate"]
+        raw = (ROOT / LABELS / Path(key).with_suffix(".json")).read_bytes()
+        if center_metrics:
+            # Git may check out the same JSON as LF or CRLF. Permit only that byte difference.
+            lf = raw.replace(b"\r\n", b"\n")
+            hashes = {sha256(text).hexdigest() for text in (lf, lf.replace(b"\n", b"\r\n"))}
+            if saved["labels_sha256"][key] not in hashes or digest(ROOT / SCREENSHOTS / key) != screenshot_hashes[key]:
+                raise ValueError(f"Screenshot or annotation differs from the frozen run: {key}")
+        truth[key] = json.loads(raw)
+    baseline_score = _score_model(predictions, truth, keys, saved["iou"])
+    baseline = baseline_score["aggregate"]
     if baseline != saved["aggregate"]:
         raise ValueError("Local annotations or evaluator do not reproduce the archived aggregate.")
     replayed = {key: replay_world(pred) for key, pred in predictions.items()}
-    replay = _score_model(replayed, truth, keys, saved["iou"])["aggregate"]
+    replay_score = _score_model(replayed, truth, keys, saved["iou"])
     scope = Counter(row["grounding_scope"] for row in rows)
     puzzles = Counter(inspect_puzzle_type(SceneAnalysis.model_validate(row))[0] for row in rows)
-    return {
+    report = {
         "split": "retrospective", "count": len(keys), "iou": saved["iou"],
-        "baseline": baseline, "label_and_duplicate_replay": replay,
+        "baseline": baseline, "label_and_duplicate_replay": replay_score["aggregate"],
         "baseline_scope": dict(scope), "baseline_duplicates_removed": sum(row["duplicates_removed"] for row in rows),
         "replay_counts": {
             "baseline_boxes": sum(len(row["detections"]) for row in rows),
@@ -63,20 +85,29 @@ def audit(archive: Path) -> dict:
             "puzzle_type_candidates": dict(puzzles),
         },
     }
+    if center_metrics:
+        report["center_evaluation"] = {
+            "archive_sha256": archive_hash,
+            "baseline": _center_report(baseline_score),
+            "label_and_duplicate_replay": _center_report(replay_score),
+        }
+    return report
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("archive", type=Path)
     parser.add_argument("--output", type=Path)
+    parser.add_argument("--center-metrics", action="store_true", help="score centers and verify the frozen inputs")
     args = parser.parse_args()
-    report = audit(args.archive)
+    report = audit(args.archive, center_metrics=args.center_metrics)
     payload = json.dumps(report, indent=2)
     if args.output:
         if args.output.resolve() == args.archive.resolve() or args.output.exists():
             parser.error("Choose a new report path to preserve existing artifacts.")
         args.output.parent.mkdir(parents=True, exist_ok=True)
-        args.output.write_text(payload + "\n", encoding="utf-8")
+        with args.output.open("x", encoding="utf-8") as output:
+            output.write(payload + "\n")
     print(payload)
 
 

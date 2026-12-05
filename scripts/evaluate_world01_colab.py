@@ -25,10 +25,11 @@ SETTINGS = {
 }
 IOU = 0.5
 RUNNER = "scripts/evaluate_world01_colab.py"
+SCORER = "scripts/evaluate_perception.py"
 AGENT_ADAPTER = Path("src/tricky_doors/perception/model_observe.py")
 REPORTS = ("metrics.json", "summary.md", "contact_sheet.png")
-# Known compatible source revisions, in LF and CRLF. The Observation refactor
-# leaves standalone inference and artifacts unchanged.
+# Known compatible source revisions in LF and CRLF. The Observation refactor
+# and center scoring leave saved predictions compatible.
 LEGACY_SOURCE_HASHES = {
     RUNNER: {
         "d756dfc38b23660c5c17ea9c461d06527fc8ad1d67ca58f07a059ddfd02e83e1",
@@ -37,6 +38,12 @@ LEGACY_SOURCE_HASHES = {
         "fb0a69ca5a3907d09f2a58034ff158e155706793d63686eef555f7a36ff9b54d",
         "a4fd28573aad7d19ae9ae1a9671b10520b8ea5e625fe916a0001892c412c6548",
         "9a371e356ad9b2e7fc029f5009563914e8c294d8eaf4b27aadb3cc499bc59472",
+        "514e6fcf7a64661315c9832324ad8c0d6c9b2919dd5353718fc90dde31401390",
+        "32c69c9e265bda7acc406470fadb946c3765d9dea800665b9f346209472f6b33",
+    },
+    SCORER: {
+        "31f639dd870e9a29d47b4dce1759f48e8f1aad311d2de343b0725d18fdcc87a9",
+        "5cf3228524de3a07fb9ded9b68ac297d8f22928fb7f1a8e5b7fbb0ad45908db4",
     },
     "src/tricky_doors/perception/scene_analysis.py": {
         "2ef297bd0853afa162052bb2553e39cc236aca0732f0f57391224db13926ce53",
@@ -66,7 +73,7 @@ def source_files(root: Path) -> list[Path]:
     # The opt-in agent adapter does not run in the standalone evaluation.
     modules = (path for path in (root / "src").rglob("*.py") if path != root / AGENT_ADAPTER)
     return sorted([
-        root / "README.md", root / "pyproject.toml", root / "scripts/evaluate_perception.py",
+        root / "README.md", root / "pyproject.toml", root / SCORER,
         root / RUNNER, *modules, *(root / "src").rglob("*.yaml"),
     ])
 

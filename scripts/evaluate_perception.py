@@ -80,6 +80,34 @@ def _summary(counts: Counter) -> dict:
     }
 
 
+def _center_counts(guesses: list[dict], truth: list[dict]) -> Counter:
+    """Count integer tap candidates and distinct annotations reached by them."""
+    hits = 0
+    covered: set[int] = set()
+    for guess in guesses:
+        left, top, right, bottom = guess["bbox"]
+        x, y = (left + right) // 2, (top + bottom) // 2
+        matches = {
+            index for index, row in enumerate(truth)
+            if row["bbox"][0] <= x < row["bbox"][2] and row["bbox"][1] <= y < row["bbox"][3]
+        }
+        hits += bool(matches)
+        covered.update(matches)
+    return Counter(predictions=len(guesses), annotations=len(truth), hit_centers=hits, covered_objects=len(covered))
+
+
+def _center_summary(counts: Counter) -> dict:
+    predictions, annotations = counts["predictions"], counts["annotations"]
+    return {
+        "prediction_count": predictions,
+        "annotation_count": annotations,
+        "hit_center_count": counts["hit_centers"],
+        "covered_object_count": counts["covered_objects"],
+        "tap_hit_rate": counts["hit_centers"] / predictions if predictions else None,
+        "object_coverage": counts["covered_objects"] / annotations if annotations else None,
+    }
+
+
 def _match(guesses: list[dict], truth: list[dict], cutoff: float, semantic: bool) -> tuple[Counter, dict]:
     pairs = []
     ambiguous = []
@@ -118,6 +146,7 @@ def _score_model(predictions: dict, truth: dict, selected: set[str], cutoff: flo
     aggregate = {category: {name: Counter() for name in ("label", "geometry", "label_complete", "geometry_complete")}
                  for category in CATEGORIES}
     frames = {}
+    centers = {"complete": Counter(), "all_reviewed": Counter()}
     for key in sorted(selected):
         result, gold = predictions[key], truth[key]
         size = result["image_size"]
@@ -139,6 +168,13 @@ def _score_model(predictions: dict, truth: dict, selected: set[str], cutoff: flo
             if not all(bounds.contains_bbox(row.get("bbox")) for row in guesses + expected):
                 raise ValueError(f"invalid {category} box for {key}")
             scored = {"coverage": coverage, "scored": True}
+            if category == "world":
+                center_counts = _center_counts(guesses, expected)
+                scored["centers"] = _center_summary(center_counts)
+                center_counts["screens"] = 1
+                centers["all_reviewed"].update(center_counts)
+                if coverage == "complete":
+                    centers["complete"].update(center_counts)
             for name, semantic in (("label", True), ("geometry", False)):
                 # Unknown inventory identities remain eligible for geometry scoring.
                 eligible = [row for row in expected if row["labels"]] if semantic else expected
@@ -153,8 +189,19 @@ def _score_model(predictions: dict, truth: dict, selected: set[str], cutoff: flo
                 if coverage == "complete":
                     aggregate[category][f"{name}_complete"].update(counts)
             frames[key][category] = scored
-    return {"aggregate": {category: {name: _summary(counts) for name, counts in modes.items()}
-                          for category, modes in aggregate.items()}, "frames": frames}
+    return {
+        "aggregate": {category: {name: _summary(counts) for name, counts in modes.items()}
+                      for category, modes in aggregate.items()},
+        "frames": frames,
+        "world_centers": {
+            scope: {
+                "screen_count": counts["screens"],
+                **_center_summary(counts),
+                "average_boxes_per_screen": counts["predictions"] / counts["screens"] if counts["screens"] else None,
+            }
+            for scope, counts in centers.items()
+        },
+    }
 
 
 def _image_key(path: str) -> str:

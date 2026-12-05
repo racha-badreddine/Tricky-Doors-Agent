@@ -45,6 +45,8 @@ The audit compares the archived aggregate to a fresh score using the existing ev
 
 The replay cannot reconstruct suppressed candidates, evaluate a new crop or prompt, or establish inventory or puzzle-state accuracy. The changes to Qwen prompting and foreground routing need real inference for recall measurement. No new result on these 47 frames is an unbiased accuracy estimate.
 
+The [Task 1 center-based re-score](world01-center-evaluation.md) compares this replay with the frozen run using the same prediction cohort and annotations.
+
 ## Resumable Colab follow-up
 
 1. From the repository root, run `python scripts/evaluate_world01_colab.py pack runs/world01-perception-review-input.zip`.

@@ -361,3 +361,17 @@ def test_pre_observation_manifest_remains_compatible(workflow, dataset):
     assert workflow.validate_manifest(root, saved, environment) == {
         **current, "previous_source_sha256": [saved["source_sha256"]],
     }
+
+
+def test_pre_center_scoring_manifest_remains_compatible(workflow, dataset):
+    root, _, _ = dataset
+    environment = {"gpu": "mock"}
+    current = workflow.run_manifest(root, environment)
+    saved = {**current, "source_sha256": {
+        **current["source_sha256"],
+        workflow.RUNNER: "514e6fcf7a64661315c9832324ad8c0d6c9b2919dd5353718fc90dde31401390",
+        workflow.SCORER: "31f639dd870e9a29d47b4dce1759f48e8f1aad311d2de343b0725d18fdcc87a9",
+    }}
+    assert workflow.validate_manifest(root, saved, environment) == {
+        **current, "previous_source_sha256": [saved["source_sha256"]],
+    }
