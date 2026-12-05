@@ -29,7 +29,8 @@ SCORER = "scripts/evaluate_perception.py"
 AGENT_ADAPTER = Path("src/tricky_doors/perception/model_observe.py")
 REPORTS = ("metrics.json", "summary.md", "contact_sheet.png")
 # Known compatible source revisions in LF and CRLF. The Observation refactor
-# and center scoring leave saved predictions compatible.
+# and offline scoring leave saved predictions compatible. The Colab pipeline
+# still runs with no inventory recognizer.
 LEGACY_SOURCE_HASHES = {
     RUNNER: {
         "d756dfc38b23660c5c17ea9c461d06527fc8ad1d67ca58f07a059ddfd02e83e1",
@@ -40,6 +41,8 @@ LEGACY_SOURCE_HASHES = {
         "9a371e356ad9b2e7fc029f5009563914e8c294d8eaf4b27aadb3cc499bc59472",
         "514e6fcf7a64661315c9832324ad8c0d6c9b2919dd5353718fc90dde31401390",
         "32c69c9e265bda7acc406470fadb946c3765d9dea800665b9f346209472f6b33",
+        "78264c6ecbf94ca9c0941fb9f1a0a33cc979a06918f9ab2df9029bd9b1314f6a",
+        "4dafdd66638055216b9c86e683e9303ebd116a7f8b5f46df8d3eb9112d9d768e",
     },
     SCORER: {
         "31f639dd870e9a29d47b4dce1759f48e8f1aad311d2de343b0725d18fdcc87a9",
@@ -52,6 +55,10 @@ LEGACY_SOURCE_HASHES = {
     "src/tricky_doors/perception/qwen_scene.py": {
         "c4c2b98bc82d45e1efd130d5ad9c0ad034ba601b5661136ef83e76d9bef4cbd2",
         "b5a14055cf0c7c05ac6a5f48a557e85528517831b62a989ee506176af3a59861",
+    },
+    "src/tricky_doors/perception/inventory_identity.py": {
+        "ddbf24d302dbbbf04bb52e1e8a5ef3711651e0663592395928785e488d459ebd",
+        "12efcb75baaf35ae7d1140dcb9e956ffd8890f63092b4f4833fbfb014aaf1dd5",
     },
     "src/tricky_doors/perception/two_stage.py": {
         "0fffa962c07b426ce83e8ce47f2ec0058f99c0cff241c47c13d6ca0346c4ad41",

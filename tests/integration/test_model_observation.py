@@ -145,6 +145,18 @@ def test_crop_result_stays_in_full_frame_pixels(model_config):
     assert next(h.bbox for h in obs.hotspots if h.kind == "door") == (386, 176, 456, 246)
 
 
+def test_perceptual_hash_resolves_inventory_from_an_independent_fixture(adapter, model_config, tmp_path):
+    reference = FIXTURES / "kitchen/microwave/door_closed.jpg"
+    cfg = model_config(
+        scenes=[("kitchen", KITCHEN)], templates=_templates(reference, ["item_01", "item_02", "item_03"], tmp_path),
+    )
+    perceiver = build(cfg).perceiver
+    assert isinstance(perceiver.pipeline.inventory_recognizer, adapter.PerceptualHashInventoryRecognizer)
+    assert [(item.id, item.xy) for item in perceiver.observe(KITCHEN, 1).inventory] == [
+        ("item_01", (514, 662)), ("item_02", (610, 662)),
+    ]
+
+
 @pytest.mark.parametrize(("scenes", "status"), [
     ([], "empty_registry"),
     ([("living_room", DARK)], "unknown"),

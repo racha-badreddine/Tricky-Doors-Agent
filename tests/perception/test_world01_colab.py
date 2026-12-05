@@ -375,3 +375,18 @@ def test_pre_center_scoring_manifest_remains_compatible(workflow, dataset):
     assert workflow.validate_manifest(root, saved, environment) == {
         **current, "previous_source_sha256": [saved["source_sha256"]],
     }
+
+
+def test_pre_inventory_hash_manifest_remains_compatible(workflow, dataset):
+    root, _, _ = dataset
+    environment = {"gpu": "mock"}
+    current = workflow.run_manifest(root, environment)
+    saved = {**current, "source_sha256": {
+        **current["source_sha256"],
+        workflow.RUNNER: "78264c6ecbf94ca9c0941fb9f1a0a33cc979a06918f9ab2df9029bd9b1314f6a",
+        "src/tricky_doors/perception/inventory_identity.py":
+            "ddbf24d302dbbbf04bb52e1e8a5ef3711651e0663592395928785e488d459ebd",
+    }}
+    assert workflow.validate_manifest(root, saved, environment) == {
+        **current, "previous_source_sha256": [saved["source_sha256"]],
+    }

@@ -16,12 +16,15 @@ For inventory, set `perception.options.inventory_templates` to a mapping from ve
 
 ```yaml
 scene_registry: local/world01-scenes.json
+inventory_method: phash
 inventory_templates:
-  bottle:
+  item_01:
     - local/verified-crops/bottle.png
 ```
 
 Relative paths are resolved from the process working directory. The checked-in configuration contains no private references; an empty registry prevents observation. An empty template mapping allows observations when the visible strip has no detected occupied slots.
+
+The example config selects `phash` based on the [fixture comparison](inventory-identity-evaluation.md). Use `template` to retain the RGB RMS approach. Configs that omit this option use `template`. IDs may be opaque and should remain fixed when updating the verified reference set.
 
 ## Observation behavior
 
@@ -34,6 +37,6 @@ Relative paths are resolved from the process working directory. The checked-in c
 
 ## Integration status
 
-The fixture tests use actual screenshots, the scene matcher, HUD extraction and template matching with mocked Qwen and DINO backends. The replay test exercises the normal agent loop, executor and world model. Same-frame inventory crops used by the tests demonstrate the adapter wiring. Task 4 still needs independent same-item and different-item evaluation.
+The fixture tests use actual screenshots, the scene matcher, HUD extraction and enrolled inventory crop matching with mocked Qwen and DINO backends. The replay test exercises the normal agent loop, executor and world model. The Task 4 comparison uses separate enrollment and evaluation screenshots. Independent visits and real-device use remain unverified.
 
 Member 2 owns policy for continuing after a perception abstention and representing unavailable or partial inventory in shared memory. Member 5 owns live capture and tap verification, ADB alignment, and the solver handoff for validated board state. This adapter requires no changes to shared contracts.

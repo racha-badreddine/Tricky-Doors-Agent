@@ -16,5 +16,6 @@ perception:
   options:
     scene_registry: null
     inventory_templates: {}
+    inventory_method: phash
     device: auto
     visual_tokens: 640

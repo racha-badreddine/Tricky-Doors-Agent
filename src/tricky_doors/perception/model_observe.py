@@ -14,7 +14,7 @@ from tricky_doors.core.registries import PERCEIVERS
 
 from .grounding_dino import GroundingDinoBackend
 from .hotspot_diff import probe_image
-from .inventory_identity import TemplateInventoryRecognizer
+from .inventory_identity import InventoryRecognizer, PerceptualHashInventoryRecognizer, TemplateInventoryRecognizer
 from .qwen_scene import QwenSceneAnalyzer
 from .refinement import RefinementConfig
 from .scene_identifier import Frame, SceneIdentifier
@@ -71,7 +71,10 @@ def _world_hotspot(obj: GroundedObject) -> tuple[PixelBox, str | None, str]:
     return obj.bbox, label, kind
 
 
-def _recognizer(templates: dict[str, list[str]] | None) -> TemplateInventoryRecognizer | None:
+def _recognizer(templates: dict[str, list[str]] | None, method: str) -> InventoryRecognizer | None:
+    methods = {"template": TemplateInventoryRecognizer, "phash": PerceptualHashInventoryRecognizer}
+    if method not in methods:
+        raise ValueError("inventory_method must be 'template' or 'phash'.")
     if not templates:
         return None
     crops: dict[str, list[Image.Image]] = {}
@@ -80,7 +83,7 @@ def _recognizer(templates: dict[str, list[str]] | None) -> TemplateInventoryReco
         for path in paths:
             with Image.open(path) as image:
                 crops[item_id].append(image.convert("RGB"))
-    return TemplateInventoryRecognizer(crops)
+    return methods[method](crops)
 
 
 @PERCEIVERS.register("qwen_dino")
@@ -89,12 +92,12 @@ class ModelPerceiver:
 
     def __init__(
         self, scene_registry: str | None = None, inventory_templates: dict[str, list[str]] | None = None,
-        device: str = "auto", visual_tokens: int = 640,
+        device: str = "auto", visual_tokens: int = 640, inventory_method: str = "template",
     ) -> None:
         self.scenes = SceneIdentifier.load(Path(scene_registry)) if scene_registry else SceneIdentifier()
         self.pipeline = TwoStagePerceiver(
             QwenSceneAnalyzer(device, visual_tokens), GroundingDinoBackend(device), RefinementConfig(24),
-            retry_missed=2, inventory_recognizer=_recognizer(inventory_templates),
+            retry_missed=2, inventory_recognizer=_recognizer(inventory_templates, inventory_method),
         )
 
     def observe(self, frame: Frame, step: int) -> Observation:
