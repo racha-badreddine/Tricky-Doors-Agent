@@ -12,7 +12,16 @@ router:
   skill_priority: [solve_puzzle, plan_dependency, investigate, explore]
   stuck_skill: explore
 skills:                      # only listed skills are enabled; options go to the constructor
-  explore: {}
+  explore:                   # exploration scoring weights (defaults mirror exploration/scoring.py)
+    blocked_keywords: [menu, hint, currency, shop, plus]   # id/label substrings never tapped
+    kind_prior: {item: 0.6, container: 0.5, puzzle: 0.4, door: 0.2, unknown: 0.0}
+    label_bonus: {drawer: 0.4, cabinet: 0.4, box: 0.4, chest: 0.4, safe: 0.4, compartment: 0.4,
+                  trunk: 0.3, cupboard: 0.3}
+    novelty_bonus: 1.0         # revealed inside/behind a hotspot whose last tap changed something
+    attempt_penalty: 0.6       # per tap already made on the hotspot
+    leave_penalty: 1.5         # back / known scene change while the scene has untried hotspots
+    ui_penalty: 3.0            # non-back ui hotspots go last
+    retry_changed_once: true   # last tap "changed" (drawer opened) -> try once more
   investigate: {min_pair_score: 0.5}
   plan_dependency: {}
   solve_puzzle: {}
