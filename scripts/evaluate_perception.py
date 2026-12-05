@@ -5,30 +5,22 @@ from __future__ import annotations
 import argparse
 import json
 from collections import Counter
+from dataclasses import asdict
 from pathlib import Path, PurePosixPath
 
 from tricky_doors.core.geometry import ScreenGeometry
+from tricky_doors.perception.grounding_labels import (
+    CANONICAL_ALIASES,
+    CORE_HUD,
+    HISTORICAL_GENERIC_KINDS,
+    NormalizedLabel,
+    label_text,
+    normalize_label,
+    normalize_world_annotation,
+)
+from tricky_doors.perception.grounding_labels import historical_label as _label
 
 CATEGORIES = {"world": "objects", "ui": "ui_elements", "inventory": "inventory_detections", "puzzle_cells": "objects"}
-ALIASES = {
-    "fish tank": "aquarium", "fishtank": "aquarium", "refrigerator": "fridge", "microwave oven": "microwave",
-    "kitchen stove": "stove", "oven": "stove", "gold key": "key", "golden key": "key", "small golden key": "key",
-    "small key": "key", "metal key": "key", "small metal key": "key", "keypad": "puzzle panel", "panel": "puzzle panel",
-    "square button": "button", "inventory bar": "inventory strip", "currency counter": "currency hud",
-    "menu button": "menu", "hint button": "hint", "back button": "back", "cabinetry": "cabinet", "cabinets": "cabinet",
-    "cupboard": "cabinet", "cupboards": "cabinet", "sink cabinet": "cabinet", "tap": "faucet", "tap faucet": "faucet",
-    "cups": "cup group", "coin counter": "currency hud", "plus button": "currency plus",
-}
-GENERIC_KINDS = {"appliance", "container", "pickup item", "unknown object", "object", "panel"}
-CORE_HUD = {"menu", "hint", "back", "inventory strip", "currency hud", "currency plus"}
-
-
-def _label(value: str) -> str:
-    label = " ".join(value.replace("_", " ").replace("-", " ").casefold().split())
-    first, _, tail = label.partition(" ")
-    if first in {"a", "an", "the"}:
-        label = tail
-    return ALIASES.get(label, label)
 
 
 def _iou(a: list[int], b: list[int]) -> float:
@@ -48,7 +40,7 @@ def _truth(gold: dict, category: str) -> list[dict]:
             kind = item["kind"]
             if kind == "unknown_object":
                 labels = set()
-            elif kind.replace("_", " ") not in GENERIC_KINDS:
+            elif kind.replace("_", " ") not in HISTORICAL_GENERIC_KINDS:
                 labels.add(kind)
         elif category == "inventory":
             labels = {item["item_id"]} if item["item_id"] else set()
@@ -204,6 +196,116 @@ def _score_model(predictions: dict, truth: dict, selected: set[str], cutoff: flo
     }
 
 
+def _prediction_label(row: dict) -> NormalizedLabel:
+    value = None if row.get("label_status") == "unknown" else row.get("label")
+    return normalize_label(value, layer="world")
+
+
+def _normalization_frame(geometry: dict) -> tuple[Counter, dict[str, list[dict]]]:
+    counts: Counter = Counter(screens=1, geometry_pairs=len(geometry["matches"]))
+    examples: dict[str, list[dict]] = {}
+
+    def record_mapping(side: str, name: NormalizedLabel) -> None:
+        counts[side] += 1
+        counts[f"{side}_{name.status}_label"] += 1
+        counts[f"{side}_unknown_kind"] += name.kind == "unknown"
+
+    def example(category: str, detail: dict) -> None:
+        examples.setdefault(category, []).append(detail)
+
+    for pair in geometry["matches"]:
+        prediction, annotation = pair["prediction"], pair["truth"]
+        guessed = _prediction_label(prediction)
+        expected = normalize_world_annotation(annotation)
+        record_mapping("prediction", guessed)
+        record_mapping("annotation", expected)
+        labels_known = guessed.canonical is not None and expected.canonical is not None
+        kinds_known = guessed.kind != "unknown" and expected.kind != "unknown"
+        same_label = labels_known and guessed.canonical == expected.canonical
+        same_kind = kinds_known and guessed.kind == expected.kind
+        counts.update(label_pairs_known=labels_known, kind_pairs_known=kinds_known, same_label=same_label,
+                      same_kind=same_kind)
+        detail = {
+            "prediction": prediction["label"], "proposed_label": prediction.get("proposed_label"),
+            "decoded_label": prediction.get("model_label"), "annotation_id": annotation["id"],
+            "annotation_kind": annotation["kind"], "iou": pair["iou"],
+            "predicted_mapping": asdict(guessed), "annotation_mapping": asdict(expected),
+        }
+        if same_label and label_text(prediction["label"].rstrip(".")) in CANONICAL_ALIASES:
+            example("synonym_match", detail)
+        if labels_known and not same_label:
+            example("semantic_mismatch", detail)
+            if same_kind:
+                example("same_kind_wrong_label", detail)
+        if not labels_known:
+            example("unresolved_pair", detail)
+
+    for prediction in geometry["false_positives"]:
+        mapped = _prediction_label(prediction)
+        record_mapping("prediction", mapped)
+        if mapped.status != "known":
+            example("unresolved_prediction", {
+                "prediction": prediction["label"], "proposed_label": prediction.get("proposed_label"),
+                "decoded_label": prediction.get("model_label"), "predicted_mapping": asdict(mapped),
+            })
+    for annotation in geometry["unmatched_truth"]:
+        expected = normalize_world_annotation(annotation)
+        record_mapping("annotation", expected)
+        example("missed_annotation", {"annotation_id": annotation["id"], "annotation_kind": annotation["kind"],
+                                      "annotation_mapping": asdict(expected)})
+    return counts, examples
+
+
+def _fraction(numerator: int, denominator: int) -> dict:
+    return {"numerator": numerator, "denominator": denominator, "rate": numerator / denominator if denominator else None}
+
+
+def _normalization_summary(counts: Counter) -> dict:
+    def metrics(matches: str, pairs_known: str) -> dict:
+        return {
+            "precision": _fraction(counts[matches], counts["prediction"]),
+            "recall": _fraction(counts[matches], counts["annotation"]),
+            "agreement": _fraction(counts[matches], counts["geometry_pairs"]),
+            "agreement_when_mapped": _fraction(counts[matches], counts[pairs_known]),
+        }
+
+    return {
+        "screen_count": counts["screens"],
+        "canonical_label": metrics("same_label", "label_pairs_known"),
+        "coarse_kind": metrics("same_kind", "kind_pairs_known"),
+        "mappings": {
+            side: {field: _fraction(counts[f"{side}_{field}"], counts[side])
+                   for field in ("unknown_label", "ambiguous_label", "unknown_kind")}
+            for side in ("prediction", "annotation")
+        },
+    }
+
+
+def world_label_report(score: dict) -> dict:
+    """Score label and kind agreement on the historical scorer's fixed world pairs."""
+    scopes = {"complete": Counter(), "all_reviewed": Counter()}
+    samples: dict[str, dict[str, list[dict]]] = {scope: {} for scope in scopes}
+    for image, layers in score["frames"].items():
+        world = layers["world"]
+        if not world["scored"]:
+            continue
+        counts, examples = _normalization_frame(world["geometry"])
+        for scope in ("all_reviewed", "complete") if world["coverage"] == "complete" else ("all_reviewed",):
+            scopes[scope].update(counts)
+            for category, records in examples.items():
+                chosen = samples[scope].setdefault(category, [])
+                # Keep at most one example of a category per screen.
+                if len(chosen) < 3:
+                    chosen.append({"image": image, **records[0]})
+    results = {}
+    world_aggregate = score["aggregate"]["world"]
+    for scope, counts in scopes.items():
+        suffix = "_complete" if scope == "complete" else ""
+        results[scope] = {**_normalization_summary(counts), "historical_label": world_aggregate[f"label{suffix}"],
+                          "geometry": world_aggregate[f"geometry{suffix}"], "centers": score["world_centers"][scope]}
+    return {"scopes": results, "examples": samples}
+
+
 def _image_key(path: str) -> str:
     prefix = "fixtures/screenshots/world01/"
     normalized = path.replace("\\", "/")
@@ -229,6 +331,7 @@ def main() -> None:
     parser.add_argument("--labels-dir", type=Path, default=Path("fixtures/labels/world01"))
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--iou", type=float, default=0.5)
+    parser.add_argument("--label-metrics", action="store_true", help="add canonical label and coarse-kind world metrics")
     args = parser.parse_args()
     try:
         if not 0 < args.iou <= 1:
@@ -246,8 +349,10 @@ def main() -> None:
             raise ValueError("no reviewed screenshots have predictions from every model")
         report = {"iou": args.iou, "fixture_count": len(truth), "compared_images": sorted(selected), "models": {}}
         for name, items in models.items():
-            report["models"][name] = {"missing": sorted(set(truth) - set(items)),
-                                      **_score_model(items, truth, selected, args.iou)}
+            score = _score_model(items, truth, selected, args.iou)
+            if args.label_metrics:
+                score["world_labels"] = world_label_report(score)
+            report["models"][name] = {"missing": sorted(set(truth) - set(items)), **score}
         args.output.parent.mkdir(parents=True, exist_ok=True)
         args.output.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     except (OSError, ValueError, KeyError, TypeError) as exc:

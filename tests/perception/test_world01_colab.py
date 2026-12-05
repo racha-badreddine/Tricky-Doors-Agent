@@ -390,3 +390,20 @@ def test_pre_inventory_hash_manifest_remains_compatible(workflow, dataset):
     assert workflow.validate_manifest(root, saved, environment) == {
         **current, "previous_source_sha256": [saved["source_sha256"]],
     }
+
+
+def test_pre_label_metrics_manifest_remains_compatible(workflow, dataset):
+    root, _, _ = dataset
+    environment = {"gpu": "mock"}
+    current = workflow.run_manifest(root, environment)
+    saved = {**current, "source_sha256": {
+        **current["source_sha256"],
+        workflow.RUNNER: "47e66b747615e9db8679862ea9ffd3d8b6c54d4482d3f05298f2870bf510b01e",
+        workflow.SCORER: "54e82af23192d6aea5daa2a06de6bd23d1f93ecb22d52d4faa673425fa3ed876",
+        "src/tricky_doors/perception/grounding_labels.py":
+            "35a52b40bd7de2026fcabec9ff0dd31fd33ac83da80380356ef0624cab7fadd5",
+        "src/tricky_doors/perception/small_objects.py": "ba95c28a8b1aaf8eb6eafe7f3848efbf006a078aa7df77e4b34ace6858c9b468",
+    }}
+    assert workflow.validate_manifest(root, saved, environment) == {
+        **current, "previous_source_sha256": [saved["source_sha256"]],
+    }

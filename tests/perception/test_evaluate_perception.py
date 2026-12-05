@@ -132,3 +132,60 @@ def test_world_counts_by_scope_without_changing_geometry_or_labels():
         "tp": 1, "fp": 0, "fn": 1, "precision": 1.0, "recall": 0.5, "mean_iou": 0.5,
     }
     assert world["label"] == {"tp": 0, "fp": 4, "fn": 1, "precision": 0.0, "recall": 0.0, "mean_iou": None}
+
+
+def test_normalization_reuses_fixed_pairs_without_consuming_duplicate_predictions():
+    helpers = _evaluator()
+
+    def frame(kind, coverage):
+        return {
+            "image_size": [40, 40],
+            "coverage": {"objects": coverage, "ui_elements": "complete", "inventory_detections": "complete"},
+            "objects": [{"id": kind, "kind": kind, "bbox": [2, 2, 12, 12]}],
+            "ui_elements": [], "inventory_detections": [],
+        }
+
+    def prediction(*boxes):
+        return {
+            "image_size": {"width": 40, "height": 40}, "ui_detections": [],
+            "detections": [{"label": label, "bbox": box} for label, box in boxes],
+        }
+
+    truth = {"complete": frame("bottle", "complete"), "partial": frame("aquarium", "partial"),
+             "unreviewed": frame("aquarium", "not_reviewed")}
+    predictions = {
+        "complete": prediction(("small golden key", [2, 2, 12, 12]), ("bottle", [3, 2, 12, 12])),
+        "partial": prediction(("fish tank", [2, 2, 12, 12]), ("panel", [20, 20, 23, 24])),
+        "unreviewed": prediction(("fish tank", [2, 2, 12, 12])),
+    }
+    score = helpers["_score_model"](predictions, truth, set(truth), 0.5)
+    original = repr(score)
+    report = helpers["world_label_report"](score)
+    complete, reviewed = (report["scopes"][scope] for scope in ("complete", "all_reviewed"))
+    assert (complete["screen_count"], reviewed["screen_count"]) == (1, 2)
+    assert complete["historical_label"]["tp"] == 1
+    assert reviewed["historical_label"]["tp"] == 2
+    assert reviewed["geometry"] == score["aggregate"]["world"]["geometry"]
+    assert reviewed["geometry"]["tp"] == 2
+    assert reviewed["centers"] == score["world_centers"]["all_reviewed"]
+    assert reviewed["centers"]["prediction_count"] == 4
+    assert complete["canonical_label"]["agreement"] == {"numerator": 0, "denominator": 1, "rate": 0}
+    assert reviewed["canonical_label"]["precision"] == {"numerator": 1, "denominator": 4, "rate": 0.25}
+    assert reviewed["canonical_label"]["recall"] == {"numerator": 1, "denominator": 2, "rate": 0.5}
+    assert complete["coarse_kind"]["agreement"] == {"numerator": 1, "denominator": 1, "rate": 1}
+    assert reviewed["coarse_kind"]["agreement"] == {"numerator": 1, "denominator": 2, "rate": 0.5}
+    assert reviewed["mappings"]["prediction"]["ambiguous_label"]["numerator"] == 1
+    assert report["examples"]["complete"]["same_kind_wrong_label"][0]["prediction"] == "small golden key"
+    assert report["examples"]["all_reviewed"]["synonym_match"][0]["prediction"] == "fish tank"
+    assert repr(score) == original
+
+
+def test_unknown_pairs_never_agree():
+    helpers = _evaluator()
+    score = {"matches": [{"prediction": {"label": "box", "label_status": "unknown", "proposed_label": "key"},
+                          "truth": {"id": "unknown_disc", "kind": "unknown_object"}, "iou": 1.0}],
+             "false_positives": [], "unmatched_truth": []}
+    counts, examples = helpers["_normalization_frame"](score)
+    assert counts["prediction_unknown_label"] == counts["annotation_unknown_label"] == 1
+    assert counts["same_label"] == counts["same_kind"] == counts["label_pairs_known"] == counts["kind_pairs_known"] == 0
+    assert examples["unresolved_pair"][0]["predicted_mapping"]["canonical"] is None

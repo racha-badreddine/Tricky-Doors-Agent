@@ -10,10 +10,16 @@ from hashlib import sha256
 from pathlib import Path
 from zipfile import ZipFile
 
-from evaluate_perception import _image_key, _score_model
+from evaluate_perception import _image_key, _score_model, world_label_report
 from evaluate_world01_colab import LABELS, SCREENSHOTS, digest
 
-from tricky_doors.perception.grounding_labels import label_status
+from tricky_doors.perception.grounding_labels import (
+    CANONICAL_ALIASES,
+    HISTORICAL_ALIASES,
+    HUD_ALIASES,
+    WORLD_EVALUATION_KINDS,
+    label_status,
+)
 from tricky_doors.perception.puzzle_inspection import inspect_puzzle_type
 from tricky_doors.perception.scene_analysis import SceneAnalysis
 from tricky_doors.perception.two_stage import GroundedObject, _deduplicate
@@ -44,13 +50,14 @@ def _center_report(score: dict) -> dict:
     }
 
 
-def audit(archive: Path, *, center_metrics: bool = False) -> dict:
-    archive_hash = digest(archive) if center_metrics else None
-    if center_metrics and archive_hash != FROZEN_ARCHIVE_SHA256:
-        raise ValueError("Expected the unchanged November 22 archive for the center metrics.")
+def audit(archive: Path, *, center_metrics: bool = False, label_metrics: bool = False) -> dict:
+    verify_frozen = center_metrics or label_metrics
+    archive_hash = digest(archive) if verify_frozen else None
+    if verify_frozen and archive_hash != FROZEN_ARCHIVE_SHA256:
+        raise ValueError("Expected the unchanged November 22 archive for the retrospective metrics.")
     with ZipFile(archive) as bundle:
         saved = json.loads(bundle.read("metrics.json"))
-        screenshot_hashes = json.loads(bundle.read("run.json"))["screenshots_sha256"] if center_metrics else {}
+        screenshot_hashes = json.loads(bundle.read("run.json"))["screenshots_sha256"] if verify_frozen else {}
         rows = [json.loads(bundle.read(name)) for name in bundle.namelist() if name.endswith("/prediction.json")]
     predictions = {_image_key(result["image"]): result for result in rows}
     keys = set(predictions)
@@ -59,7 +66,7 @@ def audit(archive: Path, *, center_metrics: bool = False) -> dict:
     truth = {}
     for key in sorted(keys):
         raw = (ROOT / LABELS / Path(key).with_suffix(".json")).read_bytes()
-        if center_metrics:
+        if verify_frozen:
             # Git may check out the same JSON as LF or CRLF. Permit only that byte difference.
             lf = raw.replace(b"\r\n", b"\n")
             hashes = {sha256(text).hexdigest() for text in (lf, lf.replace(b"\n", b"\r\n"))}
@@ -91,6 +98,14 @@ def audit(archive: Path, *, center_metrics: bool = False) -> dict:
             "baseline": _center_report(baseline_score),
             "label_and_duplicate_replay": _center_report(replay_score),
         }
+    if label_metrics:
+        report["label_evaluation"] = {
+            "archive_sha256": archive_hash,
+            "mapping_rules": {"historical_aliases": HISTORICAL_ALIASES, "canonical_aliases": CANONICAL_ALIASES,
+                              "hud_aliases": HUD_ALIASES, "world_kinds": WORLD_EVALUATION_KINDS},
+            "baseline": world_label_report(baseline_score),
+            "label_and_duplicate_replay": world_label_report(replay_score),
+        }
     return report
 
 
@@ -99,8 +114,9 @@ def main() -> None:
     parser.add_argument("archive", type=Path)
     parser.add_argument("--output", type=Path)
     parser.add_argument("--center-metrics", action="store_true", help="score centers and verify the frozen inputs")
+    parser.add_argument("--label-metrics", action="store_true", help="score normalized labels and verify the frozen inputs")
     args = parser.parse_args()
-    report = audit(args.archive, center_metrics=args.center_metrics)
+    report = audit(args.archive, center_metrics=args.center_metrics, label_metrics=args.label_metrics)
     payload = json.dumps(report, indent=2)
     if args.output:
         if args.output.resolve() == args.archive.resolve() or args.output.exists():

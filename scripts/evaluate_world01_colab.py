@@ -43,10 +43,22 @@ LEGACY_SOURCE_HASHES = {
         "32c69c9e265bda7acc406470fadb946c3765d9dea800665b9f346209472f6b33",
         "78264c6ecbf94ca9c0941fb9f1a0a33cc979a06918f9ab2df9029bd9b1314f6a",
         "4dafdd66638055216b9c86e683e9303ebd116a7f8b5f46df8d3eb9112d9d768e",
+        "47e66b747615e9db8679862ea9ffd3d8b6c54d4482d3f05298f2870bf510b01e",
+        "e3dcd22956a0a5fb1b456b6905bc14310a72cb70b2b355ccdfb761db7ce02c02",
     },
     SCORER: {
         "31f639dd870e9a29d47b4dce1759f48e8f1aad311d2de343b0725d18fdcc87a9",
         "5cf3228524de3a07fb9ded9b68ac297d8f22928fb7f1a8e5b7fbb0ad45908db4",
+        "54e82af23192d6aea5daa2a06de6bd23d1f93ecb22d52d4faa673425fa3ed876",
+        "0b557a57827021761117d04b627f42510d27b57afedbfad61989cdcbf8346bc1",
+    },
+    "src/tricky_doors/perception/grounding_labels.py": {
+        "35a52b40bd7de2026fcabec9ff0dd31fd33ac83da80380356ef0624cab7fadd5",
+        "b8ec12d61361b07af89f1935c639fed244753ba16ac0f2a4145cd5324992e908",
+    },
+    "src/tricky_doors/perception/small_objects.py": {
+        "ba95c28a8b1aaf8eb6eafe7f3848efbf006a078aa7df77e4b34ace6858c9b468",
+        "80fbdeedeb6a9db1d13c6f1940f9b912787ddae7798176de246a5faf2ad1021a",
     },
     "src/tricky_doors/perception/scene_analysis.py": {
         "2ef297bd0853afa162052bb2553e39cc236aca0732f0f57391224db13926ce53",

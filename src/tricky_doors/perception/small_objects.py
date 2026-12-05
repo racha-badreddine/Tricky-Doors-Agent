@@ -16,7 +16,7 @@ _PARENT = re.compile(
     r"^\s+(?:(?:is visible|is|sits|rests|lies) )?(?:inside(?: of)?|in|under|on) (?:the |an? )?([a-z][a-z -]{0,45})",
     flags=re.IGNORECASE,
 )
-_CLASS_ALIASES = {"cabinetry": "cabinet", "cabinets": "cabinet", "cupboards": "cabinet", "cupboard": "cabinet",
+CLASS_ALIASES = {"cabinetry": "cabinet", "cabinets": "cabinet", "cupboards": "cabinet", "cupboard": "cabinet",
                   "refrigerator": "fridge", "fish tank": "aquarium", "fishtank": "aquarium", "golden key": "key",
                   "microwave oven": "microwave", "couch": "sofa", "bookcase": "bookshelf", "tap faucet": "faucet",
                   "chairs": "chair"}
@@ -36,7 +36,7 @@ def class_key(text: str) -> str:
         phrase = re.sub(rf"^(?:(?:{_DESCRIBERS}) )+", "", phrase)
     else:
         phrase = re.sub(r"^(?:(?:small|tiny|little) )+", "", phrase)
-    return _CLASS_ALIASES.get(phrase, phrase)
+    return CLASS_ALIASES.get(phrase, phrase)
 
 
 def visible_phrase(text: str) -> bool:

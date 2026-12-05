@@ -13,6 +13,7 @@ from tricky_doors.core.geometry import PixelBox, ScreenGeometry
 from tricky_doors.core.registries import PERCEIVERS
 
 from .grounding_dino import GroundingDinoBackend
+from .grounding_labels import WORLD_HOTSPOT_KINDS
 from .hotspot_diff import probe_image
 from .inventory_identity import InventoryRecognizer, PerceptualHashInventoryRecognizer, TemplateInventoryRecognizer
 from .qwen_scene import QwenSceneAnalyzer
@@ -22,12 +23,6 @@ from .small_objects import class_key
 from .two_stage import GroundedObject, TwoStagePerceiver, TwoStagePrediction
 from .validator import validate
 
-_WORLD_KINDS = {
-    "door": "door", "locked door": "door",
-    "box": "container", "cabinet": "container", "chest": "container", "drawer": "container",
-    "key": "item", "magnet": "item", "fuse": "item", "rope": "item", "chess piece": "item",
-    "keypad": "puzzle", "puzzle panel": "puzzle", "chessboard": "puzzle",
-}
 _UI_CONTROLS = {"menu", "hint", "back", "currency_plus"}
 
 
@@ -67,7 +62,7 @@ def _hotspots(prediction: TwoStagePrediction, geometry: ScreenGeometry) -> list[
 
 def _world_hotspot(obj: GroundedObject) -> tuple[PixelBox, str | None, str]:
     label = obj.label if obj.label_status != "unknown" and obj.label != "unknown" else None
-    kind = _WORLD_KINDS.get(class_key(label), "unknown") if label else "unknown"
+    kind = WORLD_HOTSPOT_KINDS.get(class_key(label), "unknown") if label else "unknown"
     return obj.bbox, label, kind
 
 
