@@ -1,13 +1,18 @@
-"""JSONL episode log (Member 4). One line per step; this is the raw material for the report."""
-
 from __future__ import annotations
 
 import json
+import shutil
+import time
 from pathlib import Path
 from typing import Any
 
+_PNG = b"\x89PNG\r\n\x1a\n"
+_JPEG = b"\xff\xd8\xff"
+
 
 class EpisodeLog:
+    """One JSON line per step in a single file (or in memory only when ``path`` is None)."""
+
     def __init__(self, path: Path | None) -> None:
         self.path = path
         self.records: list[dict[str, Any]] = []
@@ -20,3 +25,80 @@ class EpisodeLog:
         if self.path:
             with self.path.open("a", encoding="utf-8") as f:
                 f.write(json.dumps(record, default=str) + "\n")
+
+    # Hooks the agent calls on every log; a plain EpisodeLog keeps nothing extra.
+    def observation(self, frame: Any, obs: Any, seconds: float) -> str | None:
+        return None
+
+    def finish(self, result: Any, world: Any = None, reason: str = "") -> None:
+        return None
+
+
+class RunRecorder(EpisodeLog):
+    """Everything about one run in one folder (see the module docstring)."""
+
+    def __init__(self, run_dir: Path, config: Any = None, save_frames: bool = True) -> None:
+        self.dir = Path(run_dir)
+        (self.dir / "observations").mkdir(parents=True, exist_ok=True)
+        self.save_frames = save_frames
+        if save_frames:
+            (self.dir / "frames").mkdir(exist_ok=True)
+        super().__init__(self.dir / "steps.jsonl")
+        self._count = 0
+        self._started = time.monotonic()
+        if config is not None:
+            dump = config.model_dump(mode="json") if hasattr(config, "model_dump") else config
+            _write_json(self.dir / "config.json", dump)
+
+    @classmethod
+    def new(cls, log_dir: str | Path, name: str, config: Any = None, save_frames: bool = True) -> RunRecorder:
+        """A fresh folder ``<log_dir>/<name>-<timestamp>`` (suffixed if two runs start in the same second)."""
+        base = Path(log_dir) / f"{name}-{time.strftime('%Y%m%d-%H%M%S')}"
+        run_dir, n = base, 1
+        while run_dir.exists():
+            n += 1
+            run_dir = base.with_name(f"{base.name}-{n}")
+        return cls(run_dir, config, save_frames)
+
+    def observation(self, frame: Any, obs: Any, seconds: float) -> str:
+        """Save one perceived screenshot and its observation; returns the id used in steps.jsonl."""
+        ref = f"obs_{self._count:04d}"
+        self._count += 1
+        record: dict[str, Any] = {"id": ref, "perception_seconds": round(seconds, 4)}
+        if self.save_frames:
+            record["frame"] = self._save_frame(frame, ref)
+        data = obs.model_dump(mode="json") if hasattr(obs, "model_dump") else obs
+        _write_json(self.dir / "observations" / f"{ref}.json", {**record, "observation": data})
+        return ref
+
+    def _save_frame(self, frame: Any, ref: str) -> str | None:
+        target = self.dir / "frames" / ref
+        try:
+            if isinstance(frame, bytes):
+                ext = ".png" if frame.startswith(_PNG) else ".jpg" if frame.startswith(_JPEG) else ".bin"
+                target = target.with_suffix(ext)
+                target.write_bytes(frame)
+            elif isinstance(frame, Path):
+                target = target.with_suffix(frame.suffix or ".bin")
+                shutil.copyfile(frame, target)
+            elif hasattr(frame, "save") and hasattr(frame, "mode"):       # a PIL image
+                target = target.with_suffix(".png")
+                frame.save(target)
+            else:                                                         # simulator frames have no image
+                return None
+        except OSError:
+            return None
+        return str(target.relative_to(self.dir).as_posix())
+
+    def finish(self, result: Any, world: Any = None, reason: str = "") -> None:
+        data = result.__dict__ if hasattr(result, "__dict__") else dict(result)
+        _write_json(self.dir / "result.json", {
+            **data, "end_reason": reason, "wall_seconds": round(time.monotonic() - self._started, 2),
+            "observations": self._count,
+        })
+        if world is not None and hasattr(world, "save"):
+            world.save(self.dir / "memory.json")
+
+
+def _write_json(path: Path, data: Any) -> None:
+    path.write_text(json.dumps(data, indent=2, default=str), encoding="utf-8")

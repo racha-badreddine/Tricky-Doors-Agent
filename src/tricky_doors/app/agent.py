@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import time
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -28,16 +29,22 @@ class EpisodeResult:
 
 
 class Agent:
-    def __init__(self, cfg: AppConfig, parts: Components, log_path: Path | None = None) -> None:
+    def __init__(
+        self, cfg: AppConfig, parts: Components, log_path: Path | None = None, recorder: EpisodeLog | None = None,
+    ) -> None:
         self.cfg, self.p = cfg, parts
         self.goals = GoalManager()
         self.executor = Executor(parts.device)
         self.stuck = StuckDetector(cfg.run.stuck_after)
-        self.log = EpisodeLog(log_path)
+        self.log = recorder if recorder is not None else EpisodeLog(log_path)
+        self.obs_ref: str | None = None          # recorder id of the latest observation
 
     def _observe(self, step: int):
         frame = stable_frame(self.p.device)
-        return self.p.perceiver.observe(frame, step), frame_size(frame)
+        t0 = time.monotonic()
+        obs = self.p.perceiver.observe(frame, step)
+        self.obs_ref = self.log.observation(frame, obs, time.monotonic() - t0)
+        return obs, frame_size(frame)
 
     def run(self) -> EpisodeResult:
         p, world = self.p, self.p.world
@@ -56,16 +63,19 @@ class Agent:
             event, term = None, Termination.CONTINUE
             for action in proposal.actions:
                 step += 1
+                obs_before = self.obs_ref
                 try:
                     self.executor.run(action, obs, observed_size=proposal_size)
                 except FrameGeometryError as e:
-                    self.log.write(step=step, skill=sel.skill.name, error=str(e))
+                    self.log.write(step=step, skill=sel.skill.name, action=action.describe(), error=str(e),
+                                   obs_before=self.obs_ref)
                     obs, observed_size = self._observe(step)
                     world.update(observation=obs)
                     event = Event.NEW_INFO
                     break
                 except (ExecutionError, NotImplementedError) as e:
-                    self.log.write(step=step, skill=sel.skill.name, error=str(e))
+                    self.log.write(step=step, skill=sel.skill.name, action=action.describe(), error=str(e),
+                                   obs_before=self.obs_ref)
                     event = Event.SKILL_FAILED
                     break
                 after, observed_size = self._observe(step)
@@ -75,6 +85,11 @@ class Agent:
                 self.log.write(
                     step=step, skill=sel.skill.name, goal=goal.kind.value, action=action.describe(),
                     scene=after.scene_id, changed=fb.changed, why=sel.reason, eligible=sel.eligible,
+                    rerouted=getattr(sel, "rerouted", None), rationale=getattr(proposal, "rationale", ""),
+                    termination=term.value,
+                    action_detail=action.model_dump(mode="json"),
+                    feedback=fb.model_dump(mode="json", exclude={"action"}),
+                    obs_before=obs_before, obs_after=self.obs_ref,
                 )
                 if fb.scene_after != fb.scene_before or fb.gained_items:
                     event = Event.NEW_INFO
@@ -93,8 +108,11 @@ class Agent:
         if self.cfg.memory.save_on_end and self.cfg.memory.path:
             world.save(self.cfg.memory.path)
         taps = getattr(p.device, "taps", step)
-        return EpisodeResult(
+        result = EpisodeResult(
             solved=p.device.is_done(), steps=step, taps=taps, scenes_seen=len(world.state.scenes),
             llm_calls=getattr(p.llm, "calls", 0), skill_counts=counts,
             llm_model=str(getattr(p.llm, "model", "")), llm_abstentions=getattr(p.llm, "abstentions", 0),
         )
+        reason = "solved" if result.solved else "max_steps" if step >= self.cfg.run.max_steps else "stopped"
+        self.log.finish(result, world, reason)
+        return result
