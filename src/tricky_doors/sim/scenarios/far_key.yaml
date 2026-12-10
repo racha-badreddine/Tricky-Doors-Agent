@@ -1,0 +1,35 @@
+# The key is three rooms away from the locked door, with many distractor hotspots on the way.
+start: hall
+goal_scene: exit
+scenes:
+  hall:
+    hotspots:
+      - {id: painting,    bbox: [60, 200, 340, 500],     kind: object}
+      - {id: coat_rack,   bbox: [380, 200, 640, 700],    kind: object}
+      - {id: umbrella,    bbox: [680, 200, 1000, 500],   kind: object}
+      - {id: shoe_box,    bbox: [60, 1300, 400, 1500],   kind: container, state: closed, state_after: open}
+      - {id: to_corridor, bbox: [440, 800, 700, 1250],   kind: door, goto: corridor}
+      - {id: exit_door,   bbox: [740, 800, 1000, 1250],  kind: door, requires: key, state: locked, state_after: open, goto: exit}
+  corridor:
+    hotspots:
+      - {id: vase,       bbox: [60, 200, 340, 600],    kind: object}
+      - {id: cabinet,    bbox: [380, 200, 700, 700],   kind: container, state: closed, state_after: open}
+      - {id: rug,        bbox: [60, 1200, 700, 1450],  kind: object}
+      - {id: lamp,       bbox: [740, 200, 1000, 600],  kind: object}
+      - {id: to_library, bbox: [740, 800, 1000, 1250], kind: door, goto: library}
+      - {id: back,       bbox: [880, 1560, 1040, 1680], kind: ui, goto: hall}
+  library:
+    hotspots:
+      - {id: bookshelf, bbox: [60, 200, 500, 1000],   kind: object}
+      - {id: globe,     bbox: [540, 200, 800, 500],   kind: object}
+      - {id: armchair,  bbox: [540, 600, 1000, 1000], kind: object}
+      - {id: chest,     bbox: [60, 1100, 500, 1400],  kind: container, state: closed, state_after: open}
+      - {id: to_attic,  bbox: [600, 1100, 1000, 1450], kind: door, goto: attic}
+      - {id: back,      bbox: [880, 1560, 1040, 1680], kind: ui, goto: corridor}
+  attic:
+    hotspots:
+      - {id: boxes,      bbox: [60, 200, 400, 600],    kind: container, state: closed, state_after: open}
+      - {id: mirror,     bbox: [440, 200, 700, 700],   kind: object}
+      - {id: old_trunk,  bbox: [60, 900, 500, 1300],   kind: container, state: closed, state_after: open}
+      - {id: toolbox,    bbox: [600, 900, 1000, 1300], kind: container, gives: key}
+      - {id: back,       bbox: [880, 1560, 1040, 1680], kind: ui, goto: library}
