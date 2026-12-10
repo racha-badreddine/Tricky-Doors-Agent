@@ -1,0 +1,10 @@
+# B2 variant: 3 samples at temperature 0.7, majority vote (3x the LLM calls).
+extends: default.yaml
+name: eval_b2_ollama_vote
+llm:
+  kind: openai_compat
+  call_budget: 600
+  options: {base_url: "http://localhost:11434/v1", model: "qwen2.5:7b-instruct", temperature: 0.7, max_tokens: 300}
+router:
+  kind: llm
+  options: {prompt: rich, reasoning: true, votes: 3}

@@ -1,5 +1,3 @@
-"""Investigate skill (Member 4): try inventory items on promising targets, context-aware."""
-
 from __future__ import annotations
 
 from tricky_doors.contracts.actions import Action, ActionKind
@@ -28,6 +26,13 @@ class InvestigateSkill(SolverSkill):
 
     def can_run(self, world: WorldModel, goal: Goal) -> bool:
         return bool(self._candidates(world))
+
+    def explain(self, world: WorldModel, goal: Goal) -> str:
+        cands = self._candidates(world)
+        if not cands:
+            return ""
+        score, item, target = cands[0]
+        return f"{len(cands)} untried item/object pair(s); best: {item} on {target} (score {score:.2f})"
 
     def propose(self, world: WorldModel, goal: Goal) -> Proposal:
         _, item, target = self._candidates(world)[0]

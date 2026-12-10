@@ -1,22 +1,3 @@
-"""Enter-code skill (Member 4): read a code from a clue and type it on a visible keypad.
-
-Eligible when the current scene shows a digit keypad (hotspots ``d0``..``d9``, or buttons whose label
-is a single digit) and memory holds a clue with a code that was not yet tried on this keypad.
-Codes are digit runs of ``min_len``..``max_len`` digits found in any clue. When several codes are
-possible, the LLM (if any) chooses one, given the clues; otherwise the newest clue mentioning
-``code`` wins. Spelled-out numbers ("nineteen eighty-four") are not handled yet.
-
-The skill does not inspect the screen: it reads the Feedback the executor/verifier hands to
-``check_termination`` and decides what it means for the code:
-
-* accepted -> the keypad is marked solved here and the skill never types on it again;
-* rejected -> the next candidate code may be tried, at most ``max_codes`` per keypad.
-
-Evidence of acceptance: the scene changed, an item was gained, the keypad disappeared, or the last
-digit changed something. If the earlier digits already changed the screen (a display echoing the
-digits), "something changed" proves nothing, so only the stronger signals count.
-"""
-
 from __future__ import annotations
 
 import re
@@ -81,6 +62,10 @@ class EnterCodeSkill(SolverSkill):
         if here in self._solved or self._rejected.get(here, 0) >= int(self.options.get("max_codes", 3)):
             return False
         return bool(keypad_buttons(world.hotspots())) and bool(self._codes(world))
+
+    def explain(self, world: WorldModel, goal: Goal) -> str:
+        codes = self._codes(world)
+        return f"a keypad is visible; candidate code(s) from clues: {', '.join(codes[:4])}" if codes else ""
 
     def estimate_cost(self, world: WorldModel, goal: Goal) -> float:
         codes = self._codes(world)

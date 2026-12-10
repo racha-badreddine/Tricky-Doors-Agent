@@ -133,6 +133,7 @@ class Agent:
                         step=step, skill=sel.skill.name, goal=goal.kind.value, action=action.describe(),
                         scene=after.scene_id, changed=fb.changed, why=sel.reason, eligible=sel.eligible,
                         rerouted=getattr(sel, "rerouted", None), rationale=getattr(proposal, "rationale", ""),
+                    router_detail=getattr(sel, "detail", None) or None,
                         termination=term.value,
                         action_detail=action.model_dump(mode="json"),
                         feedback=fb.model_dump(mode="json", exclude={"action"}),
