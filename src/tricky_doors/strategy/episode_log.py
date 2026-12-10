@@ -30,6 +30,11 @@ class EpisodeLog:
     def observation(self, frame: Any, obs: Any, seconds: float) -> str | None:
         return None
 
+    def failure(self, frame: Any, error: str, seconds: float, step: int, attempt: int) -> str | None:
+        """A screenshot or perception attempt that failed; logged as its own line."""
+        self.write(step=step, perception_error=error, attempt=attempt)
+        return None
+
     def finish(self, result: Any, world: Any = None, reason: str = "") -> None:
         return None
 
@@ -45,6 +50,7 @@ class RunRecorder(EpisodeLog):
             (self.dir / "frames").mkdir(exist_ok=True)
         super().__init__(self.dir / "steps.jsonl")
         self._count = 0
+        self._failures = 0
         self._started = time.monotonic()
         if config is not None:
             dump = config.model_dump(mode="json") if hasattr(config, "model_dump") else config
@@ -71,6 +77,18 @@ class RunRecorder(EpisodeLog):
         _write_json(self.dir / "observations" / f"{ref}.json", {**record, "observation": data})
         return ref
 
+    def failure(self, frame: Any, error: str, seconds: float, step: int, attempt: int) -> str:
+        """Keep the screenshot perception choked on (as ``failed_0000``), next to the error."""
+        ref = f"failed_{self._failures:04d}"
+        self._failures += 1
+        record: dict[str, Any] = {"id": ref, "step": step, "attempt": attempt, "error": error,
+                                  "perception_seconds": round(seconds, 4)}
+        if self.save_frames and frame is not None:
+            record["frame"] = self._save_frame(frame, ref)
+        _write_json(self.dir / "observations" / f"{ref}.json", record)
+        self.write(step=step, perception_error=error, attempt=attempt, failed_ref=ref)
+        return ref
+
     def _save_frame(self, frame: Any, ref: str) -> str | None:
         target = self.dir / "frames" / ref
         try:
@@ -94,7 +112,7 @@ class RunRecorder(EpisodeLog):
         data = result.__dict__ if hasattr(result, "__dict__") else dict(result)
         _write_json(self.dir / "result.json", {
             **data, "end_reason": reason, "wall_seconds": round(time.monotonic() - self._started, 2),
-            "observations": self._count,
+            "observations": self._count, "failed_observations": self._failures,
         })
         if world is not None and hasattr(world, "save"):
             world.save(self.dir / "memory.json")
