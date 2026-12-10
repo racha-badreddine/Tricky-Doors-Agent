@@ -27,3 +27,33 @@ def test_llm_router_only_chooses_among_eligible(cfg_path):
         inventory=[InventoryItem(id="k", xy=(1, 1))]))
     sel = parts.router.select(parts.world, Goal(kind=GoalKind.EXPLORE), Event.START)
     assert sel.skill.name in sel.eligible and sel.skill.name != "solve_puzzle"
+
+
+class _Prefers:
+    """Fake LLM that always answers with its favourite skill when it is eligible."""
+
+    model = "prefers"
+    calls = 0
+
+    def __init__(self, favourite):
+        self.favourite = favourite
+
+    def complete(self, prompt):
+        return ""
+
+    def choose(self, prompt, options):
+        return self.favourite if self.favourite in options else None
+
+
+def test_llm_that_always_picks_explore_cannot_starve_other_skills():
+    """Regression: STUCK recovery re-picked the current ``explore`` forever (200 steps, never solved)."""
+    from tricky_doors.app.agent import Agent
+    from tricky_doors.app.build import build
+    from tricky_doors.core.config import load_config
+
+    cfg = load_config(
+        str(ROOT / "configs/eval_b1_chain.yaml"), {"router": {"kind": "llm"}, "llm": {"kind": "mock"}}
+    )
+    parts = build(cfg)
+    parts.llm.inner = _Prefers("explore")
+    assert Agent(cfg, parts).run().solved

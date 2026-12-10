@@ -1,5 +1,3 @@
-"""Load built-in components and any extra modules listed under ``plugins:`` in the config."""
-
 from __future__ import annotations
 
 import importlib
@@ -9,6 +7,7 @@ BUILTIN_MODULES = [
     "tricky_doors.perception.observe",
     "tricky_doors.exploration.explore_skill",
     "tricky_doors.strategy.investigate_skill",
+    "tricky_doors.strategy.enter_code_skill",
     "tricky_doors.strategy.llm_direct_skill",
     "tricky_doors.strategy.llm_client",
     "tricky_doors.strategy.router",

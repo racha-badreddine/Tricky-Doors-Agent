@@ -1,0 +1,7 @@
+# B1 (rules) on the harder two-key scenario. Compare with eval_b2_ollama_chain.
+extends: default.yaml
+name: eval_b1_chain
+device:
+  kind: sim
+  options: {scenario: three_rooms_chain}
+run: {max_steps: 200}

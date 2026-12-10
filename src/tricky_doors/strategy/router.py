@@ -49,12 +49,26 @@ class _Base:
         self._last_eligible = set(elig)
         if event is None and self.current in elig and not newly_eligible:   # sticky until something happens
             return Selection(self.skills[self.current], elig, "sticky", rerouted=False)
-        if event == Event.STUCK and self.cfg.stuck_skill in elig:
-            choice, why = self.cfg.stuck_skill, "stuck recovery"
+        if event == Event.STUCK:
+            choice, why = self._recover(world, goal, elig)
         else:
             choice, why = self.choose(world, goal, elig)
         self.current = choice
         return Selection(self.skills[choice], elig, why)
+
+    def _recover(self, world: WorldModel, goal: Goal, elig: list[str]) -> tuple[str, str]:
+        """STUCK: always switch to a *different* eligible skill, so a skill can never starve the others.
+
+        Without this, a router that picked ``explore`` stays on it forever: stuck recovery would
+        "switch" to ``explore`` again and the other skills were never offered.
+        """
+        others = [n for n in elig if n != self.current]
+        if self.cfg.stuck_skill in others:
+            return self.cfg.stuck_skill, "stuck recovery"
+        if others:
+            choice, why = self.choose(world, goal, others)
+            return choice, f"stuck recovery -> {why}"
+        return self.choose(world, goal, elig)           # the current skill is the only one eligible
 
     def choose(self, world: WorldModel, goal: Goal, elig: list[str]) -> tuple[str, str]:
         raise NotImplementedError
