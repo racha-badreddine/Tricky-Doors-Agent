@@ -1,9 +1,43 @@
-"""Which scenes still have untried hotspots (Member 3)."""
+"""Which scenes still have untried hotspots, nearest first (Member 3)."""
 
 from __future__ import annotations
 
+from collections import deque
+from collections.abc import Mapping
+from typing import Any
+
 from tricky_doors.memory.world_model import WorldModel
 
+from .scoring import explore_options, hotspot_score, untried
 
-def frontier_scenes(world: WorldModel) -> list[str]:
-    return [sid for sid in world.state.scenes if world.untried_hotspots(sid)]
+
+def scene_distances(world: WorldModel, src: str) -> dict[str, int]:
+    """Hop count from ``src`` over known transitions (BFS); unreachable scenes are absent."""
+    graph = world.scene_graph()
+    dist = {src: 0}
+    queue = deque([src])
+    while queue:
+        node = queue.popleft()
+        for nxt in sorted(graph.get(node, ())):
+            if nxt not in dist:
+                dist[nxt] = dist[node] + 1
+                queue.append(nxt)
+    return dist
+
+
+def frontier_scenes(world: WorldModel, options: Mapping[str, Any] | None = None) -> list[str]:
+    """Scenes with untried hotspots, sorted by (distance from here, best hotspot score desc).
+
+    Scenes we cannot reach through known transitions go last (still sorted by best score).
+    """
+    opts = explore_options(options)
+    dist = scene_distances(world, world.scene_id or "")
+    keyed = []
+    for i, sid in enumerate(world.state.scenes):
+        spots = untried(world, sid, opts)
+        if not spots:
+            continue
+        best = max(hotspot_score(world, h, opts, sid) for h in spots)
+        d = dist.get(sid)
+        keyed.append(((d is None, d if d is not None else 0, -best, i), sid))
+    return [sid for _, sid in sorted(keyed)]
