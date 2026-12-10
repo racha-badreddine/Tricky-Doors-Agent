@@ -1,0 +1,71 @@
+"""Supervised (step) mode (Member 4): a person approves every action before it reaches the device.
+
+    tricky-doors --config configs/android.yaml --run --step
+
+Before each action the planned move is printed and the agent waits:
+
+    Enter  run it            s  skip it (the skill gives up; the router re-plans)
+    w      wait: take a new screenshot instead (e.g. after closing an ad by hand)
+    a      run this and every later action without asking      q  quit the run cleanly
+
+Every decision is written to the run log, so a supervised run can be read back like any other.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from enum import Enum
+
+from tricky_doors.contracts.actions import Action, ActionKind
+from tricky_doors.contracts.observation import Observation
+
+
+class Decision(str, Enum):
+    RUN = "run"
+    SKIP = "skip"
+    WAIT = "wait"
+    QUIT = "quit"
+
+
+_KEYS = {"": Decision.RUN, "s": Decision.SKIP, "w": Decision.WAIT, "q": Decision.QUIT}
+_PROMPT = "  [Enter] run  [s] skip  [w] new screenshot  [a] run all  [q] quit > "
+
+
+def describe_target(action: Action, obs: Observation) -> str:
+    """Human-readable 'what will be touched', with the tap point in screenshot pixels."""
+    if action.kind in (ActionKind.TAP, ActionKind.USE_ITEM) and action.target:
+        h = next((h for h in obs.hotspots if h.id == action.target), None)
+        where = (
+            f"'{h.id}' kind={h.kind}" + (f" label={h.label!r}" if h.label else "") + f" at {h.center}"
+            if h else f"'{action.target}' (not in the current observation)"
+        )
+        return f"use {action.item} on {where}" if action.kind == ActionKind.USE_ITEM else f"tap {where}"
+    if action.xy is not None:
+        return f"{action.kind.value} at {action.xy}" + (f" -> {action.xy2}" if action.xy2 else "")
+    return action.kind.value
+
+
+class StepSupervisor:
+    def __init__(
+        self, ask: Callable[[str], str] = input, say: Callable[[str], None] = print, auto: bool = False,
+    ) -> None:
+        self.ask, self.say, self.auto = ask, say, auto
+
+    def review(self, step: int, skill: str, why: str, rationale: str, action: Action, obs: Observation) -> Decision:
+        if self.auto:
+            return Decision.RUN
+        self.say(f"\n[step {step}] scene={obs.scene_id}  skill={skill} ({why})")
+        if rationale:
+            self.say(f"  plan: {rationale}")
+        self.say(f"  next: {describe_target(action, obs)}")
+        while True:
+            try:
+                key = self.ask(_PROMPT).strip().lower()
+            except EOFError:                       # input closed (e.g. Ctrl+Z / Ctrl+D): stop safely
+                return Decision.QUIT
+            if key == "a":
+                self.auto = True
+                return Decision.RUN
+            if key in _KEYS:
+                return _KEYS[key]
+            self.say("  ? use Enter, s, w, a or q")
