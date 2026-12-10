@@ -9,6 +9,7 @@ from dataclasses import asdict
 
 from tricky_doors.app.agent import Agent
 from tricky_doors.app.build import build
+from tricky_doors.app.supervisor import StepSupervisor
 from tricky_doors.core.config import load_config
 from tricky_doors.core.registries import DEVICES, LLMS, PERCEIVERS, SKILLS, SOLVERS
 from tricky_doors.strategy.episode_log import RunRecorder
@@ -30,11 +31,12 @@ def check(config_path: str) -> int:
     return 0
 
 
-def run(config_path: str, log: bool, frames: bool = True) -> int:
+def run(config_path: str, log: bool, frames: bool = True, step: bool = False) -> int:
     cfg = load_config(config_path)
     parts = build(cfg)
     recorder = RunRecorder.new(cfg.run.log_dir, cfg.name, cfg, save_frames=frames) if log else None
-    result = Agent(cfg, parts, recorder=recorder).run()
+    supervisor = StepSupervisor() if step else None
+    result = Agent(cfg, parts, recorder=recorder, supervisor=supervisor).run()
     print(json.dumps(asdict(result), indent=2))
     if recorder is not None:
         print(f"run recorded in {recorder.dir}")
@@ -49,8 +51,11 @@ def main(argv: list[str] | None = None) -> int:
     mode.add_argument("--run", action="store_true", help="run one episode (default)")
     ap.add_argument("--no-log", action="store_true", help="record nothing")
     ap.add_argument("--no-frames", action="store_true", help="record the run but not its screenshots")
+    ap.add_argument("--step", action="store_true", help="supervised: approve every action before it is sent")
     args = ap.parse_args(argv)
-    return check(args.config) if args.check else run(args.config, log=not args.no_log, frames=not args.no_frames)
+    if args.check:
+        return check(args.config)
+    return run(args.config, log=not args.no_log, frames=not args.no_frames, step=args.step)
 
 
 if __name__ == "__main__":

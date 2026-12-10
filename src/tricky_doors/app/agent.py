@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from tricky_doors.app.build import Components
+from tricky_doors.app.supervisor import Decision, StepSupervisor
 from tricky_doors.contracts.skill import Event, Termination
 from tricky_doors.core.config import AppConfig
 from tricky_doors.core.frame import frame_size
@@ -31,6 +32,7 @@ class EpisodeResult:
 class Agent:
     def __init__(
         self, cfg: AppConfig, parts: Components, log_path: Path | None = None, recorder: EpisodeLog | None = None,
+        supervisor: StepSupervisor | None = None,
     ) -> None:
         self.cfg, self.p = cfg, parts
         self.goals = GoalManager()
@@ -38,6 +40,7 @@ class Agent:
         self.stuck = StuckDetector(cfg.run.stuck_after)
         self.log = recorder if recorder is not None else EpisodeLog(log_path)
         self.obs_ref: str | None = None          # recorder id of the latest observation
+        self.supervisor = supervisor              # None = autonomous; otherwise a person approves each action
 
     def _observe(self, step: int):
         frame = stable_frame(self.p.device)
@@ -54,7 +57,8 @@ class Agent:
         world.start_episode()
         obs, observed_size = self._observe(step)
         world.update(observation=obs)
-        while step < self.cfg.run.max_steps and not p.device.is_done():
+        quit_requested = False
+        while step < self.cfg.run.max_steps and not p.device.is_done() and not quit_requested:
             goal = self.goals.current(world)
             sel = p.router.select(world, goal, event)
             proposal = sel.skill.propose(world, goal)
@@ -64,6 +68,23 @@ class Agent:
             for action in proposal.actions:
                 step += 1
                 obs_before = self.obs_ref
+                if self.supervisor is not None:
+                    decision = self.supervisor.review(
+                        step, sel.skill.name, sel.reason, getattr(proposal, "rationale", ""), action, obs,
+                    )
+                    if decision != Decision.RUN:
+                        step -= 1                     # nothing was sent to the device
+                        self.log.write(step=step + 1, skill=sel.skill.name, action=action.describe(),
+                                       supervisor=decision.value, obs_before=obs_before)
+                        if decision == Decision.QUIT:
+                            quit_requested = True
+                        elif decision == Decision.WAIT:
+                            obs, observed_size = self._observe(step)
+                            world.update(observation=obs)
+                            event = Event.NEW_INFO
+                        else:                         # SKIP: this skill gives up, the router re-plans
+                            event = Event.SKILL_FAILED
+                        break
                 try:
                     self.executor.run(action, obs, observed_size=proposal_size)
                 except FrameGeometryError as e:
@@ -103,7 +124,7 @@ class Agent:
                 event = event or Event.SKILL_FAILED
             elif term == Termination.DONE and event is None:
                 event = Event.PUZZLE_DONE
-            if self.stuck.update(world):
+            if not quit_requested and self.stuck.update(world):
                 event = Event.STUCK
         if self.cfg.memory.save_on_end and self.cfg.memory.path:
             world.save(self.cfg.memory.path)
@@ -113,6 +134,9 @@ class Agent:
             llm_calls=getattr(p.llm, "calls", 0), skill_counts=counts,
             llm_model=str(getattr(p.llm, "model", "")), llm_abstentions=getattr(p.llm, "abstentions", 0),
         )
-        reason = "solved" if result.solved else "max_steps" if step >= self.cfg.run.max_steps else "stopped"
+        reason = (
+            "solved" if result.solved else "quit" if quit_requested
+            else "max_steps" if step >= self.cfg.run.max_steps else "stopped"
+        )
         self.log.finish(result, world, reason)
         return result
