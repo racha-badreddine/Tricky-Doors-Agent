@@ -9,11 +9,12 @@ llm:
   kind: none
 router:
   kind: rule
-  skill_priority: [solve_puzzle, plan_dependency, investigate, explore]
+  skill_priority: [solve_puzzle, enter_code, plan_dependency, investigate, explore]
   stuck_skill: explore
 skills:                      # only listed skills are enabled; options go to the constructor
   explore: {}
   investigate: {min_pair_score: 0.5}
+  enter_code: {}
   plan_dependency: {}
   solve_puzzle: {}
 memory:
