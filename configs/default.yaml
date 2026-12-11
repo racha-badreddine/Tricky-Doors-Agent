@@ -31,6 +31,10 @@ memory:
   load_on_start: false
   save_on_end: false
   view_max_chars: 1500
+  short_term: {size: 20}     # last N world-model events (WorldModel.recent)
+  long_term:                 # level-independent knowledge in its own file; off = behaviour unchanged
+    enabled: false
+    path: memory_store/long_term.json
 run:
   seed: 0
   max_steps: 100

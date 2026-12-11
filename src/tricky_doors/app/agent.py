@@ -9,9 +9,11 @@ from tricky_doors.app.supervisor import Decision, StepSupervisor
 from tricky_doors.contracts.skill import Event, Termination
 from tricky_doors.core.config import AppConfig
 from tricky_doors.core.frame import frame_size
+from tricky_doors.core.registries import SOLVERS
 from tricky_doors.execution.capture import stable_frame
 from tricky_doors.execution.executor import ExecutionError, Executor, FrameGeometryError
 from tricky_doors.execution.verifier import build_feedback
+from tricky_doors.memory.long_term import EpisodeLeak
 from tricky_doors.strategy.episode_log import EpisodeLog
 from tricky_doors.strategy.goal_manager import GoalManager
 from tricky_doors.strategy.recovery import StuckDetector
@@ -128,6 +130,7 @@ class Agent:
                     after, observed_size = self._observe(step)
                     fb = build_feedback(step, action, obs, after)
                     world.update(observation=after, feedback=fb)
+                    contradiction = world.contradiction()
                     term = sel.skill.check_termination(world, fb)
                     self.log.write(
                         step=step, skill=sel.skill.name, goal=goal.kind.value, action=action.describe(),
@@ -137,9 +140,12 @@ class Agent:
                         action_detail=action.model_dump(mode="json"),
                         feedback=fb.model_dump(mode="json", exclude={"action"}),
                         obs_before=obs_before, obs_after=self.obs_ref,
+                        **({"contradiction": contradiction.model_dump(mode="json")} if contradiction else {}),
                     )
                     if fb.scene_after != fb.scene_before or fb.gained_items:
                         event = Event.NEW_INFO
+                    if contradiction is not None:             # memory disagrees with itself: re-route
+                        event = Event.CONTRADICTION
                     obs = after
                     if p.device.is_done():
                         break
@@ -156,6 +162,11 @@ class Agent:
             failure = str(e)
         if self.cfg.memory.save_on_end and self.cfg.memory.path:
             world.save(self.cfg.memory.path)
+        if world.long_term is not None:                   # memory.long_term.enabled
+            try:
+                world.long_term.consolidate(world, solver_for=lambda kind: kind if kind in SOLVERS else None)
+            except EpisodeLeak as e:                      # nothing was written (memory logged a warning)
+                self.log.write(step=step, warning=f"long-term memory write cancelled: {e}")
         taps = getattr(p.device, "taps", step)
         result = EpisodeResult(
             solved=p.device.is_done(), steps=step, taps=taps, scenes_seen=len(world.state.scenes),

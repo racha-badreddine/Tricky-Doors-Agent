@@ -38,11 +38,22 @@ class RouterCfg(_Cfg):
     stuck_skill: str = "explore"
 
 
+class ShortTermCfg(_Cfg):
+    size: int = Field(default=20, ge=1)     # last N world-model events kept (memory/short_term.py)
+
+
+class LongTermCfg(_Cfg):
+    enabled: bool = False                   # off = no file read or written, behaviour unchanged
+    path: str = "memory_store/long_term.json"   # level-independent knowledge (memory/long_term.py)
+
+
 class MemoryCfg(_Cfg):
     path: str | None = None                 # JSON file; None = in-memory only
     load_on_start: bool = False
     save_on_end: bool = False
     view_max_chars: int = 1500              # size of the memory view fed to the LLM
+    short_term: ShortTermCfg = Field(default_factory=ShortTermCfg)
+    long_term: LongTermCfg = Field(default_factory=LongTermCfg)
 
 
 class RunCfg(_Cfg):
