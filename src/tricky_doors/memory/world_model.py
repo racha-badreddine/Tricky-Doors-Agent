@@ -7,6 +7,7 @@ sends Observation / Feedback / GoalChange to it and reads through the query meth
 from __future__ import annotations
 
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from tricky_doors.contracts.actions import ActionKind
 from tricky_doors.contracts.facts import Fact, FactStatus, Source
@@ -16,6 +17,7 @@ from tricky_doors.contracts.observation import Hotspot, Observation
 
 from . import ids, rules
 from .persistence import load_state, save_state
+from .short_term import DEFAULT_SIZE, MemoryEvent, ShortTermMemory
 from .tables import (
     BOX_HISTORY,
     Attempt,
@@ -30,16 +32,30 @@ from .tables import (
     WorldState,
 )
 
+if TYPE_CHECKING:
+    from .long_term import LongTermMemory
+
 MAX_CONTRADICTIONS = 50      # history kept in WorldState; older ones are dropped
 # Board moves: how solve_puzzle acts (raw-xy taps, see execution/solve_skill.py). Hotspot taps carry a target.
 _BOARD_MOVES = (ActionKind.TAP, ActionKind.SWIPE, ActionKind.WAIT)
 
 
 class WorldModel:
-    def __init__(self, state: WorldState | None = None) -> None:
+    def __init__(
+        self,
+        state: WorldState | None = None,
+        *,
+        short_term_size: int = DEFAULT_SIZE,
+        long_term: LongTermMemory | None = None,
+    ) -> None:
         self.state = state or WorldState()
         self.pending_goal_changes: list[GoalChange] = []
         self._fresh: list[Contradiction] = []        # found by the latest update() call
+        self._logged = 0                              # how many of _fresh are in short-term memory
+        self.short_term = ShortTermMemory(short_term_size)   # last N update() events, never persisted
+        # Level-independent knowledge, loaded before the episode. Read-only here: only
+        # LongTermMemory.consolidate(world), called after the episode, writes it. None = disabled.
+        self.long_term = long_term
 
     # ------------------------------------------------------------------ writes
     def update(
@@ -54,15 +70,34 @@ class WorldModel:
         Feedback is applied *before* the observation taken after the action, so the attempt's
         context and the verified box describe the screen the action was actually taken on.
         """
-        self._fresh = []
+        self._fresh, self._logged = [], 0
         if feedback is not None:
-            self._apply_feedback(feedback)
+            outcome = self._apply_feedback(feedback)
+            self._remember("feedback", feedback.step, feedback.scene_before, feedback.action.describe(),
+                           outcome or f"error: {feedback.error}")
         if observation is not None:
             self._apply_observation(observation)
+            seen = f"{len(observation.hotspots)} hotspots"
+            if observation.puzzle_kind:
+                seen += f", puzzle {observation.puzzle_kind}"
+            self._remember("observation", observation.step, observation.scene_id, None, seen)
         for f in facts or []:
-            self._add_fact(f)
+            accepted = self._add_fact(f)
+            self._remember("fact", f.step, self.state.scene_id, None,
+                           f"{f.subject} {f.predicate}: {'accepted' if accepted else 'kept existing'}")
         if goal_change is not None:
             self.pending_goal_changes.append(goal_change)
+            added = ",".join(f"{g.kind.value}:{g.target or '-'}" for g in goal_change.add)
+            self._remember("goal_change", self.state.step, self.state.scene_id, None,
+                           f"add=[{added}] drop=[{','.join(goal_change.drop_targets)}]")
+
+    def _remember(self, kind: str, step: int, scene: str | None, action: str | None, result: str) -> None:
+        """Short-term log of one update() event, followed by any contradiction it caused."""
+        self.short_term.add(MemoryEvent(step=step, kind=kind, scene=scene, action=action, result=result))
+        for c in self._fresh[self._logged:]:
+            self.short_term.add(MemoryEvent(step=c.step, kind="contradiction", scene=self.state.scene_id,
+                                            result=f"{c.kind} {c.subject}: {c.expected} -> {c.observed}"))
+        self._logged = len(self._fresh)
 
     def _apply_observation(self, obs: Observation) -> None:
         s = self.state
@@ -218,7 +253,8 @@ class WorldModel:
         s.step, s.puzzle_kind, s.puzzle_state, s.scene_id = 0, None, None, None
         for rec in s.scenes.values():
             rec.visits = 0
-        self._fresh = []
+        self._fresh, self._logged = [], 0
+        self.short_term.clear()
 
     # ----------------------------------------------------------------- queries
     @property
@@ -282,6 +318,10 @@ class WorldModel:
     def contradictions(self) -> list[Contradiction]:
         return list(self.state.contradictions)
 
+    def recent(self, n: int | None = None) -> list[MemoryEvent]:
+        """Last ``n`` update() events of this episode, oldest first (short-term memory)."""
+        return self.short_term.recent(n)
+
     def box_history(self, hotspot_id: str, scene_id: str | None = None) -> BoxHistory | None:
         rec = self.state.scenes.get(scene_id or self.state.scene_id or "")
         hist = rec.boxes.get(hotspot_id) if rec else None
@@ -328,5 +368,7 @@ class WorldModel:
         save_state(self.state, path)
 
     @classmethod
-    def load(cls, path: str | Path) -> WorldModel:
-        return cls(load_state(path))
+    def load(
+        cls, path: str | Path, *, short_term_size: int = DEFAULT_SIZE, long_term: LongTermMemory | None = None
+    ) -> WorldModel:
+        return cls(load_state(path), short_term_size=short_term_size, long_term=long_term)
