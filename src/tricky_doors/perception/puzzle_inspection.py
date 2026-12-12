@@ -26,3 +26,31 @@ def inspect_puzzle_type(scene: SceneAnalysis) -> tuple[str, list[str]]:
     if len(families) == 1:
         return next(iter(families.items()))
     return "unknown", [phrase for matched in families.values() for phrase in matched]
+
+
+_SOLVER_PATTERNS = {
+    "queens": re.compile(r"\b(?:queens puzzle|n[- ]queens|non[- ]attacking queens|place (?:the )?queens)\b"),
+    "sliding": re.compile(r"\b(?:sliding[- ](?:tile|number)s?(?: puzzle| board)?|sliding puzzle|(?:8|eight)[- ]puzzle)\b"),
+    "color_region_queens": re.compile(r"\b(?:colou?r[- ]region queens|queens(?: puzzle| board)? with colou?red regions)\b"),
+    "color_chip_placement": re.compile(r"\bcolou?red[- ]chip (?:board|placement|puzzle)\b"),
+}
+
+
+def inspect_solver_puzzle_type(scene: SceneAnalysis) -> tuple[str, list[str]]:
+    """Keep explicit solver-family cues separate from legacy layout scoring."""
+    if scene.view_type not in {"puzzle", "close_up"}:
+        return "unknown", []
+    text = [*scene.foreground_objects, scene.scene_description]
+    if scene.grid:
+        text.append(scene.grid.panel_label)
+    candidates = {kind: [phrase for phrase in text if visible_phrase(phrase) and pattern.search(phrase.casefold())]
+                  for kind, pattern in _SOLVER_PATTERNS.items()}
+    region_cues = candidates["color_region_queens"]
+    if candidates["queens"]:
+        region_cues.extend(phrase for phrase in text if re.search(r"\bcolou?red regions\b", phrase, re.IGNORECASE))
+    if region_cues:
+        return "color_region_queens", list(dict.fromkeys(region_cues))
+    found = {kind: evidence for kind, evidence in candidates.items() if evidence}
+    if len(found) == 1:
+        return next(iter(found.items()))
+    return "unknown", [phrase for phrases in found.values() for phrase in phrases]

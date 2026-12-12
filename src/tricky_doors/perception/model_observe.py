@@ -28,6 +28,7 @@ from .hotspot_history import (
 )
 from .identity_session import IdentityEvidence, InventoryEvidence, OnlineIdentitySession
 from .inventory_identity import InventoryRecognizer, PerceptualHashInventoryRecognizer, TemplateInventoryRecognizer
+from .puzzle_state import PuzzleEvidence, PuzzleExtraction, extract_puzzle
 from .qwen_scene import QwenSceneAnalyzer
 from .refinement import RefinementConfig
 from .scene_identifier import Frame, SceneIdentifier
@@ -144,6 +145,7 @@ class ModelPerceiver:
         if identity_mode == "manual":
             self.scenes = SceneIdentifier.load(Path(scene_registry)) if scene_registry else SceneIdentifier()
         self.last_identity_evidence: IdentityEvidence | None = None
+        self.last_puzzle_extraction: PuzzleExtraction | None = None
         self.hotspot_history_provider = hotspot_history_provider
         self.hotspot_match_config = hotspot_match_config or HotspotMatchConfig()
         self.last_hotspot_match: HotspotMatchResult | None = None
@@ -180,6 +182,7 @@ class ModelPerceiver:
     def observe(self, frame: Frame, step: int) -> Observation:
         self.last_identity_evidence = None
         self.last_hotspot_match = None
+        self.last_puzzle_extraction = None
         if self._session is None:
             return self._observe(frame, step, None)
         session = self._session.fork()
@@ -207,6 +210,8 @@ class ModelPerceiver:
             raise ObservationUnavailable(f"Scene identification abstained: {scene.status}.")
 
         prediction = self.pipeline.predict(image)
+        with self.stage("puzzle_extraction"):
+            self.last_puzzle_extraction = _puzzle_from_prediction(image, prediction)
         with self.stage("observation_construction"):
             geometry = ScreenGeometry(image.size)
             if session is None:
@@ -214,7 +219,8 @@ class ModelPerceiver:
             else:
                 items, inventory = _online_inventory(image, prediction, geometry, session)
             hotspots, matching = self._associate_hotspots(prediction, geometry, scene.scene_id, step)
-            observation = _observation(prediction, geometry, scene.scene_id, step, items, hotspots)
+            observation = _observation(prediction, geometry, scene.scene_id, step, items, hotspots,
+                                       self.last_puzzle_extraction)
         if session is not None:
             if self._session_path:
                 try:
@@ -272,9 +278,33 @@ class ModelPerceiver:
         return output, matching
 
 
+def _puzzle_from_prediction(image: Image.Image, prediction: TwoStagePrediction) -> PuzzleExtraction | None:
+    records = prediction.records
+    if records.get("view_type") not in {"puzzle", "close_up"}:
+        return None
+    puzzle = records["puzzle"]
+    grid = records["grid_geometry"]
+    kind = puzzle.get("solver_kind_candidate", puzzle["type"])
+    if kind == "unknown" and grid["status"] == "located":
+        kind = "keypad"
+    if kind == "unknown" and records["view_type"] != "puzzle":
+        return None
+    panel = puzzle.get("panel")
+    region = panel["bbox"] if panel else records.get("foreground_bbox")
+    # A full-frame foreground fallback does not locate a sliding panel.
+    if region == (0, 0, *image.size):
+        region = None
+    boxes = ()
+    if kind in {"queens", "chessboard"}:
+        boxes = tuple(obj.bbox for obj in prediction.world if obj.label_status != "unknown"
+                      and class_key(obj.label) in {"queen", "chess queen", "chess piece"})
+    evidence = PuzzleEvidence(kind, region, tuple(row["bbox"] for row in grid["cells"]), boxes)
+    return extract_puzzle(image, evidence)
+
+
 def _observation(
     prediction: TwoStagePrediction, geometry: ScreenGeometry, scene_id: str, step: int,
-    inventory: list[InventoryItem], hotspots: list[Hotspot],
+    inventory: list[InventoryItem], hotspots: list[Hotspot], puzzle: PuzzleExtraction | None,
 ) -> Observation:
     analyzer = prediction.records["analyzer"]["model"]
     grounder = prediction.records["grounder"]["model"]
@@ -283,6 +313,8 @@ def _observation(
         scene_id=scene_id,
         hotspots=hotspots,
         inventory=inventory,
+        puzzle_kind=puzzle.kind if puzzle and puzzle.status == "ready" else None,
+        puzzle_state=puzzle.state if puzzle and puzzle.status == "ready" else None,
         source=f"{analyzer} + {grounder}",
         # The contract requires a number. No observation-wide score has been calibrated.
         confidence=0.0,

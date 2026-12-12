@@ -18,7 +18,7 @@ from .grounding_labels import label_status
 from .hud import HudDetection, inspect_hud, is_hud_label
 from .inventory_identity import InventoryRecognizer, inventory_records
 from .model_backend import frame_bbox
-from .puzzle_inspection import inspect_puzzle_type
+from .puzzle_inspection import inspect_puzzle_type, inspect_solver_puzzle_type
 from .refinement import RefinementConfig
 from .scene_analysis import GridHint, SceneAnalysis, SceneAnalyzer
 from .small_objects import SmallCandidate, class_key, collect_candidates, tile_regions, visible_phrase
@@ -296,7 +296,10 @@ class TwoStagePerceiver:
         panels: list[GroundedObject] = []
         focus_from_grid = False
         puzzle_type, puzzle_evidence = inspect_puzzle_type(scene)
-        grid_supported = puzzle_type == "keypad" or (puzzle_type == "unknown" and not puzzle_evidence)
+        solver_kind, solver_evidence = inspect_solver_puzzle_type(scene)
+        grid_supported = solver_kind == "unknown" and not solver_evidence and (
+            puzzle_type == "keypad" or (puzzle_type == "unknown" and not puzzle_evidence)
+        )
         grid_hint = (scene.grid or _probe_grid(scene.foreground_objects)) if grid_supported else None
         if grid_hint is not None and (focus is None or scene.foreground_region_invalid):
             grid, marks, panels = self._grid(world, grid_hint, None, clear_of_ui)
@@ -394,6 +397,8 @@ class TwoStagePerceiver:
         }
         if scene.foreground_region_invalid:
             result["foreground_region_invalid"] = True
+        if solver_kind != "unknown":
+            result["puzzle"]["solver_kind_candidate"] = solver_kind
         if scene.qwen_scene_attempts:
             result["qwen_scene_attempts"] = scene.qwen_scene_attempts
         if focus_from_grid:

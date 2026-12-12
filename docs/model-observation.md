@@ -31,6 +31,8 @@ In online mode, read `ModelPerceiver.last_identity_evidence` immediately after `
 
 The contract's provenance and confidence are preserved. `confidence: 0.0` remains an uncalibrated aggregate sentinel. Hotspot boxes and visible slot centers use original screenshot pixels. Hotspot keys still depend on label and normalized geometry. The adapter only fills the puzzle fields when solver-ready extraction becomes available.
 
+For supported visual profiles, the adapter now publishes validated Queens or sliding state and exposes geometry-only or incomplete evidence through `last_puzzle_extraction`. The existing inventory visibility gate still applies. [Visual puzzle state and solver handoff](puzzle-state.md)
+
 Callers can opt into persistent hotspot association by supplying explicit history through `hotspot_history_provider`. The returned Observation keeps current boxes, and the side channel exposes association and reinspection evidence. [Cross-frame hotspot association](hotspot-history.md)
 
 For a missed target, uncertain box, or reinspection candidate, call `ModelPerceiver.inspect_target` with a current screenshot and typed request. It shares the grounding backend and returns separate fresh evidence for the caller. [Targeted world-object inspection](targeted-inspection.md)
