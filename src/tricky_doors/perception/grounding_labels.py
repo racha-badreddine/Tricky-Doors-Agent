@@ -87,7 +87,7 @@ def normalize_world_annotation(row: dict) -> NormalizedLabel:
     return normalize_label(row["id"] if kind in _GENERIC_OBJECTS else kind, layer="world", annotation_kind=kind)
 
 
-def _subject(value: str) -> str:
+def grounding_subject(value: str) -> str:
     return class_key(_RELATION.split(value.casefold(), maxsplit=1)[0])
 
 
@@ -100,9 +100,9 @@ def label_status(label: str, decoded: str | None, prompts: tuple[str, ...]) -> s
         return "reported"
     if not visible_phrase(decoded):
         return "unknown"
-    subject = _subject(decoded)
+    subject = grounding_subject(decoded)
     return "supported" if any(
-        subject == (requested := _subject(prompt)) or subject.endswith(" " + requested)
+        subject == (requested := grounding_subject(prompt)) or subject.endswith(" " + requested)
         or (requested.endswith(" " + subject) and subject not in {"control", "panel", "device"})
         for prompt in prompts if visible_phrase(prompt)
     ) else "unknown"

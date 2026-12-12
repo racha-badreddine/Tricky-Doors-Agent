@@ -32,6 +32,7 @@ from .qwen_scene import QwenSceneAnalyzer
 from .refinement import RefinementConfig
 from .scene_identifier import Frame, SceneIdentifier
 from .small_objects import class_key
+from .targeted_inspection import InspectionRequest, InspectionResult, inspect_target
 from .two_stage import GroundedObject, TwoStagePerceiver, TwoStagePrediction
 from .validator import validate
 
@@ -166,6 +167,15 @@ class ModelPerceiver:
         if self._session is None:
             raise ValueError("Manual identity mode has no online session to save.")
         self._session.save(path, create=True)
+
+    def inspect_target(self, frame: Frame, request: InspectionRequest) -> InspectionResult:
+        """Ground a requested target without advancing the observation or identity registries."""
+        try:
+            with self.stage("image_preprocessing"):
+                image = Image.fromarray(probe_image(frame)[:, :, ::-1])
+        except (OSError, ValueError, Image.DecompressionBombError):
+            return InspectionResult("invalid_request", ("unreadable_screenshot",))
+        return inspect_target(self.pipeline, image, request)
 
     def observe(self, frame: Frame, step: int) -> Observation:
         self.last_identity_evidence = None

@@ -20,6 +20,7 @@ from tricky_doors.perception.hotspot_history import (
 )
 from tricky_doors.perception.model_backend import Detection
 from tricky_doors.perception.scene_analysis import SceneAnalysis
+from tricky_doors.perception.targeted_inspection import InspectionRequest
 from tricky_doors.perception.validator import validate
 
 FIXTURES = Path(__file__).resolve().parents[2] / "fixtures/screenshots/world01"
@@ -445,3 +446,39 @@ def test_opt_in_never_reuses_fallback_id_for_incompatible_history(model_config):
     )
     assert perceiver.observe(KITCHEN, 0) == first
     assert perceiver.last_hotspot_match is None
+
+
+def test_targeted_adapter_reuses_backend_without_changing_normal_observation(model_config, monkeypatch):
+    cfg = model_config(
+        online=True, names=["door"], detections=[Detection("door", (400, 200, 600, 400), 0.9, "door")],
+    )
+    perceiver = build(cfg).perceiver
+    before = perceiver.observe(KITCHEN, 0)
+    evidence = perceiver.last_identity_evidence
+    grounder = perceiver.pipeline.grounder
+    original_ground = grounder.ground
+    original_analyze = perceiver.pipeline.analyzer.analyze
+    calls = []
+
+    def ground(image, prompts):
+        calls.append(prompts)
+        if prompts == ("key",):
+            return (Detection("key", (650, 300, 665, 312), 0.81, "key"),)
+        return original_ground(image, prompts)
+
+    def analyze(image):
+        pytest.fail("On-demand inspection ran the scene analyzer")
+
+    frame = HotspotFrame(HotspotContext(before.scene_id, "overview", "unchanged"), ScreenGeometry((1600, 720)), 0)
+    request = InspectionRequest(frame, target="key")
+    with monkeypatch.context() as patch:
+        patch.setattr(grounder, "ground", ground)
+        patch.setattr(perceiver.pipeline.analyzer, "analyze", analyze)
+        assert perceiver.inspect_target(b"invalid PNG", request).reasons == ("unreadable_screenshot",)
+        first = perceiver.inspect_target(KITCHEN, request)
+        second = perceiver.inspect_target(KITCHEN.read_bytes(), request)
+    assert calls == [("key",), ("key",)] and perceiver.pipeline.grounder is grounder
+    assert first == second and first.candidates[0].sample.bbox == (650, 300, 665, 312)
+    assert perceiver.last_identity_evidence is evidence and perceiver.last_hotspot_match is None
+    assert perceiver.pipeline.analyzer.analyze == original_analyze
+    assert perceiver.observe(KITCHEN, 0) == before

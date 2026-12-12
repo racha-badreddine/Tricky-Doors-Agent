@@ -97,6 +97,31 @@ def _same_instance(a: GroundedObject, b: GroundedObject) -> bool:
     )
 
 
+def _masked_world(image: Image.Image, masks: list[PixelBox]) -> Image.Image:
+    world = image.copy()
+    draw = ImageDraw.Draw(world)
+    for x1, y1, x2, y2 in masks:
+        draw.rectangle((x1, y1, x2 - 1, y2 - 1), fill=(96, 96, 96))
+    return world
+
+
+def _hud_clearance(size: PixelPoint, masks: list[PixelBox]) -> Callable[[GroundedObject], bool]:
+    viewports = [ScreenGeometry(size, region) for region in masks]
+
+    def clear(obj: GroundedObject) -> bool:
+        return all(
+            not viewport.contains_point(obj.tap_point)
+            and _intersection(obj.bbox, viewport.bounds) < _area(obj.bbox) * 0.5
+            for viewport in viewports
+        )
+
+    return clear
+
+
+def _non_hud_label(obj: GroundedObject) -> bool:
+    return not any(is_hud_label(label) for label in (obj.label, obj.model_label or "", obj.proposed_label or ""))
+
+
 def _focus(scene: SceneAnalysis, geometry: ScreenGeometry) -> PixelBox | None:
     if scene.view_type == "room":
         return geometry.bounds
@@ -263,18 +288,8 @@ class TwoStagePerceiver:
             ui, inventory, ui_visibility = inspect_hud(image)
         masks = list(dict.fromkeys((*self.fixed_ui_regions, *(obj.bbox for obj in ui))))
         with self.stage("image_preprocessing"):
-            world = image.copy()
-            draw = ImageDraw.Draw(world)
-            for x1, y1, x2, y2 in masks:
-                draw.rectangle((x1, y1, x2 - 1, y2 - 1), fill=(96, 96, 96))
-        ui_viewports = [ScreenGeometry(image.size, region) for region in masks]
-
-        def clear_of_ui(obj: GroundedObject) -> bool:
-            return all(
-                not ui_viewport.contains_point(obj.tap_point)
-                and _intersection(obj.bbox, ui_viewport.bounds) < _area(obj.bbox) * 0.5
-                for ui_viewport in ui_viewports
-            )
+            world = _masked_world(image, masks)
+        clear_of_ui = _hud_clearance(image.size, masks)
 
         grid: dict = {"status": "not_requested", "cells": []}
         marks: list[GroundedObject] = []
@@ -298,7 +313,7 @@ class TwoStagePerceiver:
         viewport = ScreenGeometry(image.size, focus)
 
         def allowed(obj: GroundedObject) -> bool:
-            return (not any(is_hud_label(label) for label in (obj.label, obj.model_label or "", obj.proposed_label or ""))
+            return (_non_hud_label(obj)
                     and (focus is not None or obj.label_status != "unknown")
                     and viewport.contains_point(obj.tap_point) and clear_of_ui(obj))
 

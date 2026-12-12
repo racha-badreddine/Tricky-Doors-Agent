@@ -33,6 +33,8 @@ The contract's provenance and confidence are preserved. `confidence: 0.0` remain
 
 Callers can opt into persistent hotspot association by supplying explicit history through `hotspot_history_provider`. The returned Observation keeps current boxes, and the side channel exposes association and reinspection evidence. [Cross-frame hotspot association](hotspot-history.md)
 
+For a missed target, uncertain box, or reinspection candidate, call `ModelPerceiver.inspect_target` with a current screenshot and typed request. It shares the grounding backend and returns separate fresh evidence for the caller. [Targeted world-object inspection](targeted-inspection.md)
+
 ## Manually enrolled evaluation
 
 Set `identity_mode: manual`, or continue using a legacy configuration with `scene_registry` or `inventory_templates`. This mode uses `SceneIdentifier` references and the existing RGB template or `phash` recognizer. In this mode, an unresolved scene, hidden strip, unknown item, or duplicate ID still causes abstention. The historical Observation smoke script explicitly selects manual mode. The standalone model predictions and frozen November evaluation retain their original format and scores.

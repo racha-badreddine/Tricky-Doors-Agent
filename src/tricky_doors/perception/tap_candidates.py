@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from math import isfinite
 from typing import Literal
 
-from tricky_doors.core.geometry import PixelBox, PixelPoint, UnitBox, UnitPoint
+from tricky_doors.core.geometry import PixelBox, PixelPoint, ScreenGeometry, UnitBox, UnitPoint
 
 from .hotspot_history import HotspotFrame, HotspotHistory, HotspotSample, box_overlap
 
@@ -72,6 +72,11 @@ def _point_in_frame(evidence: TapPointEvidence, frame: HotspotFrame, action_cont
     return frame.geometry.denormalize_point(old.geometry.normalize_point(evidence.point))
 
 
+def world_hud_regions(geometry: ScreenGeometry) -> tuple[PixelBox, ...]:
+    """Conservative screen-relative fallback when HUD detection misses a region."""
+    return tuple(geometry.denormalize_bbox(region) for region in ((0, 5 / 6, 1, 1), (0.90, 0, 1, 1 / 12)))
+
+
 def generate_tap_candidates(
     current: HotspotSample,
     history: HotspotHistory | None = None,
@@ -122,7 +127,7 @@ def generate_tap_candidates(
     forbidden = [neighbor.bbox for neighbor in neighbors]
     if current.kind != "ui":
         forbidden.extend(frame.excluded_regions)
-        forbidden.extend(geometry.denormalize_bbox(region) for region in ((0, 5 / 6, 1, 1), (0.90, 0, 1, 1 / 12)))
+        forbidden.extend(world_hud_regions(geometry))
 
     def near(xy: PixelPoint, other: PixelPoint) -> bool:
         return (xy[0] - other[0]) ** 2 + (xy[1] - other[1]) ** 2 <= config.separation_px ** 2
