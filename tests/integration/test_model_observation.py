@@ -210,17 +210,26 @@ def test_agent_loop_consumes_observation_on_replay(adapter, model_config, tmp_pa
     replay = tmp_path / "replay"
     replay.mkdir()
     cfg.device.options = {"folder": str(replay)}
-    for name, path in [("1.png", DARK), ("2.png", KITCHEN if unresolved_after_tap else DARK)]:
+    frames = (DARK, KITCHEN, DARK) if unresolved_after_tap else (DARK, DARK)
+    for index, path in enumerate(frames):
         with Image.open(path) as image:
-            image.save(replay / name)
+            image.save(replay / f"{index}.png")
     parts = build(cfg)
+    agent = Agent(cfg, parts)
     if unresolved_after_tap:
-        with pytest.raises(adapter.ObservationUnavailable, match="no recognized item ID"):
-            Agent(cfg, parts).run()
+        # The original loop raises the abstention. The newer loop on main
+        # records it, retries the same capture, and ends the episode cleanly.
+        try:
+            result = agent.run()
+        except adapter.ObservationUnavailable as exc:
+            assert "no recognized item ID" in str(exc)
+        else:
+            assert result.steps == 1 and not result.solved
+            assert any("no recognized item ID" in row.get("perception_error", "") for row in agent.log.records)
         assert parts.world.scene_id == "living_room" and not parts.world.state.attempts
         assert not parts.world.state.transitions and not parts.world.state.facts
     else:
-        assert Agent(cfg, parts).run().steps == 1
+        assert agent.run().steps == 1
         [attempt] = parts.world.state.attempts
         assert attempt.outcome == "no_change"
         assert parts.world.hotspots()[0].id == attempt.target
