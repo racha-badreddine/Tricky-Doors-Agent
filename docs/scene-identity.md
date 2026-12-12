@@ -29,7 +29,7 @@ if match.scene_id is not None:
     print(match.scene_id)
 ```
 
-An explicit ID can be supplied during enrollment when one already exists. The registry also accepts encoded bytes, Pillow images, and uint8 grayscale/BGR/BGRA arrays. It persists the ID, exemplars, and matcher gates. The world model indexes observations by the exact `Observation.scene_id` string. The [opt-in model adapter](model-observation.md) stops the observation when the matcher abstains. Use a resolved ID for a shared hotspot cache.
+An explicit ID can be supplied during manual enrollment when one already exists. The registry also accepts encoded bytes, Pillow images, and uint8 grayscale/BGR/BGRA arrays. It persists the ID, exemplars, and matcher gates. The world model indexes observations by the exact `Observation.scene_id` string. The opt-in model adapter supports online registration and exposes provisional IDs and candidate matches through its perception-side evidence. Manual evaluation continues to abstain when the matcher cannot resolve a scene. Use a resolved ID for a shared hotspot cache. [Model-backed observations](model-observation.md)
 
 ### Open questions for Member 2
 

@@ -52,7 +52,7 @@ def smoke(root: Path, results: Path, environment: dict) -> None:
     report = {"environment": environment, "models": manifest["models"], "scene_references": SCENES,
               "inventory_references": enrollment, "warmup": [], "frames": [], "status": "running"}
     updated = plan["config"]["updated"]
-    adapter = ModelPerceiver(device="cuda", visual_tokens=updated["visual_tokens"])
+    adapter = ModelPerceiver(device="cuda", visual_tokens=updated["visual_tokens"], identity_mode="manual")
     adapter.pipeline.grounder.box_threshold = updated["box_threshold"]
     adapter.pipeline.grounder.text_threshold = updated["text_threshold"]
     adapter.pipeline.refinement = RefinementConfig(updated["crop_padding"])

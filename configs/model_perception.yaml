@@ -1,10 +1,13 @@
-# Opt in after enrolling scene exemplars and supplying verified inventory crops.
+# Opt in to model perception with an empty online identity session by default.
 # Install with pip install -e ".[vision,qwen-dino]".
 extends: default.yaml
 name: model_perception
 device:
   kind: android
   options:
+    identity_mode: null  # Online unless legacy reference options are supplied.
+    identity_session_path: null  # Set a unique path to checkpoint one exploration.
+    resume_identity_session: false  # Enable only to continue that same exploration.
     _replace: true
     serial: null
     package: null

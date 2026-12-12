@@ -4,7 +4,7 @@ import pytest
 from PIL import Image, ImageDraw, ImageEnhance
 
 from tricky_doors.perception.hud import HudDetection
-from tricky_doors.perception.inventory_identity import PerceptualHashInventoryRecognizer, inventory_records
+from tricky_doors.perception.inventory_identity import OnlineInventory, PerceptualHashInventoryRecognizer, inventory_records
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -51,6 +51,57 @@ def test_hash_abstains_on_ambiguous_flat_and_unrelated_icons():
     recognizer = PerceptualHashInventoryRecognizer({"item_01": [first]}, max_distance=0)
     assert recognizer.recognize(Image.new("RGB", (36, 36), "gray")) is None
     assert recognizer.recognize(second) is None
+
+
+def test_online_items_register_move_disappear_and_reappear():
+    first, second = _icons()
+    inventory = OnlineInventory()
+    allocate = iter(["item_1", "item_2"]).__next__
+    registered = inventory.assign({3: second, 0: first}, allocate)
+    assert [(item.slot_index, item.item_id, item.status) for item in registered] == [
+        (0, "item_1", "registered"), (3, "item_2", "registered"),
+    ]
+    brighter = ImageEnhance.Brightness(first).enhance(1.08).resize((45, 45), Image.Resampling.LANCZOS)
+    moved = inventory.assign({4: brighter, 0: second}, allocate)
+    assert [(item.slot_index, item.item_id, item.status) for item in moved] == [
+        (0, "item_2", "matched"), (4, "item_1", "matched"),
+    ]
+    assert inventory.assign({}, allocate) == ()
+    resumed = OnlineInventory.from_payload(inventory.to_payload())
+    [item] = resumed.assign({6: first}, allocate)
+    assert item.item_id == "item_1" and item.status == "matched"
+
+
+def test_online_duplicate_claims_use_visual_continuity_and_provisional_ids():
+    first, _ = _icons()
+    inventory = OnlineInventory()
+    allocate = iter(["item_1", "item_2", "item_3", "item_4"]).__next__
+    [original] = inventory.assign({4: first}, allocate)
+    lookalike = ImageEnhance.Brightness(first).enhance(1.08)
+    duplicate, incumbent = inventory.assign({0: lookalike, 4: first}, allocate)
+    assert incumbent.item_id == original.item_id
+    assert duplicate.status == "provisional" and duplicate.item_id != incumbent.item_id
+    assert duplicate.candidates == ((0, original.item_id),)
+    moved, incumbent = inventory.assign({2: lookalike, 4: first}, allocate)
+    assert moved.item_id == duplicate.item_id and incumbent.item_id == original.item_id
+
+    # Both now claim a dormant reference with no preceding slot evidence.
+    inventory.assign({}, allocate)
+    uncertain = inventory.assign({4: first, 2: first}, allocate)
+    assert {item.status for item in uncertain} == {"provisional"}
+    assert len({item.item_id for item in uncertain}) == 2
+    assert inventory.assign({2: first, 4: first}, allocate) == uncertain
+
+
+def test_online_simultaneous_lookalikes_in_empty_registry_do_not_share_an_id():
+    first, _ = _icons()
+    inventory = OnlineInventory()
+    allocate = iter(["item_1", "item_2"]).__next__
+    pair = inventory.assign({1: first, 2: first}, allocate)
+    assert [item.status for item in pair] == ["provisional", "provisional"]
+    assert [item.item_id for item in pair] == ["item_1", "item_2"]
+    assert inventory.assign({2: first, 1: first}, allocate) == pair
+    assert not inventory.references
 
 
 def test_identity_denominators_do_not_reward_abstentions(evaluation):

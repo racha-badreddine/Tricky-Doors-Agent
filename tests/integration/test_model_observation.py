@@ -31,12 +31,15 @@ def adapter():
 
 @pytest.fixture
 def model_config(adapter, cfg_path, tmp_path, monkeypatch):
-    def make(*, scenes=(), templates=None, names=(), detections=(), foreground_region=None):
-        registry = adapter.SceneIdentifier()
-        for scene_id, path in scenes:
-            registry.register(path, scene_id)
-        registry_path = tmp_path / "scenes.json"
-        registry.save(registry_path)
+    def make(*, scenes=(), templates=None, names=(), detections=(), foreground_region=None, online=False):
+        options = {}
+        if not online:
+            registry = adapter.SceneIdentifier()
+            for scene_id, path in scenes:
+                registry.register(path, scene_id)
+            registry_path = tmp_path / "scenes.json"
+            registry.save(registry_path)
+            options = {"scene_registry": str(registry_path), "inventory_templates": templates or {}}
         scene = SceneAnalysis(
             scene_description="Visible game screenshot.",
             view_type="close_up" if foreground_region else "room",
@@ -49,10 +52,7 @@ def model_config(adapter, cfg_path, tmp_path, monkeypatch):
 
         monkeypatch.setattr(adapter.QwenSceneAnalyzer, "analyze", lambda self, image: scene)
         monkeypatch.setattr(adapter.GroundingDinoBackend, "ground", ground)
-        return load_config(cfg_path("model_perception"), {"perception": {"options": {
-            "scene_registry": str(registry_path),
-            "inventory_templates": templates or {},
-        }}})
+        return load_config(cfg_path("model_perception"), {"perception": {"options": options}})
 
     return make
 
@@ -230,3 +230,136 @@ def test_agent_loop_consumes_observation_on_replay(adapter, model_config, tmp_pa
 def test_model_config_check(adapter, cfg_path, capsys):
     assert main(["--config", cfg_path("model_perception"), "--check"]) == 0
     assert "perceiver: qwen_dino" in capsys.readouterr().out
+
+
+def test_online_fixture_observations_and_resume(model_config, tmp_path):
+    cfg = model_config(
+        online=True, names=["door"], detections=[Detection("door", (400, 200, 600, 400), 0.9, "door")],
+    )
+    checkpoint = tmp_path / "identities.json"
+    cfg.perception.options["identity_session_path"] = str(checkpoint)
+    perceiver = build(cfg).perceiver
+    assert not checkpoint.exists()
+
+    first = perceiver.observe(KITCHEN, 0)
+    assert validate(first, (1600, 720)) == []
+    assert first.scene_id.startswith("scene_") and first.scene_id.endswith("_0001")
+    assert {item.xy for item in first.inventory} == {(514, 662), (610, 662)}
+    assert [item.id.rsplit("_", 1)[-1] for item in first.inventory] == ["0001", "0002"]
+    assert next(h.bbox for h in first.hotspots if h.label == "door") == (400, 200, 600, 400)
+    assert perceiver.last_identity_evidence.scene.status == "registered"
+    assert perceiver.last_identity_evidence.inventory.identities_certain
+    assert first.confidence == 0.0 and first.puzzle_state is None and first.puzzle_kind is None
+    assert Observation.model_validate_json(first.model_dump_json()) == first
+
+    second = perceiver.observe(DARK, 1)
+    assert second.scene_id != first.scene_id and second.inventory == []
+    assert perceiver.last_identity_evidence.inventory.visibility == "visible_empty"
+    assert perceiver.observe(KITCHEN, 0) == first
+    with pytest.raises(FileExistsError, match="Identity checkpoint exists"):
+        build(cfg)
+    cfg.perception.options["resume_identity_session"] = True
+    assert build(cfg).perceiver.observe(KITCHEN, 0) == first
+    cfg.perception.options["resume_identity_session"] = False
+    cfg.perception.options["identity_session_path"] = None
+    independent = build(cfg).perceiver.observe(KITCHEN, 0)
+    assert independent.scene_id != first.scene_id
+    assert not {item.id for item in independent.inventory} & {item.id for item in first.inventory}
+
+
+@pytest.mark.parametrize(("visible", "complete", "status"), [
+    (False, False, "unavailable"),
+    (True, False, "partial"),
+])
+def test_online_unavailable_inventory_leaves_registry_intact(
+    adapter, model_config, monkeypatch, tmp_path, visible, complete, status,
+):
+    cfg = model_config(online=True)
+    checkpoint = tmp_path / "identities.json"
+    cfg.perception.options["identity_session_path"] = str(checkpoint)
+    perceiver = build(cfg).perceiver
+    first = perceiver.observe(KITCHEN, 0)
+    saved = checkpoint.read_bytes()
+    with monkeypatch.context() as patch:
+        patch.setattr(
+            "tricky_doors.perception.two_stage.inspect_hud",
+            lambda image: ([], [], {"inventory_strip": visible, "inventory_complete": complete}),
+        )
+        with pytest.raises(adapter.ObservationUnavailable) as error:
+            perceiver.observe(DARK, 1)
+        assert error.value.inventory.visibility == status
+        assert not error.value.inventory.identities_certain
+        assert perceiver.last_identity_evidence.scene is None
+    assert checkpoint.read_bytes() == saved
+    assert perceiver.observe(KITCHEN, 0) == first
+    assert perceiver.observe(DARK, 2).scene_id.endswith("_0002")
+
+
+def test_online_duplicate_occupancy_keeps_the_observation(adapter, model_config, monkeypatch):
+    from tricky_doors.perception.hud import HudDetection
+
+    cfg = model_config(
+        online=True, names=["door"], detections=[Detection("door", (400, 200, 600, 400), 0.9, "door")],
+    )
+    slots = [
+        HudDetection("inventory_item", (470, 630, 550, 700), "test", 0),
+        HudDetection("inventory_item", (570, 630, 650, 700), "test", 1),
+    ]
+    monkeypatch.setattr(
+        "tricky_doors.perception.two_stage.inspect_hud",
+        lambda image: ([], slots, {"inventory_strip": True}),
+    )
+    with Image.open(KITCHEN) as source:
+        image = source.copy()
+    image.paste(image.crop(slots[0].bbox), slots[1].bbox)
+    perceiver = build(cfg).perceiver
+    first = perceiver.observe(image, 0)
+    assert len({item.id for item in first.inventory}) == 2
+    assert [item.xy for item in first.inventory] == [slot.tap_point for slot in slots]
+    assert any(h.label == "door" for h in first.hotspots)
+    evidence = perceiver.last_identity_evidence.inventory
+    assert evidence.visibility == "visible_items" and not evidence.identities_certain
+    assert all(item.status == "provisional" for item in evidence.items)
+    assert perceiver.observe(image, 0) == first
+
+
+def test_online_failed_validation_does_not_consume_scene_or_item_ids(adapter, model_config, monkeypatch, tmp_path):
+    cfg = model_config(online=True)
+    checkpoint = tmp_path / "identities.json"
+    cfg.perception.options["identity_session_path"] = str(checkpoint)
+    perceiver = build(cfg).perceiver
+    with monkeypatch.context() as patch:
+        patch.setattr(adapter, "validate", lambda *args: ["invalid test observation"])
+        with pytest.raises(adapter.ObservationUnavailable, match="invalid test observation"):
+            perceiver.observe(KITCHEN, 0)
+    assert not checkpoint.exists()
+    observed = perceiver.observe(KITCHEN, 0)
+    assert observed.scene_id.endswith("_0001")
+    assert [item.id.rsplit("_", 1)[-1] for item in observed.inventory] == ["0001", "0002"]
+
+
+def test_agent_replay_enters_unseen_scene_and_returns_to_first(model_config, monkeypatch, tmp_path):
+    cfg = model_config(
+        online=True, names=["door"], detections=[Detection("door", (400, 200, 600, 400), 0.9, "door")],
+    )
+    cfg.device.kind = "replay"
+    cfg.device.options = {"folder": str(tmp_path)}
+    for index, path in enumerate((DARK, KITCHEN, DARK)):
+        with Image.open(path) as image:
+            image.save(tmp_path / f"{index}.png")
+    parts = build(cfg)
+    observations = []
+    observe = parts.perceiver.observe
+
+    def record(frame, step):
+        obs = observe(frame, step)
+        observations.append(obs)
+        return obs
+
+    monkeypatch.setattr(parts.perceiver, "observe", record)
+    assert Agent(cfg, parts).run().solved
+    first, second, last = observations
+    assert first.scene_id == last.scene_id != second.scene_id
+    assert first.inventory == last.inventory == [] and len(second.inventory) == 2
+    assert parts.world.scene_id == first.scene_id
+    assert len(parts.world.state.scenes) == 2

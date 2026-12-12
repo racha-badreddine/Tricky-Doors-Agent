@@ -4,8 +4,11 @@ from __future__ import annotations
 
 import base64
 import json
+from collections.abc import Callable
 from dataclasses import dataclass
+from hashlib import blake2s
 from io import BytesIO
+from os import link
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 from typing import Literal
@@ -38,6 +41,13 @@ class SceneMatch:
     status: Literal["matched", "empty_registry", "unknown", "ambiguous"]
     scene_id: str | None = None
     candidates: tuple[SceneCandidate, ...] = ()
+
+
+@dataclass(frozen=True)
+class SceneResolution:
+    scene_id: str
+    status: Literal["matched", "registered", "provisional"]
+    match: SceneMatch
 
 
 @dataclass(frozen=True)
@@ -105,6 +115,21 @@ def _similarity(query: _Signature, reference: _Signature) -> float:
     return 0.45 * whole + 0.35 * average(center, center_weights, 2) + 0.20 * average(center, center_weights, 0)
 
 
+def write_registry(path: Path, payload: dict, *, create: bool = False) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, delete=False) as stream:
+        staged = Path(stream.name)
+        try:
+            json.dump(payload, stream, sort_keys=True)
+            stream.close()
+            if create:
+                link(staged, path)
+            else:
+                staged.replace(path)
+        finally:
+            staged.unlink(missing_ok=True)
+
+
 class SceneIdentifier:
     """Register trusted view exemplars, resolve frames, and persist IDs on disk."""
 
@@ -113,7 +138,14 @@ class SceneIdentifier:
             raise ValueError("Similarity threshold and ambiguity margin must be within (0, 1].")
         self.threshold = threshold
         self.margin = margin
-        self._registry: dict[str, list[_Signature]] = {}
+        self._registry: dict[str, tuple[_Signature, ...]] = {}
+        self._provisional: dict[str, SceneResolution] = {}
+
+    def fork(self) -> SceneIdentifier:
+        staged = SceneIdentifier(threshold=self.threshold, margin=self.margin)
+        staged._registry = self._registry.copy()
+        staged._provisional = self._provisional.copy()
+        return staged
 
     def register(self, frame: Frame, scene_id: str | None = None) -> str:
         """Enroll a trusted frame, optionally adding an exemplar to an existing ID."""
@@ -124,14 +156,16 @@ class SceneIdentifier:
             raise ValueError("Frame has too little visible detail to enroll as a scene.")
         if scene_id is None:
             scene_id = f"scene_{uuid4().hex}"
-        self._registry.setdefault(scene_id, []).append(signature)
+        self._registry[scene_id] = (*self._registry.get(scene_id, ()), signature)
         return scene_id
 
     def identify(self, frame: Frame) -> SceneMatch:
         """Return a registered ID only when its score and lead clear both gates."""
+        return self._identify(_signature(_gray_frame(frame))) if self._registry else SceneMatch("empty_registry")
+
+    def _identify(self, query: _Signature) -> SceneMatch:
         if not self._registry:
             return SceneMatch("empty_registry")
-        query = _signature(_gray_frame(frame))
         if np.count_nonzero(query.texture >= 1) < 4:
             return SceneMatch("unknown")
         candidates = tuple(sorted(
@@ -146,27 +180,60 @@ class SceneIdentifier:
             return SceneMatch("ambiguous", candidates=candidates)
         return SceneMatch("matched", best.scene_id, candidates)
 
-    def save(self, path: Path) -> None:
-        """Atomically write IDs, matching parameters and compact reference images."""
-        payload = {
+    def resolve(self, frame: Frame, allocate: Callable[[], str]) -> SceneResolution:
+        """Enroll an online view only when the match evidence supports doing so."""
+        gray = _gray_frame(frame)
+        # Mask before gradients as well as before fingerprinting, so HUD edges
+        # cannot affect the online match along the mask boundary.
+        height = _MASK.shape[0]
+        fingerprint = blake2s(gray[:height][_MASK].tobytes()).hexdigest()
+        if fingerprint in self._provisional:
+            return self._provisional[fingerprint]
+
+        gray[height:] = gray[height - 1]
+        gray[:12, 288:] = gray[:12, 287:288]
+        query = _signature(gray)
+        match = self._identify(query)
+        if match.scene_id is not None:
+            exemplars = self._registry[match.scene_id]
+            if (len(exemplars) < 4 and _similarity(query, exemplars[0]) >= 0.80
+                    and match.candidates[0].similarity < 0.997):
+                self._registry[match.scene_id] = (*exemplars, query)
+            return SceneResolution(match.scene_id, "matched", match)
+
+        scene_id = allocate()
+        if match.status == "ambiguous" or np.count_nonzero(query.texture >= 1) < 4:
+            result = SceneResolution(scene_id, "provisional", match)
+            self._provisional[fingerprint] = result
+            return result
+
+        self._registry[scene_id] = (query,)
+        return SceneResolution(scene_id, "registered", match)
+
+    def to_payload(self) -> dict:
+        return {
             "version": _REGISTRY_VERSION, "threshold": self.threshold, "margin": self.margin,
             "scenes": {key: [base64.b64encode(exemplar.gray.tobytes()).decode("ascii") for exemplar in exemplars]
                        for key, exemplars in self._registry.items()},
+            **({"provisional": {
+                fingerprint: {
+                    "scene_id": result.scene_id, "status": result.match.status,
+                    "candidates": [[candidate.scene_id, candidate.similarity] for candidate in result.match.candidates],
+                } for fingerprint, result in self._provisional.items()
+            }} if self._provisional else {}),
         }
-        path.parent.mkdir(parents=True, exist_ok=True)
-        with NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, delete=False) as stream:
-            staged = Path(stream.name)
-            try:
-                json.dump(payload, stream, sort_keys=True)
-                stream.close()
-                staged.replace(path)
-            finally:
-                staged.unlink(missing_ok=True)
+
+    def save(self, path: Path) -> None:
+        """Atomically write IDs, matching parameters and compact reference images."""
+        write_registry(path, self.to_payload())
 
     @classmethod
     def load(cls, path: Path) -> SceneIdentifier:
         """Load a previously saved scene registry without changing its IDs."""
-        payload = json.loads(path.read_text(encoding="utf-8"))
+        return cls.from_payload(json.loads(path.read_text(encoding="utf-8")))
+
+    @classmethod
+    def from_payload(cls, payload: dict) -> SceneIdentifier:
         if payload["version"] != _REGISTRY_VERSION:
             raise ValueError("Unsupported scene registry version.")
         identifier = cls(threshold=payload["threshold"], margin=payload["margin"])
@@ -174,4 +241,7 @@ class SceneIdentifier:
             for encoded in exemplars:
                 gray = np.frombuffer(base64.b64decode(encoded, validate=True), dtype=np.uint8)
                 identifier.register(gray.reshape(_HEIGHT, _WIDTH), key)
+        for fingerprint, row in payload.get("provisional", {}).items():
+            match = SceneMatch(row["status"], candidates=tuple(SceneCandidate(*entry) for entry in row["candidates"]))
+            identifier._provisional[fingerprint] = SceneResolution(row["scene_id"], "provisional", match)
         return identifier

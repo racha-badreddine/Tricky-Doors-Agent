@@ -10,6 +10,7 @@ from PIL import Image
 cv2 = pytest.importorskip("cv2")
 np = pytest.importorskip("numpy")
 
+from tricky_doors.perception.identity_session import OnlineIdentitySession  # noqa: E402
 from tricky_doors.perception.scene_identifier import SceneIdentifier  # noqa: E402
 
 
@@ -125,3 +126,58 @@ def test_low_detail_and_unsupported_layout(identifier):
         identifier.register(blank)
     with pytest.raises(ValueError, match="landscape 20:9"):
         identifier.identify(np.zeros((320, 144), dtype=np.uint8))
+
+
+def test_online_scene_registration_revisits_and_checkpoints(tmp_path):
+    session = OnlineIdentitySession()
+    overview = room(1)
+    first = session.scenes.resolve(overview, session.allocate_scene)
+    assert first.status == "registered" and first.match.status == "empty_registry"
+
+    revisit = cv2.convertScaleAbs(overview, alpha=0.75, beta=14)
+    revisit[42:60, 135:159] = 19
+    revisit[122:] = 250
+    known = session.scenes.resolve(revisit, session.allocate_scene)
+    assert known.status == "matched" and known.scene_id == first.scene_id
+    assert len(session.scenes.to_payload()["scenes"][first.scene_id]) == 2
+
+    close_up = cv2.resize(overview[25:97, 80:240], (320, 144), interpolation=cv2.INTER_LINEAR)
+    second = session.scenes.resolve(close_up, session.allocate_scene)
+    assert second.status == "registered" and second.scene_id != first.scene_id
+
+    path = tmp_path / "identities.json"
+    session.save(path)
+    resumed = OnlineIdentitySession.load(path)
+    assert resumed.scenes.resolve(revisit, resumed.allocate_scene).scene_id == first.scene_id
+    assert resumed.scenes.resolve(close_up, resumed.allocate_scene).scene_id == second.scene_id
+    third = resumed.scenes.resolve(room(2), resumed.allocate_scene)
+    assert third.scene_id.endswith("_0003") and third.scene_id.startswith(f"scene_{session.namespace}_")
+    independent = OnlineIdentitySession()
+    assert independent.scenes.resolve(overview, independent.allocate_scene).scene_id != first.scene_id
+
+
+def test_online_ambiguous_and_low_detail_views_reuse_provisional_ids(tmp_path):
+    session = OnlineIdentitySession()
+    image = room(1)
+    first, second = session.allocate_scene(), session.allocate_scene()
+    session.scenes.register(image, first)
+    session.scenes.register(image, second)
+    unresolved = session.scenes.resolve(image, session.allocate_scene)
+    assert unresolved.status == "provisional" and unresolved.match.status == "ambiguous"
+    assert {candidate.scene_id for candidate in unresolved.match.candidates} == {first, second}
+    assert unresolved.scene_id not in {first, second}
+    hud_change = image.copy()
+    hud_change[125:] = 255
+    hud_change[:8, 291:319] = 255
+    assert session.scenes.resolve(hud_change, session.allocate_scene) == unresolved
+
+    blank = np.full((144, 320, 3), 100, dtype=np.uint8)
+    weak = session.scenes.resolve(blank, session.allocate_scene)
+    assert weak.status == "provisional" and weak.scene_id != unresolved.scene_id
+    assert session.scenes.resolve(blank, session.allocate_scene) == weak
+    path = tmp_path / "identities.json"
+    session.save(path)
+    resumed = OnlineIdentitySession.load(path)
+    assert resumed.scenes.resolve(hud_change, resumed.allocate_scene) == unresolved
+    assert resumed.scenes.resolve(blank, resumed.allocate_scene) == weak
+    assert resumed.next_scene == 5
