@@ -1,5 +1,6 @@
 import ast
 import json
+from contextlib import contextmanager
 from hashlib import sha256
 from pathlib import Path
 
@@ -299,3 +300,66 @@ def test_experiment_notebook_has_twelve_compilable_clean_steps():
     for cell in code:
         ast.parse("".join(cell["source"]))
         assert cell["execution_count"] is None and cell["outputs"] == []
+
+
+def test_smoke_journals_resume_and_round_trip_separately(tools, dataset, tmp_path, monkeypatch):
+    import world01_observation_smoke as smoke
+
+    runner, protocol, experiments = tools
+    root, results, lock = dataset
+    runner.write_json(results / "dataset.json", lock)
+    loaded = []
+    adapters = []
+
+    @contextmanager
+    def runtime(root, config):
+        loaded.append(object())
+        yield loaded[-1], experiments.FrameProfiler(), {}
+
+    def exercise(root, case, adapter, profiler, save):
+        assert adapter._session.next_scene == adapter._session.next_item == 1
+        assert adapter._session.allocate_scene().endswith("0001")
+        adapters.append(adapter)
+        save({"image": case})
+        if case == "revisits" and len(loaded) == 1:
+            raise KeyboardInterrupt
+        return {"outcome": "inconclusive"}
+
+    monkeypatch.setattr(smoke, "exercise", exercise)
+    with pytest.raises(KeyboardInterrupt):
+        smoke.smoke(root, results, {}, ["registration", "revisits"], runtime=runtime)
+    assert adapters[0]._session.namespace != adapters[1]._session.namespace
+
+    archive = tmp_path / "export.zip"
+    runner.export(root, results, archive)
+    resumed = tmp_path / "resumed"
+    runner.write_json(resumed / "dataset.json", lock)
+    assert smoke.restore_smoke(root, resumed, archive) == 3
+    assert smoke.restore_smoke(root, resumed, archive) == 0
+    assert protocol.read(resumed / "smoke/revisits/attempt-0001.json")["status"] == "interrupted"
+    smoke.smoke(root, resumed, {}, ["registration", "revisits"], runtime=runtime)
+    assert protocol.read(resumed / "smoke/revisits/attempt-0002.json")["status"] == "complete"
+    smoke.smoke(root, resumed, {}, ["registration", "revisits"], runtime=runtime)
+    assert len(loaded) == 2
+    assert not (resumed / "freeze.json").exists()
+
+
+def test_smoke_records_hidden_inventory_and_keeps_classical_controls_separate(tools, monkeypatch):
+    pytest.importorskip("cv2")
+    import world01_observation_smoke as smoke
+
+    _, _, experiments = tools
+    adapter = smoke.ModelPerceiver(identity_mode="online")
+    scene = SceneAnalysis(
+        view_type="puzzle", scene_description="A queens puzzle on a chessboard", foreground_objects=["chessboard"],
+    )
+    monkeypatch.setattr(adapter.pipeline.analyzer, "analyze", lambda image: scene)
+    monkeypatch.setattr(adapter.pipeline.grounder, "ground", lambda image, prompts: ())
+    events = []
+    result = smoke.exercise(ROOT, "puzzle", adapter, experiments.FrameProfiler(), events.append)
+    assert events[0]["status"] == "hidden_inventory_abstention"
+    assert "observation" not in events[0]
+    assert events[0]["identity"]["inventory"]["visibility"] == "unavailable"
+    assert events[0]["puzzle"]["reason"] == "occupied_queens_layout"
+    assert result["checks"]["synthetic_sliding_control_ready"]
+    assert not result["checks"]["synthetic_sliding_observation_ready"]

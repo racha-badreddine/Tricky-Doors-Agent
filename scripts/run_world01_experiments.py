@@ -393,6 +393,8 @@ def comparison_markdown(rows: dict) -> str:
 
 
 def export(root: Path, results: Path, archive: Path) -> None:
+    from world01_observation_smoke import smoke_files
+
     if archive.exists():
         raise ValueError("Choose a new experiment export ZIP.")
     archive.parent.mkdir(parents=True, exist_ok=True)
@@ -400,10 +402,15 @@ def export(root: Path, results: Path, archive: Path) -> None:
         staged = Path(temporary) / "export.zip"
         with ZipFile(staged, "w", compression=ZIP_DEFLATED) as bundle:
             for name in (
-                "dataset.json", "freeze.json", "comparison.json", "comparison.md", "smoke.json", "retrospective-skips.json",
+                "dataset.json", "freeze.json", "comparison.json", "comparison.md", "smoke.json",
+                "retrospective-skips.json", "development-skips.json",
             ):
                 if (results / name).is_file():
                     bundle.write(results / name, name)
+            for path in smoke_files(results):
+                bundle.write(path, path.relative_to(results).as_posix())
+            for draft in sorted((results / "configs").glob("*.json")):
+                bundle.write(draft, draft.relative_to(results).as_posix())
             for log in sorted((results / "logs").rglob("*.log")):
                 bundle.write(log, log.relative_to(results).as_posix())
             for path in sorted(results.glob("development/*/*/run.json")) + sorted(results.glob("retrospective/*/run.json")):
@@ -414,6 +421,7 @@ def export(root: Path, results: Path, archive: Path) -> None:
 
 
 def _environment() -> dict:
+    import cv2
     import torch
 
     environment = gpu_environment()
@@ -421,6 +429,7 @@ def _environment() -> dict:
         raise RuntimeError(f"Select a T4 GPU for these comparisons. Found {environment['gpu']}.")
     properties = torch.cuda.get_device_properties(0)
     environment.update(total_vram_bytes=properties.total_memory, capability=list(torch.cuda.get_device_capability(0)))
+    environment["packages"]["opencv"] = cv2.__version__
     return environment
 
 
@@ -430,7 +439,7 @@ def main() -> None:
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("env")
     commands.add_parser("pack").add_argument("archive", type=Path)
-    for name in ("validate", "compare", "export"):
+    for name in ("validate", "compare", "export", "restore-smoke"):
         command = commands.add_parser(name)
         command.add_argument("results", type=Path)
         command.add_argument("archive", type=Path)
@@ -451,7 +460,9 @@ def main() -> None:
         command.add_argument("output", type=Path)
         if name != "score":
             command.add_argument("archive", type=Path)
-    commands.add_parser("smoke").add_argument("results", type=Path)
+    smoke_command = commands.add_parser("smoke")
+    smoke_command.add_argument("results", type=Path)
+    smoke_command.add_argument("--cases", nargs="+", default=["registration"])
     args = parser.parse_args()
     root, command = args.root.resolve(), args.command
     if command == "env":
@@ -497,10 +508,14 @@ def main() -> None:
         print(restore_checkpoint(root, args.output, args.archive))
     elif command == "export":
         export(root, args.results, args.archive)
+    elif command == "restore-smoke":
+        from world01_observation_smoke import restore_smoke
+
+        print(f"Restored {restore_smoke(root, args.results, args.archive)} smoke files.")
     else:
         from world01_observation_smoke import smoke
 
-        smoke(root, args.results, _environment())
+        smoke(root, args.results, _environment(), args.cases)
 
 
 if __name__ == "__main__":

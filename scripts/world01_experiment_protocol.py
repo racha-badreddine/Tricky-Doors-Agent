@@ -14,6 +14,7 @@ from evaluate_world01_colab import LABELS, SCREENSHOTS, digest, split
 
 CONFIG = Path("configs/world01_experiments.json")
 STAMP = Path("experiment-source.json")
+WORKFLOW_SCHEMA = 2
 FRESH_MODES = ("updated", "v1", "v2", "v3")
 
 
@@ -85,7 +86,7 @@ def pack_commit(root: Path, archive: Path) -> str:
         staged = Path(temporary) / "source.zip"
         subprocess.run(["git", "archive", "--format=zip", f"--output={staged}", commit], cwd=root, check=True)
         with ZipFile(staged, "a", compression=ZIP_DEFLATED) as bundle:
-            bundle.writestr(STAMP.as_posix(), json.dumps({"commit": commit}) + "\n")
+            bundle.writestr(STAMP.as_posix(), json.dumps({"commit": commit, "workflow_schema": WORKFLOW_SCHEMA}) + "\n")
         staged.rename(archive)
     return commit
 
