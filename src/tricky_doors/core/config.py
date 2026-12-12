@@ -36,6 +36,9 @@ class RouterCfg(_Cfg):
     )
     fixed_skill: str | None = None
     stuck_skill: str = "explore"
+    # LLM router (kind: llm) settings, see strategy/router.py LLMRouter:
+    # prompt (rich|basic), reasoning (bool), votes (int), when (always|uncertain)
+    options: dict[str, Any] = Field(default_factory=dict)
 
 
 class MemoryCfg(_Cfg):

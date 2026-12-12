@@ -1,0 +1,10 @@
+# B2 variant: the model is asked only when two or more skills besides explore compete; rules otherwise.
+extends: default.yaml
+name: eval_b2_ollama_uncertain
+llm:
+  kind: openai_compat
+  call_budget: 200
+  options: {base_url: "http://localhost:11434/v1", model: "qwen2.5:7b-instruct", temperature: 0.0, max_tokens: 300}
+router:
+  kind: llm
+  options: {prompt: rich, reasoning: true, when: uncertain}
