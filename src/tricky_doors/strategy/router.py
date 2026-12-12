@@ -16,6 +16,10 @@ from . import memory_view, skill_brief
 from .llm_client import parse_choice
 
 
+class NoEligibleSkill(RuntimeError):
+    """Nothing can act on this screen (no hotspots: loading, black or win screen, or no skill enabled)."""
+
+
 @dataclass
 class Selection:
     skill: SolverSkill
@@ -44,7 +48,7 @@ class _Base:
     def select(self, world: WorldModel, goal: Goal, event: Event | None) -> Selection:
         elig = self.eligible(world, goal)
         if not elig:
-            raise RuntimeError("no eligible skill: enable at least 'explore' in the config")
+            raise NoEligibleSkill("no eligible skill: nothing tappable on screen, or 'explore' is not enabled")
         newly_eligible = not set(elig) <= self._last_eligible
         self._last_eligible = set(elig)
         if event is not None and self.current is not None:
