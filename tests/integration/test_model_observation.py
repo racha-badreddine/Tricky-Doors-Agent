@@ -8,8 +8,16 @@ from tricky_doors.app.build import build
 from tricky_doors.app.main import main
 from tricky_doors.contracts.observation import Observation
 from tricky_doors.core.config import load_config
+from tricky_doors.core.geometry import ScreenGeometry
 from tricky_doors.core.protocols import Perceiver
 from tricky_doors.core.registries import PERCEIVERS
+from tricky_doors.perception.hotspot_history import (
+    HotspotContext,
+    HotspotFrame,
+    HotspotHistory,
+    HotspotHistoryInput,
+    HotspotSample,
+)
 from tricky_doors.perception.model_backend import Detection
 from tricky_doors.perception.scene_analysis import SceneAnalysis
 from tricky_doors.perception.validator import validate
@@ -372,3 +380,68 @@ def test_agent_replay_enters_unseen_scene_and_returns_to_first(model_config, mon
     assert first.inventory == last.inventory == [] and len(second.inventory) == 2
     assert parts.world.scene_id == first.scene_id
     assert len(parts.world.state.scenes) == 2
+
+
+@pytest.mark.parametrize("provisional", [False, True])
+def test_opt_in_history_preserves_id_in_online_scene(model_config, monkeypatch, provisional):
+    cfg = model_config(
+        online=True, names=["door"], detections=[Detection("door", (400, 200, 600, 400), 0.9, "door")],
+    )
+    perceiver = build(cfg).perceiver
+    records = []
+    queries = []
+
+    def supply(query):
+        queries.append(query)
+        return HotspotHistoryInput(HotspotContext(query.scene_id, "overview", "stable"), tuple(records), query.step + 100)
+
+    perceiver.hotspot_history_provider = supply
+    with Image.open(KITCHEN) as screenshot:
+        image = screenshot.copy()
+    if provisional:
+        image.paste((100, 100, 100), (0, 0, image.width, 5 * image.height // 6))
+    first = perceiver.observe(image, 0)
+    assert (perceiver.last_identity_evidence.scene.status == "provisional") == provisional
+    assert first.step == 0 and perceiver.last_hotspot_match.frame.step == 100
+    first_sample = next(a.current for a in perceiver.last_hotspot_match.associations if a.current.kind == "door")
+    assert first_sample.source == "grounding_dino" and first_sample.score == 0.9
+    records.extend((
+        HotspotHistory("persisted-door", first_sample),
+        HotspotHistory("missed-container", HotspotSample(first_sample.frame, (700, 200, 770, 250), "container")),
+    ))
+    monkeypatch.setattr(perceiver.pipeline.grounder, "ground", lambda image, prompts: (
+        Detection("door", (415, 205, 615, 405), 0.8, "door"),
+    ) if "door" in prompts else ())
+    second = perceiver.observe(image, 1)
+    assert queries[0].scene_id == queries[1].scene_id == first.scene_id == second.scene_id
+    door = next(h for h in second.hotspots if h.kind == "door")
+    assert door.id == "persisted-door" and door.bbox == (415, 205, 615, 405)
+    assert second.inventory == first.inventory
+    assert [row.history.hotspot_id for row in perceiver.last_hotspot_match.reinspection] == ["missed-container"]
+    assert all(h.id != "missed-container" for h in second.hotspots)
+    assert perceiver.last_hotspot_match.frame.excluded_regions
+
+
+def test_opt_in_never_reuses_fallback_id_for_incompatible_history(model_config):
+    cfg = model_config(
+        online=True, names=["door"], detections=[Detection("door", (400, 200, 600, 400), 0.9, "door")],
+    )
+    perceiver = build(cfg).perceiver
+    first = perceiver.observe(KITCHEN, 0)
+    assert perceiver.last_hotspot_match is None
+    door = next(h for h in first.hotspots if h.kind == "door")
+    old = HotspotFrame(HotspotContext(first.scene_id, "overview", "before"), ScreenGeometry((1600, 720)), 0)
+    historical = HotspotHistory(door.id, HotspotSample(old, door.bbox, door.kind, door.label))
+
+    perceiver.hotspot_history_provider = lambda query: HotspotHistoryInput(
+        HotspotContext(query.scene_id, "overview", "after"), (historical,),
+    )
+    second = perceiver.observe(KITCHEN, 1)
+    new = next(h for h in second.hotspots if h.kind == "door")
+    assert new.bbox == door.bbox and new.id != door.id
+    assert not perceiver.last_hotspot_match.reinspection
+    perceiver.hotspot_history_provider = lambda query: HotspotHistoryInput(
+        HotspotContext("different-scene", "overview", "before"), (historical,),
+    )
+    assert perceiver.observe(KITCHEN, 0) == first
+    assert perceiver.last_hotspot_match is None

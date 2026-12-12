@@ -17,6 +17,15 @@ from tricky_doors.core.registries import PERCEIVERS
 from .grounding_dino import GroundingDinoBackend
 from .grounding_labels import WORLD_HOTSPOT_KINDS
 from .hotspot_diff import probe_image
+from .hotspot_history import (
+    HotspotFrame,
+    HotspotHistoryProvider,
+    HotspotHistoryQuery,
+    HotspotMatchConfig,
+    HotspotMatchResult,
+    HotspotSample,
+    match_hotspots,
+)
 from .identity_session import IdentityEvidence, InventoryEvidence, OnlineIdentitySession
 from .inventory_identity import InventoryRecognizer, PerceptualHashInventoryRecognizer, TemplateInventoryRecognizer
 from .qwen_scene import QwenSceneAnalyzer
@@ -73,17 +82,17 @@ def _online_inventory(
     return items, InventoryEvidence("visible_items" if items else "visible_empty", assignments)
 
 
-def _hotspots(prediction: TwoStagePrediction, geometry: ScreenGeometry) -> list[Hotspot]:
-    world = map(_world_hotspot, prediction.world)
-    controls = ((obj.bbox, obj.label, "ui") for obj in prediction.ui if obj.label in _UI_CONTROLS)
-    result: dict[str, Hotspot] = {}
-    for bbox, label, kind in chain(world, controls):
+def _hotspots(prediction: TwoStagePrediction, geometry: ScreenGeometry) -> list[tuple[Hotspot, str, float | None]]:
+    world = ((*_world_hotspot(obj), obj.provenance, obj.confidence) for obj in prediction.world)
+    controls = ((obj.bbox, obj.label, "ui", obj.provenance, None) for obj in prediction.ui if obj.label in _UI_CONTROLS)
+    result: dict[str, tuple[Hotspot, str, float | None]] = {}
+    for bbox, label, kind, source, score in chain(world, controls):
         if not geometry.contains_bbox(bbox):
             continue
         edges = tuple(round(edge, 4) for edge in geometry.normalize_bbox(bbox))
         key = (kind, class_key(label) if label else None, edges)
         hotspot_id = "hotspot_" + blake2s(repr(key).encode("utf-8"), digest_size=12).hexdigest()
-        result.setdefault(hotspot_id, Hotspot(id=hotspot_id, bbox=bbox, kind=kind, label=label))
+        result.setdefault(hotspot_id, (Hotspot(id=hotspot_id, bbox=bbox, kind=kind, label=label), source, score))
     return list(result.values())
 
 
@@ -117,6 +126,8 @@ class ModelPerceiver:
         device: str = "auto", visual_tokens: int = 640, inventory_method: str = "template",
         identity_mode: Literal["online", "manual"] | None = None, identity_session_path: str | None = None,
         resume_identity_session: bool = False,
+        hotspot_history_provider: HotspotHistoryProvider | None = None,
+        hotspot_match_config: HotspotMatchConfig | None = None,
     ) -> None:
         if identity_mode is None:
             identity_mode = "manual" if scene_registry or inventory_templates else "online"
@@ -132,6 +143,9 @@ class ModelPerceiver:
         if identity_mode == "manual":
             self.scenes = SceneIdentifier.load(Path(scene_registry)) if scene_registry else SceneIdentifier()
         self.last_identity_evidence: IdentityEvidence | None = None
+        self.hotspot_history_provider = hotspot_history_provider
+        self.hotspot_match_config = hotspot_match_config or HotspotMatchConfig()
+        self.last_hotspot_match: HotspotMatchResult | None = None
         self.stage = nullcontext
         self.pipeline = TwoStagePerceiver(
             QwenSceneAnalyzer(device, visual_tokens), GroundingDinoBackend(device), RefinementConfig(24),
@@ -155,6 +169,7 @@ class ModelPerceiver:
 
     def observe(self, frame: Frame, step: int) -> Observation:
         self.last_identity_evidence = None
+        self.last_hotspot_match = None
         if self._session is None:
             return self._observe(frame, step, None)
         session = self._session.fork()
@@ -185,30 +200,78 @@ class ModelPerceiver:
         with self.stage("observation_construction"):
             geometry = ScreenGeometry(image.size)
             if session is None:
-                items = _manual_inventory(prediction, geometry)
-                return _observation(prediction, geometry, scene.scene_id, step, items)
-            items, inventory = _online_inventory(image, prediction, geometry, session)
-            observation = _observation(prediction, geometry, scene.scene_id, step, items)
-        if self._session_path:
-            try:
-                session.save(self._session_path, create=not self._checkpoint_exists)
-            except OSError as exc:
-                raise ObservationUnavailable(f"Could not save the identity checkpoint: {exc}") from exc
-            self._checkpoint_exists = True
-        self._session = session
-        self.last_identity_evidence = IdentityEvidence(scene, inventory)
+                items, inventory = _manual_inventory(prediction, geometry), None
+            else:
+                items, inventory = _online_inventory(image, prediction, geometry, session)
+            hotspots, matching = self._associate_hotspots(prediction, geometry, scene.scene_id, step)
+            observation = _observation(prediction, geometry, scene.scene_id, step, items, hotspots)
+        if session is not None:
+            if self._session_path:
+                try:
+                    session.save(self._session_path, create=not self._checkpoint_exists)
+                except OSError as exc:
+                    raise ObservationUnavailable(f"Could not save the identity checkpoint: {exc}") from exc
+                self._checkpoint_exists = True
+            self._session = session
+            self.last_identity_evidence = IdentityEvidence(scene, inventory)
+        self.last_hotspot_match = matching
         return observation
+
+    def _associate_hotspots(
+        self, prediction: TwoStagePrediction, geometry: ScreenGeometry, scene_id: str, step: int,
+    ) -> tuple[list[Hotspot], HotspotMatchResult | None]:
+        detections = _hotspots(prediction, geometry)
+        ordinary = [hotspot for hotspot, _, _ in detections]
+        if self.hotspot_history_provider is None:
+            return ordinary, None
+        query = HotspotHistoryQuery(scene_id, geometry, step, prediction.records.get("view_type"))
+        history = self.hotspot_history_provider(query)
+        if history is None or history.context.scene_id != scene_id:
+            return ordinary, None
+
+        excluded = tuple(dict.fromkeys((
+            *(tuple(box) for box in prediction.records.get("excluded_ui_regions", ())),
+            *(slot.bbox for slot in prediction.inventory),
+        )))
+        session_step = step if history.session_step is None else history.session_step
+        frame = HotspotFrame(history.context, geometry, session_step, excluded)
+        samples = [
+            HotspotSample(frame, hotspot.bbox, hotspot.kind, hotspot.label, source, score)
+            for hotspot, source, score in detections
+        ]
+        matching = match_hotspots(frame, samples, history.records, config=self.hotspot_match_config)
+        # Reserve IDs even when the current association is ambiguous or the
+        # history belongs to another state of the same scene.
+        used = {row.hotspot_id for row in history.records if row.current.frame.context.scene_id == scene_id}
+        defaults = {hotspot.id for hotspot in ordinary}
+        output = []
+        for hotspot, association in zip(ordinary, matching.associations, strict=True):
+            hotspot_id = association.hotspot_id
+            if hotspot_id is None:
+                hotspot_id = hotspot.id
+                if hotspot_id in used:
+                    seed = repr((frame.context, frame.step, hotspot_id)).encode("utf-8")
+                    base = "hotspot_" + blake2s(seed, digest_size=12).hexdigest()
+                    hotspot_id = base
+                    suffix = 0
+                    while hotspot_id in used or hotspot_id in defaults:
+                        suffix += 1
+                        hotspot_id = f"{base}_{suffix}"
+            used.add(hotspot_id)
+            output.append(hotspot.model_copy(update={"id": hotspot_id}))
+        return output, matching
 
 
 def _observation(
-    prediction: TwoStagePrediction, geometry: ScreenGeometry, scene_id: str, step: int, inventory: list[InventoryItem],
+    prediction: TwoStagePrediction, geometry: ScreenGeometry, scene_id: str, step: int,
+    inventory: list[InventoryItem], hotspots: list[Hotspot],
 ) -> Observation:
     analyzer = prediction.records["analyzer"]["model"]
     grounder = prediction.records["grounder"]["model"]
     observation = Observation(
         step=step,
         scene_id=scene_id,
-        hotspots=_hotspots(prediction, geometry),
+        hotspots=hotspots,
         inventory=inventory,
         source=f"{analyzer} + {grounder}",
         # The contract requires a number. No observation-wide score has been calibrated.
