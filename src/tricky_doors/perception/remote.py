@@ -1,0 +1,214 @@
+from __future__ import annotations
+
+import argparse
+import hmac
+import json
+import os
+import secrets
+import sys
+import time
+import urllib.error
+import urllib.request
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from io import BytesIO
+from pathlib import Path
+from typing import Any
+from urllib.parse import parse_qs, urlparse
+
+from tricky_doors.contracts.observation import Observation
+from tricky_doors.core.registries import PERCEIVERS
+
+TOKEN_ENV = "TD_PERCEPTION_TOKEN"
+MAX_BODY = 30 * 1024 * 1024          # a phone screenshot is a few MB at most
+
+
+class RemotePerceptionError(RuntimeError):
+    """The perception server could not be reached or could not produce an Observation."""
+
+
+# ----------------------------------------------------------------------------------------- server
+def build_perceiver(config_path: str | Path) -> tuple[Any, str]:
+    from tricky_doors.core.config import load_config  # noqa: PLC0415
+    from tricky_doors.core.plugins import load_components  # noqa: PLC0415
+
+    cfg = load_config(config_path)
+    load_components(cfg.plugins)
+    if cfg.perception.kind == "remote":
+        raise ValueError("the server needs a real perceiver config (e.g. configs/model_perception.yaml), not 'remote'")
+    return PERCEIVERS.create(cfg.perception.kind, **cfg.perception.options), cfg.perception.kind
+
+
+class PerceptionService:
+    """The state behind the HTTP server: one perceiver, used by one request at a time."""
+
+    def __init__(self, factory, token: str, kind: str = "") -> None:
+        self.factory, self.token, self.kind = factory, token, kind
+        self.perceiver = factory()
+        self.requests = self.failures = 0
+        self.started = time.time()
+
+    def authorized(self, given: str | None) -> bool:
+        return bool(self.token) and hmac.compare_digest(given or "", self.token)
+
+    def reset(self) -> None:
+        """Fresh identities (rooms, items) for a new run, keeping the loaded models when possible."""
+        old, new = self.perceiver, self.factory()
+        if hasattr(old, "pipeline") and hasattr(new, "pipeline"):
+            new.pipeline = old.pipeline
+        self.perceiver = new
+
+    def observe(self, image: bytes, step: int) -> dict[str, Any]:
+        self.requests += 1
+        t0 = time.monotonic()
+        obs = self.perceiver.observe(image, step)
+        return {"observation": obs.model_dump(mode="json"), "seconds": round(time.monotonic() - t0, 3)}
+
+
+def make_handler(service: PerceptionService) -> type[BaseHTTPRequestHandler]:
+    class Handler(BaseHTTPRequestHandler):
+        def _send(self, code: int, payload: dict[str, Any]) -> None:
+            body = json.dumps(payload).encode("utf-8")
+            self.send_response(code)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, fmt: str, *args: Any) -> None:  # one short line per request
+            sys.stderr.write(f"[perception-server] {self.command} {self.path} -> {args[1] if len(args) > 1 else ''}\n")
+
+        def do_GET(self) -> None:  # noqa: N802
+            if urlparse(self.path).path != "/health":
+                return self._send(404, {"error": "not found"})
+            self._send(200, {"status": "ok", "perceiver": service.kind, "requests": service.requests,
+                             "failures": service.failures, "uptime_s": round(time.time() - service.started)})
+
+        def do_POST(self) -> None:  # noqa: N802
+            url = urlparse(self.path)
+            if not service.authorized(self.headers.get("X-Token")):
+                return self._send(401, {"error": "missing or wrong X-Token"})
+            length = int(self.headers.get("Content-Length") or 0)
+            if length > MAX_BODY:
+                return self._send(413, {"error": f"body larger than {MAX_BODY} bytes"})
+            body = self.rfile.read(length) if length else b""
+            if url.path == "/reset":
+                service.reset()
+                return self._send(200, {"status": "reset"})
+            if url.path != "/observe":
+                return self._send(404, {"error": "not found"})
+            if not body:
+                return self._send(400, {"error": "empty body: send the screenshot bytes"})
+            try:
+                step = int(parse_qs(url.query).get("step", ["0"])[0])
+                self._send(200, service.observe(body, step))
+            except NotImplementedError as e:
+                service.failures += 1
+                self._send(501, {"error": f"NotImplementedError: {e}"})
+            except Exception as e:  # noqa: BLE001 (report every perception failure to the client)
+                service.failures += 1
+                self._send(422, {"error": f"{type(e).__name__}: {e}"})
+
+    return Handler
+
+
+def serve(config: str, host: str = "127.0.0.1", port: int = 8765, token: str = "", warmup: str = "") -> None:
+    token = token or os.environ.get(TOKEN_ENV, "") or secrets.token_urlsafe(16)
+    kind_holder: dict[str, str] = {}
+
+    def factory():
+        perceiver, kind = build_perceiver(config)
+        kind_holder["kind"] = kind
+        return perceiver
+
+    service = PerceptionService(factory, token)
+    service.kind = kind_holder.get("kind", "")
+    if warmup:                                     # load the models now, then forget the warm-up frame
+        t0 = time.monotonic()
+        try:
+            service.observe(Path(warmup).read_bytes(), 0)
+            print(f"warm-up done in {time.monotonic() - t0:.1f}s", flush=True)
+        except Exception as e:  # noqa: BLE001
+            print(f"warm-up frame not observed ({type(e).__name__}: {e}); models may still be loaded", flush=True)
+        service.reset()
+        service.requests = service.failures = 0
+    print(f"perception server ({service.kind}) on http://{host}:{port}  token: {token}", flush=True)
+    HTTPServer((host, port), make_handler(service)).serve_forever()
+
+
+# ----------------------------------------------------------------------------------------- client
+def _frame_bytes(frame: Any) -> bytes:
+    if isinstance(frame, bytes):
+        return frame
+    if isinstance(frame, Path):
+        return frame.read_bytes()
+    if hasattr(frame, "save") and hasattr(frame, "mode"):        # PIL image
+        buf = BytesIO()
+        frame.save(buf, format="PNG")
+        return buf.getvalue()
+    raise TypeError(f"remote perception needs an image (bytes, path or PIL image), got {type(frame).__name__}")
+
+
+@PERCEIVERS.register("remote")
+class RemotePerceiver:
+    """Sends each screenshot to a perception server and returns its Observation."""
+
+    def __init__(
+        self, url: str = "http://127.0.0.1:8765", token: str = "", token_env: str = TOKEN_ENV,
+        timeout: float = 300.0, reset_on_start: bool = True, **_: Any,
+    ) -> None:
+        self.url = url.rstrip("/")
+        self.token = token or os.environ.get(token_env, "")
+        self.timeout, self.reset_on_start = timeout, reset_on_start
+        self._started = False
+        self.last_seconds: float | None = None      # model time on the server for the last frame
+
+    def _request(self, method: str, path: str, body: bytes | None = None) -> dict[str, Any]:
+        headers = {"X-Token": self.token, "Content-Type": "application/octet-stream"}
+        req = urllib.request.Request(f"{self.url}{path}", data=body, headers=headers, method=method)
+        try:
+            with urllib.request.urlopen(req, timeout=self.timeout) as resp:  # noqa: S310 (url from our config)
+                return json.loads(resp.read().decode("utf-8"))
+        except urllib.error.HTTPError as e:
+            try:
+                detail = json.loads(e.read().decode("utf-8")).get("error", "")
+            except (ValueError, OSError):
+                detail = ""
+            raise RemotePerceptionError(f"server answered {e.code}: {detail or e.reason}") from e
+        except (urllib.error.URLError, TimeoutError, OSError) as e:
+            raise RemotePerceptionError(f"cannot reach perception server at {self.url}: {e}") from e
+
+    def health(self) -> dict[str, Any]:
+        return self._request("GET", "/health")
+
+    def observe(self, frame: Any, step: int) -> Observation:
+        if not self.token:
+            raise RemotePerceptionError(f"no token: set the {TOKEN_ENV} environment variable (printed by the server)")
+        if self.reset_on_start and not self._started:
+            self._request("POST", "/reset", b"")
+        self._started = True
+        data = self._request("POST", f"/observe?step={step}", _frame_bytes(frame))
+        self.last_seconds = data.get("seconds")
+        return Observation.model_validate(data["observation"])
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(prog="python -m tricky_doors.perception.remote")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    s = sub.add_parser("serve", help="run the perception server (on the GPU machine)")
+    s.add_argument("--config", default="configs/model_perception.yaml")
+    s.add_argument("--host", default="127.0.0.1")
+    s.add_argument("--port", type=int, default=8765)
+    s.add_argument("--token", default="", help=f"shared secret (default: ${TOKEN_ENV}, else a random one is printed)")
+    s.add_argument("--warmup", default="", help="a screenshot to load the models with before serving")
+    h = sub.add_parser("health", help="check a running server (from the local PC)")
+    h.add_argument("--url", required=True)
+    args = ap.parse_args(argv)
+    if args.cmd == "serve":
+        serve(args.config, args.host, args.port, args.token, args.warmup)
+        return 0
+    print(json.dumps(RemotePerceiver(url=args.url).health(), indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

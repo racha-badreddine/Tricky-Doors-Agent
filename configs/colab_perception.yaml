@@ -1,0 +1,21 @@
+# Real phone + perception models on a remote GPU (e.g. Colab). See docs/colab-perception.md.
+# Local PC: phone over adb, agent loop, recorder. Remote: `python -m tricky_doors.perception.remote serve`.
+# Set the token in the TD_PERCEPTION_TOKEN environment variable (never in this file) and paste the tunnel URL below.
+extends: default.yaml
+name: colab_perception
+device:
+  kind: android
+  options:
+    _replace: true
+    serial: null
+    package: null
+    reset_mode: manual
+run: {max_steps: 300, perception_retries: 3, perception_retry_wait_s: 2.0}
+plugins: [tricky_doors.perception.remote]
+perception:
+  kind: remote
+  options:
+    url: https://CHANGE-ME.trycloudflare.com
+    token_env: TD_PERCEPTION_TOKEN
+    timeout: 300               # the first frame can be slow while the server is busy
+    reset_on_start: true       # each run starts with fresh room/item identities; models stay loaded

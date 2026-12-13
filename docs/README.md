@@ -8,6 +8,7 @@ Start with the [architecture](architecture.md); read the rest when you work on t
 | [contracts.md](contracts.md) | The data passed between modules, and how to change it safely |
 | [coordinates.md](coordinates.md) | Pixel boxes, screen sizes and tap points (perception and execution) |
 | [adding-a-skill.md](adding-a-skill.md) | Writing a new skill |
+| [colab-perception.md](colab-perception.md) | Running perception on a Colab GPU while the phone stays on your PC |
 | [decisions/](decisions/README.md) | Choices that are hard to reverse: registries and config, where the agent runs |
 
 ## Perception (Member 1)
@@ -20,5 +21,7 @@ Start with the [architecture](architecture.md); read the rest when you work on t
 | [perception/puzzle-state.md](perception/puzzle-state.md) | Reading puzzle boards for the solvers |
 | [perception/targeted-inspection.md](perception/targeted-inspection.md) | Re-inspecting one target on demand |
 | [perception/hotspot-discovery.md](perception/hotspot-discovery.md) | Finding tappable spots by tapping and comparing screenshots |
-| [perception/experiments/](perception/experiments/world01-experiments.md) | World 01 evaluations: recall, tap hit rate, inventory IDs, labels; notebooks and result files |
+| [perception/experiments/](perception/experiments/world01-experiments.md) | World 01 evaluations: recall, tap hit rate, inventory IDs, labels; result files |
 | [perception/archive/](perception/archive/) | Superseded baselines and workflows (Florence-2, first Qwen + DINO runs), kept for the report |
+
+Notebooks you run (Colab) live in [`notebooks/`](../notebooks/): the perception server for phone runs and the World 01 experiments.
