@@ -67,7 +67,7 @@ exclusive right and bottom edges.
   0.50 (0.40 across small-object passes). The higher raw DINO score wins. Grid cells retain a distinct suppression
   rule and spatial validation so separate controls can survive.
 
-The demo writes review artifacts. The [opt-in agent perceiver](model-observation.md)
+The demo writes review artifacts. The [opt-in agent perceiver](../model-observation.md)
 uses the same in-memory predictions to build an `Observation` for an enrolled
 scene and a resolved inventory. Live interaction verification remains open.
 
@@ -147,7 +147,7 @@ lists missing screenshots. Unrun screenshots do not count as misses.
   explicitly names a fixed HUD role. Remaining Florence detections are world
   predictions, so it receives no credit for dedicated cell or inventory output.
 - Semantic matching uses exact lowercased, separator-normalized names with
-  [explicit aliases](../scripts/evaluate_perception.py). World truth can match
+  [explicit aliases](../../../scripts/evaluate_perception.py). World truth can match
   its stable ID or a specific kind. Broad kinds such as `container` and
   `appliance` do not authorize a semantic match. Inventory uses item identity.
   Puzzle cells require the correct row and column as well as the label.

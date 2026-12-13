@@ -59,7 +59,7 @@ class MockPerceiver:
 
 
 def test_notebook_upload_setup_without_drive(monkeypatch, tmp_path):
-    notebook = json.loads((ROOT / "docs/world01_qwen_dino_colab.ipynb").read_text(encoding="utf-8"))
+    notebook = json.loads((ROOT / "docs/perception/archive/world01_qwen_dino_colab.ipynb").read_text(encoding="utf-8"))
     setup = next(cell for cell in notebook["cells"] if cell["id"] == "load-inputs")
 
     def new_workspace(*, prefix, dir):
