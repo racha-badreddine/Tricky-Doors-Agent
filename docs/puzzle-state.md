@@ -1,0 +1,45 @@
+# Visual puzzle state and solver handoff
+
+`extract_puzzle(image, PuzzleEvidence(...))` accepts a current Pillow screenshot and a family cue. The evidence can include a current panel region in original pixels, current grounded keypad boxes, or current grounded queen boxes. Runtime extraction uses pixel evidence and those visual hints. Fixture annotations and simulator boards are used only to check results in tests.
+
+The result carries the family, validation status, reason, and provenance. When geometry is available, `layout` contains row and column counts and each cell's row-major index, original-pixel center, and boundary quadrilateral. Checkerboard colors and marker candidates are separate evidence. A visible center supplies a possible input coordinate. It establishes no tap outcome.
+
+| Status | Meaning |
+|---|---|
+| `ready` | Current logical state and all coordinates satisfy the existing solver schema. |
+| `geometry_only` | The visible board can be localized. A required logical field, valid starting state, or registered solver is unavailable. |
+| `incomplete` | Geometry, tile values, or another required constraint could not be verified. |
+| `unsupported` | The family or rules lack a compatible extractor. |
+| `finished` | A recognized sliding board is already solved. The state is diagnostic and the adapter leaves the solver fields unset. |
+
+## Supported visual profiles
+
+**Queens.** OpenCV checkerboard corners feed a perspective transform. The extractor checks residuals, frame bounds, alternating light/dark evidence, and whether the checker pattern continues beyond a proposed edge. It supports 4×4 and 8×8 geometry. It reports red marker candidates from the lower footprint of red components and can project current grounded queen boxes to cells. A bright/dark checkerboard alone does not establish the rules. A solver-ready result requires an explicit Queens family cue and verified empty two-color board appearance. Colored-region rules, known occupied boards, and unexplained cell appearance are withheld from the solver. Unmarked brown piece recognition is incomplete.
+
+**Sliding.** The current profile accepts an axis-aligned 3×3 numeric board within a supplied panel region. It needs nine separated tile or cavity contours, eight light faces with recognizable dark digits, and a distinct uniform darker blank. Glyphs are checked against small OpenCV-rendered digit shape templates with a minimum agreement and runner-up margin. The ordered board must be a permutation of 0–8 and satisfy the solver's parity requirement. Arbitrary fonts, picture tiles, and other layouts remain unvalidated. No genuine sliding board is present in the checked-in screenshots.
+
+**Keypad.** The existing 3×3 validator is reused for current grounded cells. A classical round-recess fallback can supply nine centers on the reviewed microwave panel. The result is geometry only. It does not infer a code, button state, or slider tile values. The adjacent four-dial screenshot is a clue.
+
+## Member 5 contract
+
+The registered `queens` solver consumes `{"n": 4, "cell_xy": {"0,0": [172, 76], ...}}`. Every `"row,column"` key is zero-based. It produces one placement per row for an empty classic board. It has no schema for locked or already placed queens, colored regions, or piece-move mechanics. Even a correctly localized pre-populated screenshot therefore stays outside solver dispatch.
+
+The registered `sliding` solver consumes `{"board": [1,2,3,4,5,6,7,0,8], "cell_xy": {"7": [550,350], "8": [650,350], ...}}`. All nine string indices are required in the coordinate map, and the board is row-major with `0` as the blank. On this synthetic example, the existing skill returns a tap at `(650, 350)` for tile index `"8"`. The solver consumes neither color evidence nor model scores.
+
+`ModelPerceiver.observe` derives the family and panel hint from the current perception prediction. It sets `Observation.puzzle_kind` and `puzzle_state` only for `ready` results. The independent extractor and the adapter's `last_puzzle_extraction` diagnostic are available when the active screen hides inventory. The shared Observation still abstains in that case, including when puzzle state is otherwise ready. Member 2 needs inventory availability semantics before such frames can safely reach the solver through the agent.
+
+Member 5 can consume the same existing solver schema through `SolvePuzzleSkill`. Real-game integration still needs verified interaction semantics for moving the pre-placed Queens, a compatible solver handoff for that starting state, real captures of any sliding board, and device verification of taps or moves and their outcomes.
+
+## Evaluation
+
+The fixture checks supply only a family cue. Pixel extraction runs before any annotation is read. A cell matches when its predicted center lies inside the corresponding clear indexed box.
+
+| Genuine screenshot | Extracted geometry | Annotation check | Solver state |
+|---|---:|---:|---|
+| Queens active | 8×8, 64 centers | 41/41 indexed clear cells | Withheld. Three red marker candidates at `(1,6)`, `(6,4)`, and `(6,6)` |
+| Queens with side compartment | 8×8, 64 centers | 43/43 indexed clear cells | Withheld. The empty-board profile failed |
+| Queens instructions | No usable board | No clear indexed cells | Withheld while the overlay obscures the grid |
+| Microwave keypad | 3×3, 9 centers | 9/9 indexed clear buttons | Geometry only |
+| Pipe rotation, colored-chip placement, and four-dial clue | Unsupported by this extractor | No state evaluation | No compatible registered solver |
+
+Synthetic checkerboards exercise 4×4 and 8×8 empty-board extraction. Synthetic numeric tiles exercise 3×3 OCR, blank recognition, invalid permutations, parity, and ambiguity. Integration tests feed extracted synthetic states into the existing solver skill and check original-pixel action coordinates. The simulator scenarios exercise their native symbolic states independently of screenshot parsing. The adapter regression uses mock Qwen and DINO to exercise the normal Observation path with a synthetic board and a genuine HUD. No new real-model inference or live-device actions were run.
