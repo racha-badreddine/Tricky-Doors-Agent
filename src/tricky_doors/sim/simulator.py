@@ -31,6 +31,7 @@ Scene fields:
 
 from __future__ import annotations
 
+import random
 import re
 from pathlib import Path
 from typing import Any
@@ -418,22 +419,42 @@ class SimPerceiver:
 
     ``unknown_kinds=True`` reports every hotspot as ``kind="unknown"``, like most real-screen
     predictions today, so exploration can be benchmarked without kind information.
+
+    ``id_noise=P`` mimics unstable ids from real perception: in every frame each hotspot, with
+    probability P, gets a fresh ``hotspot_<hex>`` id and its box is shifted by up to ``noise_shift``
+    pixels (seeded by ``noise_seed``, so runs repeat). What the object *is* survives in ``label``:
+    its own label, the digit for generated keypad keys, otherwise its scenario id. Taps go by
+    coordinates, so the game logic is unchanged.
     """
 
-    def __init__(self, unknown_kinds: bool = False, **_: Any) -> None:
+    def __init__(
+        self, unknown_kinds: bool = False, id_noise: float = 0.0, noise_seed: int = 0, noise_shift: int = 6,
+        **_: Any,
+    ) -> None:
         self.unknown_kinds = unknown_kinds
+        self.id_noise = float(id_noise)
+        self.noise_shift = int(noise_shift)
+        self.rng = random.Random(noise_seed)
+
+    def _hotspot(self, h: dict[str, Any]) -> Hotspot:
+        hid, bbox, label = h["id"], tuple(h["bbox"]), h.get("label")
+        if self.id_noise > 0 and self.rng.random() < self.id_noise:
+            if label is None:
+                label = hid[1:] if _DIGIT_RE.match(hid) else hid
+            hid = f"hotspot_{self.rng.getrandbits(32):08x}"
+            w, hgt = _SimFrame.size
+            dx = min(max(self.rng.randint(-self.noise_shift, self.noise_shift), -bbox[0]), w - 1 - bbox[2])
+            dy = min(max(self.rng.randint(-self.noise_shift, self.noise_shift), -bbox[1]), hgt - 1 - bbox[3])
+            bbox = (bbox[0] + dx, bbox[1] + dy, bbox[2] + dx, bbox[3] + dy)   # stays on screen
+        return Hotspot(
+            id=hid, bbox=bbox, kind="unknown" if self.unknown_kinds else h["kind"], label=label, state=h.get("state"),
+        )
 
     def observe(self, frame: dict[str, Any], step: int) -> Observation:
         return Observation(
             step=step,
             scene_id=frame["scene"],
-            hotspots=[
-                Hotspot(
-                    id=h["id"], bbox=tuple(h["bbox"]), kind="unknown" if self.unknown_kinds else h["kind"],
-                    label=h.get("label"), state=h.get("state"),
-                )
-                for h in frame["hotspots"]
-            ],
+            hotspots=[self._hotspot(h) for h in frame["hotspots"]],
             inventory=[InventoryItem(id=i["id"], xy=tuple(i["xy"])) for i in frame["inventory"]],
             texts=list(frame.get("texts") or []),
             puzzle_kind=frame.get("puzzle_kind"),
