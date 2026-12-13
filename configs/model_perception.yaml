@@ -1,0 +1,24 @@
+# Opt in to model perception with an empty online identity session by default.
+# Install with pip install -e ".[vision,qwen-dino]".
+extends: default.yaml
+name: model_perception
+device:
+  kind: android
+  options:
+    _replace: true
+    serial: null
+    package: null
+    reset_mode: manual
+run: {max_steps: 300}
+plugins: [tricky_doors.perception.model_observe]
+perception:
+  kind: qwen_dino
+  options:
+    identity_mode: null  # Online unless legacy reference options are supplied.
+    identity_session_path: null  # Set a unique path to checkpoint one exploration.
+    resume_identity_session: false  # Enable only to continue that same exploration.
+    scene_registry: null
+    inventory_templates: {}
+    inventory_method: phash
+    device: auto
+    visual_tokens: 640

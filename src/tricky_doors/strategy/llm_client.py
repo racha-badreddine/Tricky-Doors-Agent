@@ -213,3 +213,7 @@ class BudgetedLLM:
         if answer is None:
             self.abstentions += 1
         return answer
+
+    def record_abstention(self) -> None:
+        """For callers that use ``complete`` and parse the answer themselves (e.g. the reasoning router)."""
+        self.abstentions += 1

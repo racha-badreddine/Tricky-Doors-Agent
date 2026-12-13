@@ -26,6 +26,18 @@ def test_all_shipped_configs_validate(cfg_path):
         assert isinstance(cfg, AppConfig)
 
 
+def test_model_perception_identity_options(cfg_path):
+    cfg = load_config(cfg_path("model_perception"))
+    identity_options = {
+        "identity_mode": None,
+        "identity_session_path": None,
+        "resume_identity_session": False,
+    }
+
+    assert {name: cfg.perception.options[name] for name in identity_options} == identity_options
+    assert identity_options.keys().isdisjoint(cfg.device.options)
+
+
 def test_extends_and_overrides(cfg_path):
     cfg = load_config(cfg_path("eval_b0"), {"run": {"max_steps": 7}})
     assert cfg.router.kind == "fixed"

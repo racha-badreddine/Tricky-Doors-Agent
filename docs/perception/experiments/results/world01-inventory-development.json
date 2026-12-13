@@ -1,0 +1,748 @@
+{
+  "cohort": "development",
+  "split": {
+    "development": [
+      "kitchen/microwave_keypad/nine_button_panel.jpg",
+      "kitchen/overview/fridge_closed.jpg",
+      "living_room/aquarium/three_chips_in_inventory.jpg"
+    ],
+    "enrollment": [
+      "kitchen/microwave/door_closed.jpg",
+      "kitchen/microwave/door_open_turntable_visible.jpg",
+      "living_room/aquarium/key_in_inventory.jpg",
+      "living_room/overview/lit_with_rope.jpg",
+      "living_room/overview/four_chips_and_pry_tool.jpg"
+    ],
+    "held_out": [
+      "kitchen/microwave_dial_clue/four_dial_diagram.jpg",
+      "kitchen/overview/fridge_open_bin_visible.jpg",
+      "kitchen/refrigerator/freezer_closed.jpg",
+      "kitchen/refrigerator/freezer_open_empty_tray.jpg",
+      "kitchen/refrigerator/freezer_open_red_contents_on_tray.jpg",
+      "kitchen/table_cups/cups_glued_message.jpg",
+      "kitchen/under_sink/bin_tipped_contents_visible.jpg",
+      "kitchen/under_sink/bin_upright.jpg",
+      "kitchen/under_sink/fuse_pickup.jpg",
+      "kitchen/under_sink/water_supply/pipes_and_valves.jpg",
+      "living_room/chessboard/active.jpg",
+      "living_room/chessboard/board_with_side_compartment.jpg",
+      "living_room/chessboard/instructions.jpg",
+      "living_room/colored_chip_board/active.jpg",
+      "living_room/colored_chip_board/instructions.jpg",
+      "living_room/door_lock/key_in_inventory.jpg",
+      "living_room/door_lock/key_not_in_inventory.jpg",
+      "living_room/fireplace/chess_piece_visible_in_ashes.jpg",
+      "living_room/fireplace/dark_grate_chair_leg_in_inventory.jpg",
+      "living_room/fireplace/dark_grate_pry_tool_in_inventory.jpg",
+      "living_room/fireplace/match_use_message.jpg",
+      "living_room/fireplace/paper_in_grate_match_selected.jpg",
+      "living_room/fuse_panel/cover_closed.jpg",
+      "living_room/fuse_panel/cover_open_empty_inventory.jpg",
+      "living_room/fuse_panel/cover_open_one_chip.jpg",
+      "living_room/fuse_panel/cover_open_unknown_item.jpg",
+      "living_room/overview/chair_leg_pickup.jpg",
+      "living_room/overview/dark_empty_inventory.jpg",
+      "living_room/overview/lit_bottle_and_chair_leg.jpg",
+      "living_room/overview/magnet_on_rope_pickup.jpg",
+      "living_room/overview/magnet_preview.jpg",
+      "living_room/rug_corner/rug_lifted.jpg",
+      "living_room/sofa_box/open_chess_box.jpg",
+      "living_room/sofa_pillows/pillow_message.jpg",
+      "living_room/sofa_pillows/purple_chip_visible.jpg",
+      "living_room/wall_picture/rope_use_message.jpg",
+      "living_room/window/three_chips_and_pry_tool.jpg",
+      "living_room/window_box/closed_chess_piece_in_inventory.jpg",
+      "living_room/window_box/closed_five_chips.jpg",
+      "living_room/window_box/magnet_pickup.jpg",
+      "living_room/window_box/open_magnet_visible.jpg",
+      "living_room/window_box/open_recess_covered.jpg"
+    ]
+  },
+  "references": [
+    {
+      "image": "kitchen/microwave/door_closed.jpg",
+      "slot_index": 0,
+      "identity": "bottle",
+      "enrolled_id": "item_01",
+      "bbox": [
+        468,
+        620,
+        560,
+        704
+      ]
+    },
+    {
+      "image": "kitchen/microwave/door_closed.jpg",
+      "slot_index": 1,
+      "identity": "match",
+      "enrolled_id": "item_02",
+      "bbox": [
+        564,
+        620,
+        656,
+        704
+      ]
+    },
+    {
+      "image": "kitchen/microwave/door_closed.jpg",
+      "slot_index": 2,
+      "identity": "paper",
+      "enrolled_id": "item_03",
+      "bbox": [
+        660,
+        620,
+        752,
+        704
+      ]
+    },
+    {
+      "image": "kitchen/microwave/door_open_turntable_visible.jpg",
+      "slot_index": 3,
+      "identity": "fuse",
+      "enrolled_id": "item_04",
+      "bbox": [
+        756,
+        620,
+        852,
+        704
+      ]
+    },
+    {
+      "image": "kitchen/microwave/door_open_turntable_visible.jpg",
+      "slot_index": 4,
+      "identity": "green_gloves",
+      "enrolled_id": "item_05",
+      "bbox": [
+        856,
+        620,
+        948,
+        704
+      ]
+    },
+    {
+      "image": "living_room/aquarium/key_in_inventory.jpg",
+      "slot_index": 2,
+      "identity": "key",
+      "enrolled_id": "item_06",
+      "bbox": [
+        660,
+        620,
+        752,
+        704
+      ]
+    },
+    {
+      "image": "living_room/overview/lit_with_rope.jpg",
+      "slot_index": 0,
+      "identity": "colored_chips",
+      "enrolled_id": "item_07",
+      "bbox": [
+        468,
+        620,
+        560,
+        704
+      ]
+    },
+    {
+      "image": "living_room/overview/lit_with_rope.jpg",
+      "slot_index": 1,
+      "identity": "chair_leg",
+      "enrolled_id": "item_08",
+      "bbox": [
+        564,
+        620,
+        656,
+        704
+      ]
+    },
+    {
+      "image": "living_room/overview/lit_with_rope.jpg",
+      "slot_index": 3,
+      "identity": "rope",
+      "enrolled_id": "item_09",
+      "bbox": [
+        756,
+        620,
+        852,
+        704
+      ]
+    },
+    {
+      "image": "living_room/overview/four_chips_and_pry_tool.jpg",
+      "slot_index": 4,
+      "identity": "bent_pry_tool",
+      "enrolled_id": "item_10",
+      "bbox": [
+        856,
+        620,
+        948,
+        704
+      ]
+    },
+    {
+      "image": "living_room/overview/four_chips_and_pry_tool.jpg",
+      "slot_index": 5,
+      "identity": "chess_piece",
+      "enrolled_id": "item_11",
+      "bbox": [
+        952,
+        620,
+        1044,
+        704
+      ]
+    }
+  ],
+  "methods": {
+    "template": {
+      "thresholds": {
+        "max_distance": 0.12,
+        "margin": 0.04
+      },
+      "identities": {
+        "same_item_consistency": {
+          "numerator": 0,
+          "denominator": 2,
+          "rate": 0.0
+        },
+        "same_item_among_recognized": {
+          "numerator": 1,
+          "denominator": 1,
+          "rate": 1.0
+        },
+        "different_item_distinguishability": {
+          "numerator": 4,
+          "denominator": 25,
+          "rate": 0.16
+        },
+        "different_item_among_recognized": {
+          "numerator": 4,
+          "denominator": 4,
+          "rate": 1.0
+        },
+        "false_merges": {
+          "numerator": 0,
+          "denominator": 4,
+          "rate": 0.0
+        },
+        "false_splits": {
+          "numerator": 0,
+          "denominator": 1,
+          "rate": 0.0
+        },
+        "cross_slot_consistency": {
+          "numerator": 0,
+          "denominator": 4,
+          "rate": 0.0
+        },
+        "cross_slot_among_recognized": {
+          "numerator": 0,
+          "denominator": 0,
+          "rate": null
+        },
+        "recognition_coverage": {
+          "numerator": 4,
+          "denominator": 10,
+          "rate": 0.4
+        },
+        "abstention_rate": {
+          "numerator": 6,
+          "denominator": 10,
+          "rate": 0.6
+        },
+        "correct_identity": {
+          "numerator": 4,
+          "denominator": 10,
+          "rate": 0.4
+        },
+        "correct_among_recognized": {
+          "numerator": 4,
+          "denominator": 4,
+          "rate": 1.0
+        },
+        "unidentified_annotation_accepts": {
+          "numerator": 0,
+          "denominator": 0,
+          "rate": null
+        },
+        "unenrolled_identity_accepts": {
+          "numerator": 0,
+          "denominator": 0,
+          "rate": null
+        },
+        "per_item": {
+          "bottle": {
+            "appearances": 3,
+            "slots": [
+              0,
+              2
+            ],
+            "predicted_ids": {
+              "item_01": 2,
+              "abstained": 1
+            },
+            "correct": 2
+          },
+          "chair_leg": {
+            "appearances": 1,
+            "slots": [
+              1
+            ],
+            "predicted_ids": {
+              "abstained": 1
+            },
+            "correct": 0
+          },
+          "colored_chips": {
+            "appearances": 1,
+            "slots": [
+              0
+            ],
+            "predicted_ids": {
+              "item_07": 1
+            },
+            "correct": 1
+          },
+          "match": {
+            "appearances": 3,
+            "slots": [
+              1,
+              4
+            ],
+            "predicted_ids": {
+              "abstained": 3
+            },
+            "correct": 0
+          },
+          "paper": {
+            "appearances": 1,
+            "slots": [
+              2
+            ],
+            "predicted_ids": {
+              "item_03": 1
+            },
+            "correct": 1
+          },
+          "rope": {
+            "appearances": 1,
+            "slots": [
+              3
+            ],
+            "predicted_ids": {
+              "abstained": 1
+            },
+            "correct": 0
+          }
+        }
+      },
+      "appearances": [
+        {
+          "frame": "kitchen/microwave_keypad/nine_button_panel.jpg",
+          "slot_index": 0,
+          "identity": "bottle",
+          "predicted": "item_01"
+        },
+        {
+          "frame": "kitchen/microwave_keypad/nine_button_panel.jpg",
+          "slot_index": 1,
+          "identity": "match",
+          "predicted": null
+        },
+        {
+          "frame": "kitchen/microwave_keypad/nine_button_panel.jpg",
+          "slot_index": 2,
+          "identity": "paper",
+          "predicted": "item_03"
+        },
+        {
+          "frame": "kitchen/overview/fridge_closed.jpg",
+          "slot_index": 0,
+          "identity": "bottle",
+          "predicted": "item_01"
+        },
+        {
+          "frame": "kitchen/overview/fridge_closed.jpg",
+          "slot_index": 1,
+          "identity": "match",
+          "predicted": null
+        },
+        {
+          "frame": "living_room/aquarium/three_chips_in_inventory.jpg",
+          "slot_index": 0,
+          "identity": "colored_chips",
+          "predicted": "item_07"
+        },
+        {
+          "frame": "living_room/aquarium/three_chips_in_inventory.jpg",
+          "slot_index": 1,
+          "identity": "chair_leg",
+          "predicted": null
+        },
+        {
+          "frame": "living_room/aquarium/three_chips_in_inventory.jpg",
+          "slot_index": 2,
+          "identity": "bottle",
+          "predicted": null
+        },
+        {
+          "frame": "living_room/aquarium/three_chips_in_inventory.jpg",
+          "slot_index": 3,
+          "identity": "rope",
+          "predicted": null
+        },
+        {
+          "frame": "living_room/aquarium/three_chips_in_inventory.jpg",
+          "slot_index": 4,
+          "identity": "match",
+          "predicted": null
+        }
+      ],
+      "localized_annotation_slots": {
+        "numerator": 10,
+        "denominator": 10,
+        "rate": 1.0
+      },
+      "inventory_gate": {
+        "blocked": {
+          "numerator": 3,
+          "denominator": 3,
+          "rate": 1.0
+        },
+        "hidden": 0,
+        "unidentified": 3,
+        "duplicate": 0,
+        "frames": {
+          "kitchen/microwave_keypad/nine_button_panel.jpg": {
+            "coverage": "complete",
+            "strip_visible": true,
+            "detected_slots": 3,
+            "unidentified_slots": 1,
+            "duplicate_ids": [],
+            "blocked": true
+          },
+          "kitchen/overview/fridge_closed.jpg": {
+            "coverage": "complete",
+            "strip_visible": true,
+            "detected_slots": 2,
+            "unidentified_slots": 1,
+            "duplicate_ids": [],
+            "blocked": true
+          },
+          "living_room/aquarium/three_chips_in_inventory.jpg": {
+            "coverage": "complete",
+            "strip_visible": true,
+            "detected_slots": 5,
+            "unidentified_slots": 4,
+            "duplicate_ids": [],
+            "blocked": true
+          }
+        }
+      },
+      "withheld_reference_accepts": {
+        "numerator": 0,
+        "denominator": 10,
+        "rate": 0.0
+      }
+    },
+    "phash": {
+      "thresholds": {
+        "max_distance": 10,
+        "margin": 4
+      },
+      "identities": {
+        "same_item_consistency": {
+          "numerator": 1,
+          "denominator": 2,
+          "rate": 0.5
+        },
+        "same_item_among_recognized": {
+          "numerator": 2,
+          "denominator": 2,
+          "rate": 1.0
+        },
+        "different_item_distinguishability": {
+          "numerator": 22,
+          "denominator": 25,
+          "rate": 0.88
+        },
+        "different_item_among_recognized": {
+          "numerator": 22,
+          "denominator": 22,
+          "rate": 1.0
+        },
+        "false_merges": {
+          "numerator": 0,
+          "denominator": 22,
+          "rate": 0.0
+        },
+        "false_splits": {
+          "numerator": 0,
+          "denominator": 4,
+          "rate": 0.0
+        },
+        "cross_slot_consistency": {
+          "numerator": 2,
+          "denominator": 4,
+          "rate": 0.5
+        },
+        "cross_slot_among_recognized": {
+          "numerator": 2,
+          "denominator": 2,
+          "rate": 1.0
+        },
+        "recognition_coverage": {
+          "numerator": 9,
+          "denominator": 10,
+          "rate": 0.9
+        },
+        "abstention_rate": {
+          "numerator": 1,
+          "denominator": 10,
+          "rate": 0.1
+        },
+        "correct_identity": {
+          "numerator": 9,
+          "denominator": 10,
+          "rate": 0.9
+        },
+        "correct_among_recognized": {
+          "numerator": 9,
+          "denominator": 9,
+          "rate": 1.0
+        },
+        "unidentified_annotation_accepts": {
+          "numerator": 0,
+          "denominator": 0,
+          "rate": null
+        },
+        "unenrolled_identity_accepts": {
+          "numerator": 0,
+          "denominator": 0,
+          "rate": null
+        },
+        "per_item": {
+          "bottle": {
+            "appearances": 3,
+            "slots": [
+              0,
+              2
+            ],
+            "predicted_ids": {
+              "item_01": 3
+            },
+            "correct": 3
+          },
+          "chair_leg": {
+            "appearances": 1,
+            "slots": [
+              1
+            ],
+            "predicted_ids": {
+              "item_08": 1
+            },
+            "correct": 1
+          },
+          "colored_chips": {
+            "appearances": 1,
+            "slots": [
+              0
+            ],
+            "predicted_ids": {
+              "item_07": 1
+            },
+            "correct": 1
+          },
+          "match": {
+            "appearances": 3,
+            "slots": [
+              1,
+              4
+            ],
+            "predicted_ids": {
+              "item_02": 2,
+              "abstained": 1
+            },
+            "correct": 2
+          },
+          "paper": {
+            "appearances": 1,
+            "slots": [
+              2
+            ],
+            "predicted_ids": {
+              "item_03": 1
+            },
+            "correct": 1
+          },
+          "rope": {
+            "appearances": 1,
+            "slots": [
+              3
+            ],
+            "predicted_ids": {
+              "item_09": 1
+            },
+            "correct": 1
+          }
+        }
+      },
+      "appearances": [
+        {
+          "frame": "kitchen/microwave_keypad/nine_button_panel.jpg",
+          "slot_index": 0,
+          "identity": "bottle",
+          "predicted": "item_01"
+        },
+        {
+          "frame": "kitchen/microwave_keypad/nine_button_panel.jpg",
+          "slot_index": 1,
+          "identity": "match",
+          "predicted": "item_02"
+        },
+        {
+          "frame": "kitchen/microwave_keypad/nine_button_panel.jpg",
+          "slot_index": 2,
+          "identity": "paper",
+          "predicted": "item_03"
+        },
+        {
+          "frame": "kitchen/overview/fridge_closed.jpg",
+          "slot_index": 0,
+          "identity": "bottle",
+          "predicted": "item_01"
+        },
+        {
+          "frame": "kitchen/overview/fridge_closed.jpg",
+          "slot_index": 1,
+          "identity": "match",
+          "predicted": "item_02"
+        },
+        {
+          "frame": "living_room/aquarium/three_chips_in_inventory.jpg",
+          "slot_index": 0,
+          "identity": "colored_chips",
+          "predicted": "item_07"
+        },
+        {
+          "frame": "living_room/aquarium/three_chips_in_inventory.jpg",
+          "slot_index": 1,
+          "identity": "chair_leg",
+          "predicted": "item_08"
+        },
+        {
+          "frame": "living_room/aquarium/three_chips_in_inventory.jpg",
+          "slot_index": 2,
+          "identity": "bottle",
+          "predicted": "item_01"
+        },
+        {
+          "frame": "living_room/aquarium/three_chips_in_inventory.jpg",
+          "slot_index": 3,
+          "identity": "rope",
+          "predicted": "item_09"
+        },
+        {
+          "frame": "living_room/aquarium/three_chips_in_inventory.jpg",
+          "slot_index": 4,
+          "identity": "match",
+          "predicted": null
+        }
+      ],
+      "localized_annotation_slots": {
+        "numerator": 10,
+        "denominator": 10,
+        "rate": 1.0
+      },
+      "inventory_gate": {
+        "blocked": {
+          "numerator": 1,
+          "denominator": 3,
+          "rate": 0.3333333333333333
+        },
+        "hidden": 0,
+        "unidentified": 1,
+        "duplicate": 0,
+        "frames": {
+          "kitchen/microwave_keypad/nine_button_panel.jpg": {
+            "coverage": "complete",
+            "strip_visible": true,
+            "detected_slots": 3,
+            "unidentified_slots": 0,
+            "duplicate_ids": [],
+            "blocked": false
+          },
+          "kitchen/overview/fridge_closed.jpg": {
+            "coverage": "complete",
+            "strip_visible": true,
+            "detected_slots": 2,
+            "unidentified_slots": 0,
+            "duplicate_ids": [],
+            "blocked": false
+          },
+          "living_room/aquarium/three_chips_in_inventory.jpg": {
+            "coverage": "complete",
+            "strip_visible": true,
+            "detected_slots": 5,
+            "unidentified_slots": 1,
+            "duplicate_ids": [],
+            "blocked": true
+          }
+        }
+      },
+      "withheld_reference_accepts": {
+        "numerator": 0,
+        "denominator": 10,
+        "rate": 0.0
+      }
+    }
+  },
+  "fixture_appearance_counts": {
+    "bent_pry_tool": 3,
+    "bottle": 40,
+    "chair_leg": 7,
+    "chess_piece": 4,
+    "colored_chips": 20,
+    "fuse": 3,
+    "green_gloves": 3,
+    "key": 2,
+    "magnet": 1,
+    "match": 37,
+    "paper": 13,
+    "rope": 20,
+    "unidentified": 4
+  },
+  "fixture_inventory_coverage": {
+    "complete": 42,
+    "partial": 4,
+    "occluded": 4
+  },
+  "unidentified_fixture_slots": [
+    {
+      "image": "kitchen/microwave/door_open_turntable_visible.jpg",
+      "slot_index": 5,
+      "appearance": "blue icon"
+    },
+    {
+      "image": "kitchen/refrigerator/freezer_open_empty_tray.jpg",
+      "slot_index": 5,
+      "appearance": "blue icon"
+    },
+    {
+      "image": "living_room/fuse_panel/cover_open_unknown_item.jpg",
+      "slot_index": 0,
+      "appearance": "dark irregular icon with a thin gold shaft"
+    },
+    {
+      "image": "living_room/overview/magnet_on_rope_pickup.jpg",
+      "slot_index": 2,
+      "appearance": "horseshoe magnet-shaped icon with a plus marker"
+    }
+  ],
+  "chip_stack_counts": {
+    "1": 6,
+    "2": 1,
+    "3": 6,
+    "4": 6,
+    "5": 1
+  }
+}

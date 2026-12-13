@@ -7,6 +7,7 @@ Before each action the planned move is printed and the agent waits:
     Enter  run it            s  skip it (the skill gives up; the router re-plans)
     w      wait: take a new screenshot instead (e.g. after closing an ad by hand)
     a      run this and every later action without asking      q  quit the run cleanly
+    d      the level is solved (you see the win screen): end the run and count it as solved
 
 Every decision is written to the run log, so a supervised run can be read back like any other.
 """
@@ -25,10 +26,11 @@ class Decision(str, Enum):
     SKIP = "skip"
     WAIT = "wait"
     QUIT = "quit"
+    DONE = "done"            # a person saw the level being solved
 
 
-_KEYS = {"": Decision.RUN, "s": Decision.SKIP, "w": Decision.WAIT, "q": Decision.QUIT}
-_PROMPT = "  [Enter] run  [s] skip  [w] new screenshot  [a] run all  [q] quit > "
+_KEYS = {"": Decision.RUN, "s": Decision.SKIP, "w": Decision.WAIT, "q": Decision.QUIT, "d": Decision.DONE}
+_PROMPT = "  [Enter] run  [s] skip  [w] new screenshot  [a] run all  [d] level solved  [q] quit > "
 
 
 def describe_target(action: Action, obs: Observation) -> str:
@@ -68,4 +70,18 @@ class StepSupervisor:
                 return Decision.RUN
             if key in _KEYS:
                 return _KEYS[key]
-            self.say("  ? use Enter, s, w, a or q")
+            self.say("  ? use Enter, s, w, a, d or q")
+
+
+def ask_if_solved(reason: str, ask: Callable[[str], str] = input, say: Callable[[str], None] = print) -> bool:
+    """End-of-run question for real devices, which cannot tell that the level was won."""
+    say(f"\nThe run ended ({reason}).")
+    while True:
+        try:
+            answer = ask("Was the level solved on the phone? [y/n] > ").strip().lower()
+        except EOFError:
+            return False
+        if answer in ("y", "yes"):
+            return True
+        if answer in ("n", "no"):
+            return False
