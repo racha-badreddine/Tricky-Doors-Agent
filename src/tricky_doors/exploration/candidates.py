@@ -1,0 +1,151 @@
+"""Ranked (item, target) pairs across every discovered scene (Member 3, issue #53).
+
+``candidate_pairs`` answers "which inventory item should be tried on which hotspot, and where?".
+Investigate-style skills (M4's ``investigate`` or M3's ``investigate_v2``) consume the list.
+
+Score = ``scoring.pair_score`` (looks locked) + ``locked_bonus`` (state is "locked")
+        + ``affinity_bonus`` (item name fits the target, see ``affinity``)
+        - ``distance_penalty`` * scene hops (``frontier.scene_distances``; with ``infer_back`` an
+          untried back control is assumed to return to the scene we came from).
+
+Targets in other scenes are only offered when they fit the item or look locked; an unrelated
+hotspot far away is not worth walking to (exploring the new room comes first).
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from typing import Any
+
+from tricky_doors.contracts.observation import Hotspot
+from tricky_doors.memory.world_model import WorldModel
+
+from .frontier import scene_distances
+from .scoring import DEFAULTS as EXPLORE_DEFAULTS
+from .scoring import is_back, is_blocked, pair_score
+
+# Item word -> target words. Guessed from the World 01 label fixtures (inventory ids and
+# scene / object names); none of these pairs is a verified solution step.
+DEFAULT_AFFINITY: dict[str, list[str]] = {
+    "key": ["door", "lock", "keyhole", "safe", "padlock"],
+    "match": ["fireplace", "grate", "firebox", "candle", "stove"],
+    "paper": ["fireplace", "grate", "firebox"],
+    "fuse": ["fuse panel", "fuse", "wiring", "socket"],
+    "magnet": ["aquarium", "tank"],
+    "rope": ["aquarium", "tank", "picture", "magnet"],
+    "chair leg": ["fireplace", "grate"],
+    "pry tool": ["window", "lid", "cover", "grate", "recess"],
+    "chess piece": ["chessboard", "chess", "board"],
+    "chip": ["chip board", "socket", "slot", "recess"],
+    "chips": ["chip board", "socket", "slot", "recess"],
+    "bottle": ["faucet", "sink", "aquarium"],
+    "gloves": ["fireplace", "grate", "bin"],
+}
+
+DEFAULTS: dict[str, Any] = {
+    "affinity": DEFAULT_AFFINITY,
+    "affinity_bonus": 1.0,      # item fits the target (see DEFAULT_AFFINITY); no fit stays neutral (0)
+    "locked_bonus": 0.5,        # hotspot.state == "locked"
+    "distance_penalty": 0.25,   # per scene hop from the current scene
+    "min_score": 0.5,           # candidates below this are dropped
+    "infer_back": True,         # untried back controls count as the way back (navigation.inferred_back_edges)
+    "blocked_keywords": list(EXPLORE_DEFAULTS["blocked_keywords"]),   # never a target (scoring.is_blocked)
+}
+
+_SPLIT = re.compile(r"[\s_\-]+")
+
+
+@dataclass(frozen=True)
+class Candidate:
+    score: float        # higher = try sooner
+    item: str           # inventory item id
+    scene_id: str       # scene of the target (may differ from the current scene)
+    target_id: str      # hotspot id in that scene
+    distance: int       # scene hops from the current scene (0 = here)
+    reason: str         # score breakdown, for logs and LLM prompts
+
+
+def candidate_options(options: Mapping[str, Any] | None = None) -> dict[str, Any]:
+    """Merge options over ``DEFAULTS``; an ``affinity`` table given in options replaces the default."""
+    out = {k: (dict(v) if isinstance(v, dict) else v) for k, v in DEFAULTS.items()}
+    out.update(options or {})
+    return out
+
+
+def tokens(text: str | None) -> list[str]:
+    """Lower-case tokens split on whitespace, ``_`` and ``-``."""
+    return [t for t in _SPLIT.split((text or "").casefold()) if t]
+
+
+def has_phrase(haystack: Sequence[str], phrase: str) -> bool:
+    """``phrase``'s tokens appear as a consecutive run in ``haystack`` (whole tokens only)."""
+    needle = tokens(phrase)
+    n = len(needle)
+    return n > 0 and any(list(haystack[i:i + n]) == needle for i in range(len(haystack) - n + 1))
+
+
+def affinity_match(item: str, h: Hotspot, table: Mapping[str, Sequence[str]]) -> tuple[str, str] | None:
+    """First ``(item_word, target_word)`` of ``table`` that fits; ``None`` = no known fit.
+
+    The target is matched on kind, label and id, so it still works when kind is ``unknown``.
+    """
+    item_toks = tokens(item)
+    target_toks = tokens(f"{h.kind} {h.label or ''} {h.id}")
+    for item_word, targets in table.items():
+        if not has_phrase(item_toks, item_word):
+            continue
+        for target_word in targets:
+            if has_phrase(target_toks, target_word):
+                return item_word, target_word
+    return None
+
+
+def candidate_pairs(
+    world: WorldModel, limit: int = 10, options: Mapping[str, Any] | None = None,
+) -> list[Candidate]:
+    """Best ``limit`` (item, hotspot) pairs over every discovered scene, best first.
+
+    Dropped: blocked hotspots, back controls and ``ui``, ``pair_score == 0`` (already opened / gave something / moved us),
+    pairs ``world.pair_retry_allowed`` refuses, unreachable scenes, targets in other scenes with
+    neither an affinity nor a "locked" state, and totals below ``min_score``.
+    Ties keep (distance, discovery order), so the result is deterministic.
+    """
+    opts = candidate_options(options)
+    here = world.scene_id or ""
+    dist = scene_distances(world, here, infer_back=bool(opts["infer_back"]))
+    out: list[Candidate] = []
+    for item in world.inventory:
+        for sid in world.state.scenes:
+            d = dist.get(sid)
+            if d is None:
+                continue
+            for h in world.hotspots(sid):
+                if is_blocked(h, opts) or is_back(h) or h.kind == "ui":
+                    continue            # never a target: menus/shops, back controls, other ui
+                base = pair_score(world, sid, item, h)
+                if base <= 0:
+                    continue
+                locked = (h.state or "").casefold() == "locked"
+                fit = affinity_match(item, h, opts["affinity"])
+                if d > 0 and not (fit or locked):
+                    continue
+                if not world.pair_retry_allowed(item, h, scene_id=sid):
+                    continue
+                parts = [f"pair {base:.2f}"]
+                score = base
+                if locked:
+                    score += float(opts["locked_bonus"])
+                    parts.append(f"locked {float(opts['locked_bonus']):.2f}")
+                if fit:
+                    score += float(opts["affinity_bonus"])
+                    parts.append(f"affinity {fit[0]}~{fit[1]} {float(opts['affinity_bonus']):.2f}")
+                if d:
+                    score -= float(opts["distance_penalty"]) * d
+                    parts.append(f"- distance {d}x{float(opts['distance_penalty']):.2f}")
+                if score < float(opts["min_score"]):
+                    continue
+                out.append(Candidate(round(score, 6), item, sid, h.id, d, " + ".join(parts).replace("+ -", "-")))
+    out.sort(key=lambda c: (-c.score, c.distance))
+    return out[:max(0, limit)]
