@@ -294,7 +294,7 @@ def test_failed_frame_keeps_earlier_predictions_and_failure_checkpoint(tools, da
 
 
 def test_experiment_notebook_has_twelve_compilable_clean_steps():
-    notebook = json.loads((ROOT / "docs/perception/experiments/world01_experiments_colab.ipynb").read_bytes())
+    notebook = json.loads((ROOT / "notebooks/world01_experiments_colab.ipynb").read_bytes())
     code = [cell for cell in notebook["cells"] if cell["cell_type"] == "code"]
     assert len(code) == 12
     for cell in code:

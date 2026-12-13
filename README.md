@@ -46,6 +46,7 @@ Local and free LLMs (Ollama, Groq, OpenRouter, Gemini) need no extra: see `confi
 | reuse knowledge after a reset          | `memory.path` + `save_on_end` / `load_on_start` (see `tests/integration`)                 |
 
 See [docs/README.md](docs/README.md) for the architecture, the contracts between members and the perception docs.
+Colab notebooks (perception server for phone runs, World 01 experiments) are in `notebooks/`.
 
 ## Who owns what
 

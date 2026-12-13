@@ -18,7 +18,7 @@ Updated, v1 and v2 mask the bottom sixth, the top-right currency area and detect
 
 ## What to upload
 
-Open [world01_experiments_colab.ipynb](world01_experiments_colab.ipynb). Upload `runs/world01-experiments-input-colab-v2.zip` and the original November 22 archive, `world01-qwen-dino-results.zip`, from Downloads. The original archive has SHA-256 `4d552a0677f40c4227e297fb1c560b067e2dc7ca5778beb0df3b60a12e93988d`. The source bundle contains the tracked code and fixtures from Git HEAD and identifies that commit. The notebook installs `.[vision,qwen-dino]`, including OpenCV for puzzle extraction and Transformers 4.57.3 for Qwen, DINO and SAM.
+Open [world01_experiments_colab.ipynb](../../../notebooks/world01_experiments_colab.ipynb). Upload `runs/world01-experiments-input-colab-v2.zip` and the original November 22 archive, `world01-qwen-dino-results.zip`, from Downloads. The original archive has SHA-256 `4d552a0677f40c4227e297fb1c560b067e2dc7ca5778beb0df3b60a12e93988d`. The source bundle contains the tracked code and fixtures from Git HEAD and identifies that commit. The notebook installs `.[vision,qwen-dino]`, including OpenCV for puzzle extraction and Transformers 4.57.3 for Qwen, DINO and SAM.
 
 To create a bundle from a later committed revision, run from the repository root with local development dependencies installed and a new output path.
 
