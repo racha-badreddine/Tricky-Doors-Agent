@@ -3,6 +3,8 @@
 import json
 import threading
 from http.server import HTTPServer
+from pathlib import Path
+from unittest.mock import Mock
 
 import pytest
 
@@ -44,8 +46,8 @@ class FakeModel:
 def server():
     started = []
 
-    def start(fail=False):
-        service = PerceptionService(lambda: FakeModel(fail), TOKEN, "fake")
+    def start(fail=False, factory=None):
+        service = PerceptionService(factory or (lambda: FakeModel(fail)), TOKEN, "test")
         httpd = HTTPServer(("127.0.0.1", 0), make_handler(service))
         threading.Thread(target=httpd.serve_forever, daemon=True).start()
         started.append(httpd)
@@ -62,6 +64,7 @@ def test_observation_round_trip(server):
     obs = client.observe(b"\x89PNG fake screenshot", 7)
     assert obs.scene_id == "room" and [h.id for h in obs.hotspots] == ["drawer", "lamp"] and obs.step == 7
     assert service.perceiver.seen == [(20, 7)] and client.last_seconds is not None
+    assert client.last_prediction_reuse is None
     assert client.health()["requests"] == 1
 
 
@@ -74,6 +77,36 @@ def test_first_frame_resets_identities_but_keeps_the_models(server):
     client.observe(b"b", 1)
     assert service.perceiver is first                     # reset only once per run
     assert first.pipeline is loaded                       # models were not reloaded
+
+
+def test_remote_model_reuse_records_hit_and_clears_on_session_reset(server, monkeypatch):
+    pytest.importorskip("cv2")
+    pytest.importorskip("numpy")
+    from tricky_doors.perception.model_backend import Detection
+    from tricky_doors.perception.model_observe import ModelPerceiver
+    from tricky_doors.perception.scene_analysis import SceneAnalysis
+
+    service, url = server(factory=lambda: ModelPerceiver(prediction_reuse="exact"))
+    loaded = service.perceiver.pipeline
+    monkeypatch.setattr(loaded.analyzer, "analyze", Mock(return_value=SceneAnalysis(
+        scene_description="A room with a door", view_type="room", foreground_objects=["door"],
+    )))
+    monkeypatch.setattr(loaded.grounder, "ground",
+                        Mock(return_value=(Detection("door", (400, 200, 600, 400), 0.9, "door"),)))
+    frame = Path(__file__).resolve().parents[2] / "fixtures/screenshots/world01/kitchen/overview/fridge_closed.jpg"
+    client = RemotePerceiver(url=url, token=TOKEN)
+    first = client.observe(frame, 0)
+    assert client.last_prediction_reuse["reason"] == "empty_cache"
+    assert client.observe(frame, 1) == first.model_copy(update={"step": 1})
+    assert client.last_prediction_reuse["outcome"] == "hit"
+    assert client.last_prediction_reuse["pipeline_seconds"] == 0
+    assert loaded.analyzer.analyze.call_count == loaded.grounder.ground.call_count == 1
+    new_client = RemotePerceiver(url=url, token=TOKEN)
+    after_reset = new_client.observe(frame, 0)
+    assert service.perceiver.pipeline is loaded
+    assert after_reset.scene_id != first.scene_id and after_reset.hotspots == first.hotspots
+    assert new_client.last_prediction_reuse["reason"] == "empty_cache"
+    assert loaded.analyzer.analyze.call_count == loaded.grounder.ground.call_count == 2
 
 
 def test_wrong_token_and_unreachable_server(server):
@@ -136,8 +169,6 @@ def test_server_needs_a_real_perceiver_config(cfg_path):
 
 
 def test_colab_notebook_is_valid_and_its_paths_exist():
-    from pathlib import Path
-
     root = Path(__file__).resolve().parents[2]
     nb = json.loads((root / "notebooks/colab_perception_server.ipynb").read_text(encoding="utf-8"))
     source = "".join("".join(c["source"]) for c in nb["cells"])

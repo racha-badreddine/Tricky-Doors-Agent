@@ -37,6 +37,17 @@ Callers can opt into persistent hotspot association by supplying explicit histor
 
 For a missed target, uncertain box, or reinspection candidate, call `ModelPerceiver.inspect_target` with a current screenshot and typed request. It shares the grounding backend and returns separate fresh evidence for the caller. [Targeted world-object inspection](targeted-inspection.md)
 
+## Prediction reuse
+
+Set `perception.options.prediction_reuse` in `configs/model_perception.yaml` to `"exact"` or `"near"`. The default `"off"` keeps the always-infer baseline available for comparison. With remote perception, set the option on the model server.
+
+- Exact reuse requires the same current scene ID, screenshot dimensions, and decoded RGB pixels as the last inferred frame. Near reuse additionally accepts up to two intensity levels of difference in each 8-bit channel at every pixel. The comparison covers the full screenshot at native resolution, including the HUD. Puzzle views, close-ups, provisional scenes, and room predictions with puzzle or grid evidence require pixel equality.
+- A hit skips Qwen and Grounding DINO and retains the inferred world hotspot IDs, labels, and boxes. Each frame still goes through scene resolution, HUD and inventory detection, inventory assignment, and puzzle extraction as applicable. Changes to HUD masks or history-based world hotspot IDs force fresh inference.
+- A hit leaves the inferred reference frame unchanged. A successful miss replaces it, a failed observation discards it, and a new identity session starts with an empty cache. The cache lives in memory for one model perceiver instance.
+- Run recorder observation JSON and remote observation responses include a `prediction_reuse` record with the outcome, reason, check time, pipeline time, and total time inside the model perceiver. Times are in seconds and pipeline time is zero on hits. Direct callers can read `last_prediction_reuse`.
+
+The near threshold favors misses. HUD animations, compression changes, and any larger single-pixel difference trigger inference. Changes within two intensity levels per channel can still pass in an eligible room. Fixture tests exercise the gates with mocked model backends. Real-device hit rates and GPU latency savings remain to be measured.
+
 ## Manually enrolled evaluation
 
 Set `identity_mode: manual`, or continue using a legacy configuration with `scene_registry` or `inventory_templates`. This mode uses `SceneIdentifier` references and the existing RGB template or `phash` recognizer. In this mode, an unresolved scene, hidden strip, unknown item, or duplicate ID still causes abstention. The historical Observation smoke script explicitly selects manual mode. The standalone model predictions and frozen November evaluation retain their original format and scores.

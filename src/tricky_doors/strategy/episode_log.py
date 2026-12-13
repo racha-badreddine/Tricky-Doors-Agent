@@ -27,7 +27,7 @@ class EpisodeLog:
                 f.write(json.dumps(record, default=str) + "\n")
 
     # Hooks the agent calls on every log; a plain EpisodeLog keeps nothing extra.
-    def observation(self, frame: Any, obs: Any, seconds: float) -> str | None:
+    def observation(self, frame: Any, obs: Any, seconds: float, *, prediction_reuse: dict | None = None) -> str | None:
         return None
 
     def failure(self, frame: Any, error: str, seconds: float, step: int, attempt: int) -> str | None:
@@ -66,11 +66,13 @@ class RunRecorder(EpisodeLog):
             run_dir = base.with_name(f"{base.name}-{n}")
         return cls(run_dir, config, save_frames)
 
-    def observation(self, frame: Any, obs: Any, seconds: float) -> str:
+    def observation(self, frame: Any, obs: Any, seconds: float, *, prediction_reuse: dict | None = None) -> str:
         """Save one perceived screenshot and its observation; returns the id used in steps.jsonl."""
         ref = f"obs_{self._count:04d}"
         self._count += 1
         record: dict[str, Any] = {"id": ref, "perception_seconds": round(seconds, 4)}
+        if prediction_reuse is not None:
+            record["prediction_reuse"] = prediction_reuse
         if self.save_frames:
             record["frame"] = self._save_frame(frame, ref)
         data = obs.model_dump(mode="json") if hasattr(obs, "model_dump") else obs

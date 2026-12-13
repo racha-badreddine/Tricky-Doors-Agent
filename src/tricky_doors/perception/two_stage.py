@@ -275,18 +275,45 @@ class TwoStagePerceiver:
                  for cell, obj in zip(layout, ordered, strict=True)]
         return {"status": "located", "panel": panel.record(), "cells": records}, [panel, *marks], panels
 
-    def predict(self, image: Image.Image) -> TwoStagePrediction:
-        """Analyze an RGB screenshot in memory, using its original pixel coordinates."""
+    def _inspect_hud(
+        self, image: Image.Image,
+    ) -> tuple[list[HudDetection], list[HudDetection], dict[str, bool], list[PixelBox]]:
         geometry = ScreenGeometry(image.size)
         if not all(geometry.contains_bbox(region) for region in self.fixed_ui_regions):
             raise ValueError("fixed UI regions must be nonempty boxes inside the screenshot")
+        with self.stage("hud_inventory"):
+            ui, inventory, visibility = inspect_hud(image)
+        masks = list(dict.fromkeys((*self.fixed_ui_regions, *(obj.bbox for obj in ui))))
+        return ui, inventory, visibility, masks
+
+    def _hud_records(
+        self, image: Image.Image, ui: list[HudDetection], inventory: list[HudDetection],
+        visibility: dict[str, bool], masks: list[PixelBox],
+    ) -> dict:
+        with self.stage("hud_inventory"):
+            return {
+                "ui_detections": [obj.record() for obj in ui],
+                "ui_visibility": visibility,
+                "inventory_detections": inventory_records(image, inventory, self.inventory_recognizer),
+                "excluded_ui_regions": masks,
+            }
+
+    def refresh_hud(self, image: Image.Image, prediction: TwoStagePrediction) -> TwoStagePrediction | None:
+        """Read current HUD and inventory if the world prediction's masks still apply."""
+        ui, inventory, visibility, masks = self._inspect_hud(image)
+        if masks != prediction.records["excluded_ui_regions"] or ui != prediction.ui:
+            return None
+        records = {**prediction.records, **self._hud_records(image, ui, inventory, visibility, masks)}
+        return replace(prediction, records=records, ui=ui, inventory=inventory)
+
+    def predict(self, image: Image.Image) -> TwoStagePrediction:
+        """Analyze an RGB screenshot in memory, using its original pixel coordinates."""
+        geometry = ScreenGeometry(image.size)
+        ui, inventory, ui_visibility, masks = self._inspect_hud(image)
         with self.stage("qwen"):
             scene = self.analyzer.analyze(image)
         focus = _focus(scene, geometry)
         ui_prompts = _phrases(scene.ui_objects)
-        with self.stage("hud_inventory"):
-            ui, inventory, ui_visibility = inspect_hud(image)
-        masks = list(dict.fromkeys((*self.fixed_ui_regions, *(obj.bbox for obj in ui))))
         with self.stage("image_preprocessing"):
             world = _masked_world(image, masks)
         clear_of_ui = _hud_clearance(image.size, masks)
@@ -366,8 +393,6 @@ class TwoStagePerceiver:
         grounding_scope = "foreground_crop" if scope else "full_frame"
         if focus is None:
             grounding_scope = "foreground_prompts_full_frame" if world_prompts else "unresolved"
-        with self.stage("hud_inventory"):
-            recognized_inventory = inventory_records(image, inventory, self.inventory_recognizer)
         result = {
             "analyzer": {"model": self.analyzer.model_id, "revision": self.analyzer.revision},
             "grounder": {"model": self.grounder.model_id, "revision": self.grounder.revision},
@@ -376,10 +401,7 @@ class TwoStagePerceiver:
             "foreground_bbox": focus,
             "grounding_scope": grounding_scope,
             "detections": [obj.record() for obj in detections],
-            "ui_detections": [obj.record() for obj in ui],
-            "ui_visibility": ui_visibility,
-            "inventory_detections": recognized_inventory,
-            "excluded_ui_regions": masks,
+            **self._hud_records(image, ui, inventory, ui_visibility, masks),
             "grounding_prompts": world_prompts,
             "small_object_candidates": candidate_audit,
             "duplicates_removed": removed + prior_count - len(detections),

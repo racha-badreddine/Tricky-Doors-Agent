@@ -22,3 +22,4 @@ perception:
     inventory_method: phash
     device: auto
     visual_tokens: 640
+    prediction_reuse: "off"  # "off", "exact", or "near". Set on the model host.

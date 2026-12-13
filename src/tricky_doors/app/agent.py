@@ -76,7 +76,9 @@ class Agent:
                 if self.cfg.run.perception_retry_wait_s > 0:
                     time.sleep(self.cfg.run.perception_retry_wait_s)
                 continue
-            self.obs_ref = self.log.observation(frame, obs, time.monotonic() - t0)
+            reuse = getattr(self.p.perceiver, "last_prediction_reuse", None)
+            metadata = {"prediction_reuse": reuse} if reuse is not None else {}
+            self.obs_ref = self.log.observation(frame, obs, time.monotonic() - t0, **metadata)
             return obs, frame_size(frame)
         raise AssertionError("unreachable")
 

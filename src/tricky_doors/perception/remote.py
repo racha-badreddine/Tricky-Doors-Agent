@@ -61,7 +61,10 @@ class PerceptionService:
         self.requests += 1
         t0 = time.monotonic()
         obs = self.perceiver.observe(image, step)
-        return {"observation": obs.model_dump(mode="json"), "seconds": round(time.monotonic() - t0, 3)}
+        result = {"observation": obs.model_dump(mode="json"), "seconds": round(time.monotonic() - t0, 3)}
+        if (reuse := getattr(self.perceiver, "last_prediction_reuse", None)) is not None:
+            result["prediction_reuse"] = reuse
+        return result
 
 
 def make_handler(service: PerceptionService) -> type[BaseHTTPRequestHandler]:
@@ -161,6 +164,7 @@ class RemotePerceiver:
         self.timeout, self.reset_on_start = timeout, reset_on_start
         self._started = False
         self.last_seconds: float | None = None      # model time on the server for the last frame
+        self.last_prediction_reuse: dict[str, str | float] | None = None
 
     def _request(self, method: str, path: str, body: bytes | None = None) -> dict[str, Any]:
         headers = {"X-Token": self.token, "Content-Type": "application/octet-stream"}
@@ -181,6 +185,7 @@ class RemotePerceiver:
         return self._request("GET", "/health")
 
     def observe(self, frame: Any, step: int) -> Observation:
+        self.last_prediction_reuse = None
         if not self.token:
             raise RemotePerceptionError(f"no token: set the {TOKEN_ENV} environment variable (printed by the server)")
         if self.reset_on_start and not self._started:
@@ -188,6 +193,7 @@ class RemotePerceiver:
         self._started = True
         data = self._request("POST", f"/observe?step={step}", _frame_bytes(frame))
         self.last_seconds = data.get("seconds")
+        self.last_prediction_reuse = data.get("prediction_reuse")
         return Observation.model_validate(data["observation"])
 
 
