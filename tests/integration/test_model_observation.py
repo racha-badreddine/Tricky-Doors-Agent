@@ -1,4 +1,5 @@
 from pathlib import Path
+from unittest.mock import patch
 
 import pytest
 from PIL import Image
@@ -246,7 +247,15 @@ def test_agent_loop_consumes_observation_on_replay(adapter, model_config, tmp_pa
 
 
 def test_model_config_check(adapter, cfg_path, capsys):
-    assert main(["--config", cfg_path("model_perception"), "--check"]) == 0
+    perceiver_type = adapter.ModelPerceiver
+    with patch.object(perceiver_type, "__init__", autospec=True, side_effect=perceiver_type.__init__) as constructor:
+        assert main(["--config", cfg_path("model_perception"), "--check"]) == 0
+
+    constructor.assert_called_once()
+    options = constructor.call_args.kwargs
+    assert options["identity_mode"] is None
+    assert options["identity_session_path"] is None
+    assert options["resume_identity_session"] is False
     assert "perceiver: qwen_dino" in capsys.readouterr().out
 
 

@@ -5,9 +5,6 @@ name: model_perception
 device:
   kind: android
   options:
-    identity_mode: null  # Online unless legacy reference options are supplied.
-    identity_session_path: null  # Set a unique path to checkpoint one exploration.
-    resume_identity_session: false  # Enable only to continue that same exploration.
     _replace: true
     serial: null
     package: null
@@ -17,6 +14,9 @@ plugins: [tricky_doors.perception.model_observe]
 perception:
   kind: qwen_dino
   options:
+    identity_mode: null  # Online unless legacy reference options are supplied.
+    identity_session_path: null  # Set a unique path to checkpoint one exploration.
+    resume_identity_session: false  # Enable only to continue that same exploration.
     scene_registry: null
     inventory_templates: {}
     inventory_method: phash
