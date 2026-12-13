@@ -1,20 +1,64 @@
-"""Execute-and-verify (Member 5): compare observations before/after an action -> Feedback."""
+"""Execute-and-verify (Member 5): compare observations before/after an action -> Feedback.
+
+Hotspots are compared as objects, not as ids: real perception can give the same object a new
+``hotspot_<hash>`` id between two frames. Hotspots with the same id are paired first (as before);
+the rest are paired by box overlap (IoU >= ``MATCH_IOU``, best overlap first). The screen changed if
+a paired hotspot changed ``state``, or a hotspot appeared / disappeared (no partner on the other side).
+"""
 
 from __future__ import annotations
 
 from tricky_doors.contracts.actions import Action
 from tricky_doors.contracts.feedback import Feedback
-from tricky_doors.contracts.observation import Observation
+from tricky_doors.contracts.observation import Hotspot, Observation
+
+MATCH_IOU = 0.5     # a hotspot with a new id overlapping an old one this much is the same object
+
+
+def _iou(a: tuple[int, int, int, int], b: tuple[int, int, int, int]) -> float:
+    ix = max(0, min(a[2], b[2]) - max(a[0], b[0]))
+    iy = max(0, min(a[3], b[3]) - max(a[1], b[1]))
+    inter = ix * iy
+    union = (a[2] - a[0]) * (a[3] - a[1]) + (b[2] - b[0]) * (b[3] - b[1]) - inter
+    return inter / union if union > 0 else 0.0
+
+
+def hotspots_changed(before: list[Hotspot], after: list[Hotspot], min_iou: float = MATCH_IOU) -> bool:
+    """True if any object appeared, disappeared or changed state (ids may differ for the same object)."""
+    left, right = list(before), list(after)
+    pairs: list[tuple[Hotspot, Hotspot]] = []
+    for b in list(left):                                   # 1. same id: same object
+        a = next((h for h in right if h.id == b.id), None)
+        if a is not None:
+            pairs.append((b, a))
+            left.remove(b)
+            right.remove(a)
+    overlaps = sorted(                                     # 2. new id: best box overlap first
+        ((_iou(b.bbox, a.bbox), i, j) for i, b in enumerate(left) for j, a in enumerate(right)),
+        key=lambda t: (-t[0], t[1], t[2]),
+    )
+    used_l: set[int] = set()
+    used_r: set[int] = set()
+    for score, i, j in overlaps:
+        if score < min_iou:
+            break
+        if i in used_l or j in used_r:
+            continue
+        used_l.add(i)
+        used_r.add(j)
+        pairs.append((left[i], right[j]))
+    if len(used_l) < len(left) or len(used_r) < len(right):
+        return True                                        # appeared / disappeared
+    return any(b.state != a.state for b, a in pairs)
 
 
 def build_feedback(step: int, action: Action, before: Observation, after: Observation) -> Feedback:
     inv_b = {i.id for i in before.inventory}
     inv_a = {i.id for i in after.inventory}
-    hs_b = {(h.id, h.state) for h in before.hotspots}
-    hs_a = {(h.id, h.state) for h in after.hotspots}
     gained, lost = sorted(inv_a - inv_b), sorted(inv_b - inv_a)
     changed = bool(
-        before.scene_id != after.scene_id or gained or lost or hs_b != hs_a or after.puzzle_kind != before.puzzle_kind
+        before.scene_id != after.scene_id or gained or lost
+        or hotspots_changed(before.hotspots, after.hotspots) or after.puzzle_kind != before.puzzle_kind
     )
     return Feedback(
         step=step,
