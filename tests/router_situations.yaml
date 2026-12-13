@@ -19,9 +19,9 @@
   puzzle_state: {n: 4, cell_xy: {"0,0": [1, 1]}}
   expected: solve_puzzle
 
-- name: puzzle_without_solver_falls_back
+- name: puzzle_without_solver_is_left
   scene: puzzle_room
   hotspots: [panel]
-  puzzle_kind: timing_game
+  puzzle_kind: timing_game          # no solver registered: leave it instead of tapping around
   puzzle_state: {}
-  expected: explore
+  expected: leave_puzzle

@@ -11,6 +11,7 @@ DESCRIPTIONS: dict[str, str] = {
     "plan_dependency": "follow a plan built from verified facts: fetch the item that opens a known lock, then use it",
     "solve_puzzle": "solve the open mini-game (board puzzle) with an exact solver",
     "enter_code": "type a code read from a clue on the visible keypad",
+    "leave_puzzle": "leave a puzzle the agent cannot solve (no solver, or its board was not read)",
     "llm_direct": "let the language model pick an object to tap directly",
 }
 

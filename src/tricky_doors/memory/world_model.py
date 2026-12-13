@@ -119,6 +119,8 @@ class WorldModel:
             rec = s.scenes[obs.scene_id] = SceneRecord(id=obs.scene_id, first_step=obs.step)
         rec.visits += 1
         rec.hotspots = {h.id: h for h in obs.hotspots}
+        rec.puzzle_kind = obs.puzzle_kind
+        rec.puzzle_board = bool(obs.puzzle_kind and obs.puzzle_state and "cell_xy" in obs.puzzle_state)
         for h in obs.hotspots:
             hist = rec.boxes.setdefault(h.id, BoxHistory())
             if not hist.recent or hist.recent[-1] != h.bbox:
@@ -294,6 +296,11 @@ class WorldModel:
 
     def transition(self, scene_id: str, hotspot_id: str) -> str | None:
         return self.state.transitions.get(ids.target_key(scene_id, hotspot_id))
+
+    def scene_puzzle(self, scene_id: str) -> tuple[str | None, bool]:
+        """(puzzle kind, board read?) for a scene, as last seen; (None, False) if it is not a puzzle."""
+        rec = self.state.scenes.get(scene_id)
+        return (rec.puzzle_kind, rec.puzzle_board) if rec else (None, False)
 
     def scene_graph(self) -> dict[str, set[str]]:
         g: dict[str, set[str]] = {sid: set() for sid in self.state.scenes}

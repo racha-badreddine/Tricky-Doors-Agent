@@ -25,6 +25,8 @@ class SceneRecord(BaseModel):
     boxes: dict[str, BoxHistory] = Field(default_factory=dict)   # hotspot id -> history (survives hiding)
     visits: int = 0
     first_step: int = 0
+    puzzle_kind: str | None = None      # puzzle shown in this scene when last seen (None = not a puzzle)
+    puzzle_board: bool = False          # ... and whether a board (puzzle_state with cell_xy) was read
 
 
 class Attempt(BaseModel):
