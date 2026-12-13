@@ -21,6 +21,10 @@ skills:                      # only listed skills are enabled; options go to the
     attempt_penalty: 0.6       # per tap already made on the hotspot
     leave_penalty: 1.5         # back / known scene change while the scene has untried hotspots
     ui_penalty: 3.0            # non-back ui hotspots go last
+    hud_overlap: 0.2           # share of a hotspot's box on one HUD control that makes it HUD (exploration/hud.py)
+    hud_strip_labels: [menu, hint, back]   # controls of the bottom HUD row
+    hud_strip_min_controls: 2  # fewer controls in one row: no strip rule
+    hud_strip_margin: 0        # px above the row that still count as strip
     retry_changed_once: true   # last tap "changed" (drawer opened) -> try once more
   investigate: {min_pair_score: 0.5}
   enter_code: {}

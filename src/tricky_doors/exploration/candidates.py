@@ -23,8 +23,9 @@ from tricky_doors.contracts.observation import Hotspot
 from tricky_doors.memory.world_model import WorldModel
 
 from .frontier import scene_distances
+from .hud import HUD_DEFAULTS
 from .scoring import DEFAULTS as EXPLORE_DEFAULTS
-from .scoring import is_back, is_blocked, pair_score
+from .scoring import candidates, is_back, pair_score
 from .spatial import DEFAULT_IOU, same_object_ids
 
 # Item word -> target words. Guessed from the World 01 label fixtures (inventory ids and
@@ -54,6 +55,7 @@ DEFAULTS: dict[str, Any] = {
     "iou_threshold": DEFAULT_IOU,   # same object under an earlier id (spatial): its attempts count
     "infer_back": True,         # untried back controls count as the way back (navigation.inferred_back_edges)
     "blocked_keywords": list(EXPLORE_DEFAULTS["blocked_keywords"]),   # never a target (scoring.is_blocked)
+    **HUD_DEFAULTS,             # never a target: HUD by position (exploration.hud, via scoring.candidates)
 }
 
 _SPLIT = re.compile(r"[\s_\-]+")
@@ -110,7 +112,8 @@ def candidate_pairs(
     """Best ``limit`` (item, hotspot) pairs over every discovered scene, best first.
 
     Attempts made under an earlier id of the same object count (``spatial``, box overlap).
-    Dropped: blocked hotspots, back controls and ``ui``, ``pair_score == 0`` (already opened / gave something / moved us),
+    Dropped: blocked hotspots, HUD by position (``scoring.candidates``), back controls and ``ui``,
+    ``pair_score == 0`` (already opened / gave something / moved us),
     pairs ``world.pair_retry_allowed`` refuses, unreachable scenes, targets in other scenes with
     neither an affinity nor a "locked" state, and totals below ``min_score``.
     Ties keep (distance, discovery order), so the result is deterministic.
@@ -125,9 +128,9 @@ def candidate_pairs(
             d = dist.get(sid)
             if d is None:
                 continue
-            for h in world.hotspots(sid):
-                if is_blocked(h, opts) or is_back(h) or h.kind == "ui":
-                    continue            # never a target: menus/shops, back controls, other ui
+            for h in candidates(world, sid, opts):      # blocked and HUD-by-position removed
+                if is_back(h) or h.kind == "ui":
+                    continue            # never a target: back controls, other ui
                 # The object may have been tried under earlier ids (spatial); pair_score is per id, so
                 # combine: any 0 (opened / gave / moved / did something) wins, else the best.
                 alias_spots = [h.model_copy(update={"id": i}) for i in same_object_ids(world, sid, h, thr)]
