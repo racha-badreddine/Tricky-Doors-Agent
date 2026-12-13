@@ -82,11 +82,14 @@ def test_first_frame_resets_identities_but_keeps_the_models(server):
 def test_remote_model_reuse_records_hit_and_clears_on_session_reset(server, monkeypatch):
     pytest.importorskip("cv2")
     pytest.importorskip("numpy")
+    from PIL import Image
+
+    from tricky_doors.perception import two_stage
     from tricky_doors.perception.model_backend import Detection
     from tricky_doors.perception.model_observe import ModelPerceiver
     from tricky_doors.perception.scene_analysis import SceneAnalysis
 
-    service, url = server(factory=lambda: ModelPerceiver(prediction_reuse="exact"))
+    service, url = server(factory=lambda: ModelPerceiver(prediction_reuse="exact", inference_mode="hybrid"))
     loaded = service.perceiver.pipeline
     monkeypatch.setattr(loaded.analyzer, "analyze", Mock(return_value=SceneAnalysis(
         scene_description="A room with a door", view_type="room", foreground_objects=["door"],
@@ -97,16 +100,39 @@ def test_remote_model_reuse_records_hit_and_clears_on_session_reset(server, monk
     client = RemotePerceiver(url=url, token=TOKEN)
     first = client.observe(frame, 0)
     assert client.last_prediction_reuse["reason"] == "empty_cache"
+    assert client.last_inference["path"] == "qwen_dino"
     assert client.observe(frame, 1) == first.model_copy(update={"step": 1})
     assert client.last_prediction_reuse["outcome"] == "hit"
     assert client.last_prediction_reuse["pipeline_seconds"] == 0
+    assert client.last_inference["path"] == "cache_hit"
     assert loaded.analyzer.analyze.call_count == loaded.grounder.ground.call_count == 1
+    with Image.open(frame) as source:
+        changed = source.convert("RGB")
+    changed.putpixel((490, 260), (255, 0, 255))
+    assert client.observe(changed, 2).scene_id == first.scene_id
+    assert client.last_inference["path"] == "generic_dino"
+    assert client.last_inference["qwen_seconds"] == 0 and client.last_inference["dino_seconds"] > 0
+    assert loaded.analyzer.analyze.call_count == 1 and loaded.grounder.ground.call_count == 2
+
+    inspect_hud = two_stage.inspect_hud
+
+    def incomplete(image):
+        ui, inventory, visible = inspect_hud(image)
+        return ui, inventory, {**visible, "inventory_complete": False}
+
+    with monkeypatch.context() as patches:
+        patches.setattr(two_stage, "inspect_hud", incomplete)
+        with pytest.raises(RemotePerceptionError, match="Inventory coverage or slot geometry is incomplete"):
+            client.observe(changed, 3)
+    assert client.last_inference["path"] == "cache_hit"
+
     new_client = RemotePerceiver(url=url, token=TOKEN)
     after_reset = new_client.observe(frame, 0)
     assert service.perceiver.pipeline is loaded
     assert after_reset.scene_id != first.scene_id and after_reset.hotspots == first.hotspots
     assert new_client.last_prediction_reuse["reason"] == "empty_cache"
-    assert loaded.analyzer.analyze.call_count == loaded.grounder.ground.call_count == 2
+    assert new_client.last_inference["reason"] == "new_scene"
+    assert loaded.analyzer.analyze.call_count == 2 and loaded.grounder.ground.call_count == 3
 
 
 def test_wrong_token_and_unreachable_server(server):

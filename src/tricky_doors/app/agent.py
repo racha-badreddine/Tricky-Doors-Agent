@@ -70,7 +70,9 @@ class Agent:
                 raise PerceptionGaveUp(f"perception not implemented: {e}") from e
             except Exception as e:  # noqa: BLE001 (any perception/device error must not crash a phone run)
                 error = f"{type(e).__name__}: {e}"
-                self.log.failure(frame, error, time.monotonic() - t0, step, attempt)
+                inference = getattr(self.p.perceiver, "last_inference", None) if frame is not None else None
+                metadata = {"inference": inference} if inference is not None else {}
+                self.log.failure(frame, error, time.monotonic() - t0, step, attempt, **metadata)
                 if attempt == retries:
                     raise PerceptionGaveUp(f"{retries} failed observations in a row; last: {error}") from e
                 if self.cfg.run.perception_retry_wait_s > 0:
@@ -78,6 +80,8 @@ class Agent:
                 continue
             reuse = getattr(self.p.perceiver, "last_prediction_reuse", None)
             metadata = {"prediction_reuse": reuse} if reuse is not None else {}
+            if (inference := getattr(self.p.perceiver, "last_inference", None)) is not None:
+                metadata["inference"] = inference
             self.obs_ref = self.log.observation(frame, obs, time.monotonic() - t0, **metadata)
             return obs, frame_size(frame)
         raise AssertionError("unreachable")

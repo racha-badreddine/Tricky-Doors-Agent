@@ -23,3 +23,4 @@ perception:
     device: auto
     visual_tokens: 640
     prediction_reuse: "off"  # "off", "exact", or "near". Set on the model host.
+    inference_mode: qwen_dino  # qwen_dino or hybrid. Independent of prediction_reuse.

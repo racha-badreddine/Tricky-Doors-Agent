@@ -48,6 +48,18 @@ Set `perception.options.prediction_reuse` in `configs/model_perception.yaml` to 
 
 The near threshold favors misses. HUD animations, compression changes, and any larger single-pixel difference trigger inference. Changes within two intensity levels per channel can still pass in an eligible room. Fixture tests exercise the gates with mocked model backends. Real-device hit rates and GPU latency savings remain to be measured.
 
+## Hybrid inference
+
+Set `perception.options.inference_mode` to `hybrid` on the model host. The default `qwen_dino` uses the original two-stage pipeline on cache misses. Both modes accept any `prediction_reuse` setting. With reuse set to `"off"`, hybrid evaluates eligible known rooms on every observation. With reuse enabled, a Phase 1 cache hit skips both models before hybrid selection.
+
+Hybrid uses full inference for new and provisional scenes. For an eligible known room, it runs Grounding DINO Tiny on the current frame using the frozen World 01 v1 Colab prompts in their original order, batches of eight prompts, and box and text thresholds of 0.28 and 0.24. It uses the same resident model and processor as full inference and targeted inspection. The live HUD exclusions apply to both inference modes. [World 01 experiment protocol](experiments/world01-experiments.md)
+
+An accepted generic prediction uses only current boxes. The hotspot matcher checks fresh detections against the scene's latest successful full observation. A previous name is retained only with a clear association and current label evidence for that name. Changes outside the overlap of corroborated boxes and the current HUD masks trigger full inference. A change covering more than 12% of the screenshot outside the HUD also triggers full inference, using the existing visual locality limit.
+
+Known puzzle views, close-ups, missing references, geometry changes, insufficient or ambiguous matches, unexplained changes, and puzzle-like detections select or fall back to full inference so current puzzle semantics and extraction can run. Room references are in memory for the 16 most recently analyzed scenes and are rebuilt after reset or resume. The conservative gates can run both the generic and full passes on a single frame. Generic DINO has limited vocabulary and recall. Fixture tests cover the fallback paths, while real-device fallback frequency and speed remain to be measured.
+
+The `inference` record in run JSON and remote responses contains the selected path (`qwen_dino`, `generic_dino`, or `cache_hit`), the selection reason, any fallback reason, and wall-clock backend timings in seconds. `dino_seconds` includes all DINO calls, and `generic_dino_seconds` isolates the generic attempt. Direct callers can read `last_inference`. Cache hits record zero model time.
+
 ## Manually enrolled evaluation
 
 Set `identity_mode: manual`, or continue using a legacy configuration with `scene_registry` or `inventory_templates`. This mode uses `SceneIdentifier` references and the existing RGB template or `phash` recognizer. In this mode, an unresolved scene, hidden strip, unknown item, or duplicate ID still causes abstention. The historical Observation smoke script explicitly selects manual mode. The standalone model predictions and frozen November evaluation retain their original format and scores.

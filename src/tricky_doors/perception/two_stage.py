@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from contextlib import nullcontext
 from dataclasses import asdict, dataclass, replace
 from pathlib import Path
@@ -13,11 +13,16 @@ from tricky_doors.core.geometry import PixelBox, PixelPoint, ScreenGeometry
 
 from .demo import annotate, read_screenshot, write_artifacts
 from .grid import locate_cells
-from .grounding_dino import Grounder
+from .grounding_dino import (
+    GENERIC_V1_BOX_THRESHOLD,
+    GENERIC_V1_PROMPTS,
+    GENERIC_V1_TEXT_THRESHOLD,
+    Grounder,
+)
 from .grounding_labels import label_status
 from .hud import HudDetection, inspect_hud, is_hud_label
 from .inventory_identity import InventoryRecognizer, inventory_records
-from .model_backend import frame_bbox
+from .model_backend import Detection, frame_bbox
 from .puzzle_inspection import inspect_puzzle_type, inspect_solver_puzzle_type
 from .refinement import RefinementConfig
 from .scene_analysis import GridHint, SceneAnalysis, SceneAnalyzer
@@ -95,6 +100,24 @@ def _same_instance(a: GroundedObject, b: GroundedObject) -> bool:
     return _iou(a.bbox, b.bbox) >= 0.55 or (
         smaller >= min_size_ratio * larger and _intersection(a.bbox, b.bbox) >= 0.90 * smaller
     )
+
+
+def generic_objects(
+    guesses: Iterable[Detection], geometry: ScreenGeometry, prompts: tuple[str, ...],
+) -> list[GroundedObject]:
+    """Convert generic prompt detections using the World 01 v1 label and box rules."""
+    rows = []
+    for guess in guesses:
+        bbox = frame_bbox(guess.bbox, geometry)
+        if bbox is None:
+            continue
+        status = label_status(guess.label, guess.model_label, prompts)
+        rows.append(GroundedObject(
+            guess.label if status != "unknown" else "unknown", bbox, guess.confidence,
+            stage="generic_prompts", model_label=guess.model_label, label_status=status,
+            proposed_label=guess.label if status == "unknown" else None,
+        ))
+    return _deduplicate(rows)
 
 
 def _masked_world(image: Image.Image, masks: list[PixelBox]) -> Image.Image:
@@ -305,6 +328,31 @@ class TwoStagePerceiver:
             return None
         records = {**prediction.records, **self._hud_records(image, ui, inventory, visibility, masks)}
         return replace(prediction, records=records, ui=ui, inventory=inventory)
+
+    def predict_generic(self, image: Image.Image) -> TwoStagePrediction:
+        """Run the frozen v1 detector with the live pipeline's HUD exclusions."""
+        geometry = ScreenGeometry(image.size)
+        ui, inventory, visibility, masks = self._inspect_hud(image)
+        with self.stage("image_preprocessing"):
+            world_image = _masked_world(image, masks)
+        with self.stage("generic_dino"):
+            guesses = self.grounder.ground(
+                world_image, GENERIC_V1_PROMPTS,
+                box_threshold=GENERIC_V1_BOX_THRESHOLD, text_threshold=GENERIC_V1_TEXT_THRESHOLD,
+            )
+        clear_of_ui = _hud_clearance(image.size, masks)
+        world = [obj for obj in generic_objects(guesses, geometry, GENERIC_V1_PROMPTS)
+                 if _non_hud_label(obj) and clear_of_ui(obj)]
+        records = {
+            "analyzer": {"model": None, "revision": None},
+            "grounder": {"model": self.grounder.model_id, "revision": self.grounder.revision},
+            "view_type": "room",  # Published only after ModelPerceiver verifies room continuity.
+            "puzzle_hints": [],
+            "puzzle": {"type": "unknown", "type_evidence": []},
+            "grid_geometry": {"status": "not_requested", "cells": []},
+            **self._hud_records(image, ui, inventory, visibility, masks),
+        }
+        return TwoStagePrediction(records, world, ui, inventory, [])
 
     def predict(self, image: Image.Image) -> TwoStagePrediction:
         """Analyze an RGB screenshot in memory, using its original pixel coordinates."""

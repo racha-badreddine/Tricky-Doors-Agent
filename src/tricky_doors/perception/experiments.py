@@ -18,14 +18,13 @@ from tricky_doors.core.geometry import PixelBox, ScreenGeometry
 
 from .demo import annotate
 from .grounding_dino import GroundingDinoBackend
-from .grounding_labels import label_status
 from .hud import inspect_hud, is_hud_label
 from .inventory_identity import inventory_records
 from .model_backend import frame_bbox
 from .qwen_scene import QwenSceneAnalyzer
 from .refinement import RefinementConfig
 from .small_objects import class_key
-from .two_stage import GroundedObject, TwoStagePerceiver, _area, _deduplicate, _intersection, _iou
+from .two_stage import GroundedObject, TwoStagePerceiver, _area, _intersection, _iou, generic_objects
 
 MODES = ("updated", "v1", "v2", "v3")
 _BACKGROUND = {"room", "background", "wall", "ceiling", "floor", "scenery"}
@@ -262,18 +261,7 @@ class ExperimentPerceiver:
         with self.profiler.stage("dino"):
             guesses = self.grounder.ground(image, prompts)
         with self.profiler.stage("postprocessing"):
-            rows = []
-            for guess in guesses:
-                bbox = frame_bbox(guess.bbox, geometry)
-                if bbox is None:
-                    continue
-                status = label_status(guess.label, guess.model_label, prompts)
-                rows.append(GroundedObject(
-                    guess.label if status != "unknown" else "unknown", bbox, guess.confidence,
-                    stage="generic_prompts", model_label=guess.model_label, label_status=status,
-                    proposed_label=guess.label if status == "unknown" else None,
-                ))
-            return _deduplicate(rows)
+            return generic_objects(guesses, geometry, prompts)
 
     def _automatic(self, image: Image.Image, geometry: ScreenGeometry) -> list[GroundedObject]:
         with self.profiler.stage("class_agnostic"):

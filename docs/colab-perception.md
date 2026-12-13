@@ -33,6 +33,8 @@ The local PC only needs `pip install -e ".[dev,vision]"` and adb; no PyTorch or 
 * **Prediction reuse** can be enabled in the server's model config. The PC still sends each screenshot.
   The server returns the reuse outcome and timing with each successful observation, and a run reset clears the cache.
   [Prediction reuse settings](perception/model-observation.md#prediction-reuse)
+* **Hybrid inference** can be enabled independently in the server's model config. The response includes path and fallback reasons
+  plus Qwen and DINO timings for the run recorder. [Hybrid inference settings](perception/model-observation.md#hybrid-inference)
 * **Failures**: if the server is unreachable or perception fails, the agent retries (`run.perception_retries`), then ends
   the run cleanly with `end_reason: "perception_failed: ..."`. Nothing crashes.
 * **Colab limits**: free sessions stop after inactivity or about 12 hours, a GPU is not always available, and the tunnel

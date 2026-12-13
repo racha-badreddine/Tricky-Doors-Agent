@@ -64,6 +64,8 @@ class PerceptionService:
         result = {"observation": obs.model_dump(mode="json"), "seconds": round(time.monotonic() - t0, 3)}
         if (reuse := getattr(self.perceiver, "last_prediction_reuse", None)) is not None:
             result["prediction_reuse"] = reuse
+        if (inference := getattr(self.perceiver, "last_inference", None)) is not None:
+            result["inference"] = inference
         return result
 
 
@@ -101,6 +103,7 @@ def make_handler(service: PerceptionService) -> type[BaseHTTPRequestHandler]:
                 return self._send(404, {"error": "not found"})
             if not body:
                 return self._send(400, {"error": "empty body: send the screenshot bytes"})
+            step = None
             try:
                 step = int(parse_qs(url.query).get("step", ["0"])[0])
                 self._send(200, service.observe(body, step))
@@ -109,7 +112,10 @@ def make_handler(service: PerceptionService) -> type[BaseHTTPRequestHandler]:
                 self._send(501, {"error": f"NotImplementedError: {e}"})
             except Exception as e:  # noqa: BLE001 (report every perception failure to the client)
                 service.failures += 1
-                self._send(422, {"error": f"{type(e).__name__}: {e}"})
+                error: dict[str, Any] = {"error": f"{type(e).__name__}: {e}"}
+                if step is not None and (inference := getattr(service.perceiver, "last_inference", None)) is not None:
+                    error["inference"] = inference
+                self._send(422, error)
 
     return Handler
 
@@ -165,6 +171,7 @@ class RemotePerceiver:
         self._started = False
         self.last_seconds: float | None = None      # model time on the server for the last frame
         self.last_prediction_reuse: dict[str, str | float] | None = None
+        self.last_inference: dict[str, str | float] | None = None
 
     def _request(self, method: str, path: str, body: bytes | None = None) -> dict[str, Any]:
         headers = {"X-Token": self.token, "Content-Type": "application/octet-stream"}
@@ -174,7 +181,10 @@ class RemotePerceiver:
                 return json.loads(resp.read().decode("utf-8"))
         except urllib.error.HTTPError as e:
             try:
-                detail = json.loads(e.read().decode("utf-8")).get("error", "")
+                error = json.loads(e.read().decode("utf-8"))
+                detail = error.get("error", "")
+                if path.startswith("/observe?"):
+                    self.last_inference = error.get("inference")
             except (ValueError, OSError):
                 detail = ""
             raise RemotePerceptionError(f"server answered {e.code}: {detail or e.reason}") from e
@@ -186,6 +196,7 @@ class RemotePerceiver:
 
     def observe(self, frame: Any, step: int) -> Observation:
         self.last_prediction_reuse = None
+        self.last_inference = None
         if not self.token:
             raise RemotePerceptionError(f"no token: set the {TOKEN_ENV} environment variable (printed by the server)")
         if self.reset_on_start and not self._started:
@@ -194,6 +205,7 @@ class RemotePerceiver:
         data = self._request("POST", f"/observe?step={step}", _frame_bytes(frame))
         self.last_seconds = data.get("seconds")
         self.last_prediction_reuse = data.get("prediction_reuse")
+        self.last_inference = data.get("inference")
         return Observation.model_validate(data["observation"])
 
 
