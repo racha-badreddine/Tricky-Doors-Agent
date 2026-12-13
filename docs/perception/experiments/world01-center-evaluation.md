@@ -39,6 +39,6 @@ The archived predictions come from `world01-qwen-dino-results.zip`, SHA-256 `4d5
 python scripts/audit_perception.py "$env:USERPROFILE/Downloads/world01-qwen-dino-results.zip" --center-metrics --output runs/world01-task1.json
 ```
 
-Use a new output path for each export. The [separate Task 1 result](evaluations/world01-task1.json) contains both variants, both scopes and all per-screen counts. The original archive and historical metrics remain unchanged. The standard `scripts/evaluate_perception.py` output also reports scope totals under `world_centers` and per-screen counts under `frames.<image>.world.centers`.
+Use a new output path for each export. The [separate Task 1 result](results/world01-task1.json) contains both variants, both scopes and all per-screen counts. The original archive and historical metrics remain unchanged. The standard `scripts/evaluate_perception.py` output also reports scope totals under `world_centers` and per-screen counts under `frames.<image>.world.centers`.
 
 The [Task 5 normalization report](world01-label-normalization.md) reuses these same prediction cohorts and class-agnostic geometry pairs.

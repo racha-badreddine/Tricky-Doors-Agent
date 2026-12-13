@@ -80,4 +80,4 @@ python scripts/evaluate_inventory_identity.py --split development --output runs/
 python scripts/evaluate_inventory_identity.py --split held_out --output runs/inventory-held-out.json
 ```
 
-The [development report](evaluations/world01-inventory-development.json) and [held-out report](evaluations/world01-inventory-held-out.json) contain reference boxes, per-appearance predictions, counts and per-frame availability. These CPU-only commands use neither model inference nor the frozen November 22 prediction archive.
+The [development report](results/world01-inventory-development.json) and [held-out report](results/world01-inventory-held-out.json) contain reference boxes, per-appearance predictions, counts and per-frame availability. These CPU-only commands use neither model inference nor the frozen November 22 prediction archive.

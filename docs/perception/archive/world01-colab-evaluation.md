@@ -1,6 +1,6 @@
 # World 01 GPU evaluation
 
-For the proposal and runtime experiments, use the [new experiment notebook and runbook](world01-experiments.md). This page covers the historical workflow.
+For the proposal and runtime experiments, use the [new experiment notebook and runbook](../experiments/world01-experiments.md). This page covers the historical workflow.
 
 This page records the original evaluation procedure. For the current notebook's separate development and retrospective modes, use the [#41 follow-up procedure](perception-followup.md#resumable-colab-follow-up).
 
@@ -20,7 +20,7 @@ From the repository root, rebuild the input ZIP with the updated runner. The com
 python scripts/evaluate_world01_colab.py pack runs/world01-colab-input.zip
 ```
 
-In Colab, use **File → Upload notebook** to open `docs/world01_qwen_dino_colab.ipynb`. Choose **Runtime → Change runtime type**, select **T4 GPU** or another CUDA GPU, and connect to the hosted runtime. Keep the GPU type and runtime version consistent when resuming. [Google Colab](https://colab.research.google.com/) · [Colab FAQ](https://research.google.com/colaboratory/faq.html) · [Colab GPU setup](https://colab.research.google.com/notebooks/pro.ipynb)
+In Colab, use **File → Upload notebook** to open `docs/perception/archive/world01_qwen_dino_colab.ipynb`. Choose **Runtime → Change runtime type**, select **T4 GPU** or another CUDA GPU, and connect to the hosted runtime. Keep the GPU type and runtime version consistent when resuming. [Google Colab](https://colab.research.google.com/) · [Colab FAQ](https://research.google.com/colaboratory/faq.html) · [Colab GPU setup](https://colab.research.google.com/notebooks/pro.ipynb)
 
 ## Upload mode
 

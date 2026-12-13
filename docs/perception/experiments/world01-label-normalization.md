@@ -54,4 +54,4 @@ The 17 historical matches and 17 canonical matches are equal in count. The new d
 python scripts/audit_perception.py "$env:USERPROFILE/Downloads/world01-qwen-dino-results.zip" --label-metrics --output runs/world01-task5.json
 ```
 
-The audit verifies the original archive SHA-256 `4d552a0677f40c4227e297fb1c560b067e2dc7ca5778beb0df3b60a12e93988d` and the 47 screenshot and annotation hashes. The [separate Task 5 result](evaluations/world01-task5.json) records both variants, the mapping tables, matching numerators and denominators, and example pairs. The report reuses the saved boxes and performs no fresh inference. The standalone evaluator can also add world label metrics with `--label-metrics`.
+The audit verifies the original archive SHA-256 `4d552a0677f40c4227e297fb1c560b067e2dc7ca5778beb0df3b60a12e93988d` and the 47 screenshot and annotation hashes. The [separate Task 5 result](results/world01-task5.json) records both variants, the mapping tables, matching numerators and denominators, and example pairs. The report reuses the saved boxes and performs no fresh inference. The standalone evaluator can also add world label metrics with `--label-metrics`.
