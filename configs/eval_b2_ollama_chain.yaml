@@ -1,0 +1,15 @@
+# B2 (local Ollama model ranks eligible skills) on the harder two-key scenario.
+extends: default.yaml
+name: eval_b2_ollama_chain
+device:
+  kind: sim
+  options: {scenario: three_rooms_chain}
+llm:
+  kind: openai_compat
+  call_budget: 200
+  options:
+    base_url: http://localhost:11434/v1
+    model: qwen2.5:7b-instruct
+    temperature: 0.0
+router: {kind: llm}
+run: {max_steps: 200}

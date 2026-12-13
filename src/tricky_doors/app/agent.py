@@ -1,11 +1,12 @@
-"""The control loop: perceive -> update memory -> goal -> route -> skill -> execute -> verify."""
-
 from __future__ import annotations
 
+import time
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
 from tricky_doors.app.build import Components
+from tricky_doors.app.supervisor import Decision, StepSupervisor
 from tricky_doors.contracts.skill import Event, Termination
 from tricky_doors.core.config import AppConfig
 from tricky_doors.core.frame import frame_size
@@ -15,6 +16,11 @@ from tricky_doors.execution.verifier import build_feedback
 from tricky_doors.strategy.episode_log import EpisodeLog
 from tricky_doors.strategy.goal_manager import GoalManager
 from tricky_doors.strategy.recovery import StuckDetector
+from tricky_doors.strategy.router import NoEligibleSkill
+
+
+class PerceptionGaveUp(RuntimeError):
+    """Screenshot or perception failed ``perception_retries`` times in a row; the run ends cleanly."""
 
 
 @dataclass
@@ -25,75 +31,168 @@ class EpisodeResult:
     scenes_seen: int
     llm_calls: int
     skill_counts: dict[str, int]
+    llm_abstentions: int = 0                 # LLM answers that were missing/invalid -> router used its rules
+    llm_model: str = ""                     # which model produced the LLM decisions (for fair comparisons)
+    solved_by: str = ""                     # "device" (simulator oracle) | "human" (judged on a real phone) | ""
 
 
 class Agent:
-    def __init__(self, cfg: AppConfig, parts: Components, log_path: Path | None = None) -> None:
+    def __init__(
+        self, cfg: AppConfig, parts: Components, log_path: Path | None = None, recorder: EpisodeLog | None = None,
+        supervisor: StepSupervisor | None = None, judge: Callable[[str], bool] | None = None,
+    ) -> None:
         self.cfg, self.p = cfg, parts
         self.goals = GoalManager()
         self.executor = Executor(parts.device)
         self.stuck = StuckDetector(cfg.run.stuck_after)
-        self.log = EpisodeLog(log_path)
+        self.log = recorder if recorder is not None else EpisodeLog(log_path)
+        self.obs_ref: str | None = None          # recorder id of the latest observation
+        self.supervisor = supervisor              # None = autonomous; otherwise a person approves each action
+        self.judge = judge                        # asked "was the level solved?" when a run ends unsolved
 
     def _observe(self, step: int):
-        frame = stable_frame(self.p.device)
-        return self.p.perceiver.observe(frame, step), frame_size(frame)
+        """Screenshot + perception, retried on failure (ads, animations, adb hiccups, model abstentions).
+
+        Each failure is logged with its error (and its screenshot when the recorder keeps frames).
+        ``NotImplementedError`` is not retried: a stub perceiver will never succeed.
+        """
+        retries = max(1, self.cfg.run.perception_retries)
+        for attempt in range(1, retries + 1):
+            frame, t0 = None, time.monotonic()
+            try:
+                frame = stable_frame(self.p.device)
+                t0 = time.monotonic()
+                obs = self.p.perceiver.observe(frame, step)
+            except NotImplementedError as e:
+                self.log.failure(frame, f"NotImplementedError: {e}", time.monotonic() - t0, step, attempt)
+                raise PerceptionGaveUp(f"perception not implemented: {e}") from e
+            except Exception as e:  # noqa: BLE001 (any perception/device error must not crash a phone run)
+                error = f"{type(e).__name__}: {e}"
+                self.log.failure(frame, error, time.monotonic() - t0, step, attempt)
+                if attempt == retries:
+                    raise PerceptionGaveUp(f"{retries} failed observations in a row; last: {error}") from e
+                if self.cfg.run.perception_retry_wait_s > 0:
+                    time.sleep(self.cfg.run.perception_retry_wait_s)
+                continue
+            self.obs_ref = self.log.observation(frame, obs, time.monotonic() - t0)
+            return obs, frame_size(frame)
+        raise AssertionError("unreachable")
 
     def run(self) -> EpisodeResult:
         p, world = self.p, self.p.world
         counts: dict[str, int] = {}
         event: Event | None = Event.START
         step = 0
-        world.start_episode()
-        obs, observed_size = self._observe(step)
-        world.update(observation=obs)
-        while step < self.cfg.run.max_steps and not p.device.is_done():
-            goal = self.goals.current(world)
-            sel = p.router.select(world, goal, event)
-            proposal = sel.skill.propose(world, goal)
-            proposal_size = observed_size
-            counts[sel.skill.name] = counts.get(sel.skill.name, 0) + 1
-            event, term = None, Termination.CONTINUE
-            for action in proposal.actions:
-                step += 1
+        quit_requested, failure, human_done, interrupted = False, "", False, False
+        idle = 0                                  # screens in a row where no skill could act
+        try:
+            world.start_episode()
+            obs, observed_size = self._observe(step)
+            world.update(observation=obs)
+            while step < self.cfg.run.max_steps and not p.device.is_done() and not quit_requested:
+                goal = self.goals.current(world)
                 try:
-                    self.executor.run(action, obs, observed_size=proposal_size)
-                except FrameGeometryError as e:
-                    self.log.write(step=step, skill=sel.skill.name, error=str(e))
+                    sel = p.router.select(world, goal, event)
+                except NoEligibleSkill as e:      # e.g. loading / black / win screen: wait and look again
+                    idle += 1
+                    self.log.write(step=step, idle=idle, error=str(e), obs_before=self.obs_ref)
+                    if idle >= max(1, self.cfg.run.perception_retries):
+                        failure = f"nothing to do: {e} ({idle} screens in a row)"
+                        break
+                    if self.cfg.run.perception_retry_wait_s > 0:
+                        time.sleep(self.cfg.run.perception_retry_wait_s)
                     obs, observed_size = self._observe(step)
                     world.update(observation=obs)
                     event = Event.NEW_INFO
-                    break
-                except (ExecutionError, NotImplementedError) as e:
-                    self.log.write(step=step, skill=sel.skill.name, error=str(e))
-                    event = Event.SKILL_FAILED
-                    break
-                after, observed_size = self._observe(step)
-                fb = build_feedback(step, action, obs, after)
-                world.update(observation=after, feedback=fb)
-                term = sel.skill.check_termination(world, fb)
-                self.log.write(
-                    step=step, skill=sel.skill.name, goal=goal.kind.value, action=action.describe(),
-                    scene=after.scene_id, changed=fb.changed, why=sel.reason, eligible=sel.eligible,
-                )
-                if fb.scene_after != fb.scene_before or fb.gained_items:
-                    event = Event.NEW_INFO
-                obs = after
-                if p.device.is_done():
-                    break
-                if observed_size != proposal_size:
-                    event = Event.NEW_INFO
-                    break
-            if term == Termination.FAILED:
-                event = event or Event.SKILL_FAILED
-            elif term == Termination.DONE and event is None:
-                event = Event.PUZZLE_DONE
-            if self.stuck.update(world):
-                event = Event.STUCK
+                    continue
+                idle = 0
+                proposal = sel.skill.propose(world, goal)
+                proposal_size = observed_size
+                counts[sel.skill.name] = counts.get(sel.skill.name, 0) + 1
+                event, term = None, Termination.CONTINUE
+                for action in proposal.actions:
+                    obs_before = self.obs_ref
+                    if self.supervisor is not None:
+                        decision = self.supervisor.review(
+                            step + 1, sel.skill.name, sel.reason, getattr(proposal, "rationale", ""), action, obs,
+                        )
+                        if decision != Decision.RUN:      # nothing is sent to the device
+                            self.log.write(step=step + 1, skill=sel.skill.name, action=action.describe(),
+                                           supervisor=decision.value, obs_before=obs_before)
+                            if decision in (Decision.QUIT, Decision.DONE):
+                                quit_requested = True
+                                human_done = decision == Decision.DONE
+                            elif decision == Decision.WAIT:
+                                obs, observed_size = self._observe(step)
+                                world.update(observation=obs)
+                                event = Event.NEW_INFO
+                            else:                         # SKIP: this skill gives up, the router re-plans
+                                event = Event.SKILL_FAILED
+                            break
+                    step += 1
+                    try:
+                        self.executor.run(action, obs, observed_size=proposal_size)
+                    except FrameGeometryError as e:
+                        self.log.write(step=step, skill=sel.skill.name, action=action.describe(), error=str(e),
+                                       obs_before=self.obs_ref)
+                        obs, observed_size = self._observe(step)
+                        world.update(observation=obs)
+                        event = Event.NEW_INFO
+                        break
+                    except (ExecutionError, NotImplementedError) as e:
+                        self.log.write(step=step, skill=sel.skill.name, action=action.describe(), error=str(e),
+                                       obs_before=self.obs_ref)
+                        event = Event.SKILL_FAILED
+                        break
+                    after, observed_size = self._observe(step)
+                    fb = build_feedback(step, action, obs, after)
+                    world.update(observation=after, feedback=fb)
+                    term = sel.skill.check_termination(world, fb)
+                    self.log.write(
+                        step=step, skill=sel.skill.name, goal=goal.kind.value, action=action.describe(),
+                        scene=after.scene_id, changed=fb.changed, why=sel.reason, eligible=sel.eligible,
+                        rerouted=getattr(sel, "rerouted", None), rationale=getattr(proposal, "rationale", ""),
+                    router_detail=getattr(sel, "detail", None) or None,
+                        termination=term.value,
+                        action_detail=action.model_dump(mode="json"),
+                        feedback=fb.model_dump(mode="json", exclude={"action"}),
+                        obs_before=obs_before, obs_after=self.obs_ref,
+                    )
+                    if fb.scene_after != fb.scene_before or fb.gained_items:
+                        event = Event.NEW_INFO
+                    obs = after
+                    if p.device.is_done():
+                        break
+                    if observed_size != proposal_size:
+                        event = Event.NEW_INFO
+                        break
+                if term == Termination.FAILED:
+                    event = event or Event.SKILL_FAILED
+                elif term == Termination.DONE and event is None:
+                    event = Event.PUZZLE_DONE
+                if not quit_requested and self.stuck.update(world):
+                    event = Event.STUCK
+        except PerceptionGaveUp as e:
+            failure = str(e)
+        except KeyboardInterrupt:                 # Ctrl+C: stop now, but still record the run
+            interrupted = True
         if self.cfg.memory.save_on_end and self.cfg.memory.path:
             world.save(self.cfg.memory.path)
         taps = getattr(p.device, "taps", step)
-        return EpisodeResult(
-            solved=p.device.is_done(), steps=step, taps=taps, scenes_seen=len(world.state.scenes),
-            llm_calls=getattr(p.llm, "calls", 0), skill_counts=counts,
+        reason = (
+            "solved" if p.device.is_done() else "level marked solved" if human_done
+            else (failure if failure.startswith("nothing to do") else f"perception_failed: {failure}") if failure
+            else "interrupted" if interrupted
+            else "quit" if quit_requested
+            else "max_steps" if step >= self.cfg.run.max_steps else "stopped"
         )
+        solved_by = "device" if p.device.is_done() else "human" if human_done else ""
+        if not solved_by and self.judge is not None and self.judge(reason):
+            solved_by = "human"
+        result = EpisodeResult(
+            solved=bool(solved_by), solved_by=solved_by, steps=step, taps=taps, scenes_seen=len(world.state.scenes),
+            llm_calls=getattr(p.llm, "calls", 0), skill_counts=counts,
+            llm_model=str(getattr(p.llm, "model", "")), llm_abstentions=getattr(p.llm, "abstentions", 0),
+        )
+        self.log.finish(result, world, reason)
+        return result

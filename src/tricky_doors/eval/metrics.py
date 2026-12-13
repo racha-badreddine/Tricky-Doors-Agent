@@ -14,4 +14,5 @@ def summarize(results: list[EpisodeResult]) -> dict[str, float]:
         "mean_steps": mean(r.steps for r in results),
         "mean_taps": mean(r.taps for r in results),
         "mean_llm_calls": mean(r.llm_calls for r in results),
+        "mean_llm_abstentions": mean(r.llm_abstentions for r in results),
     }

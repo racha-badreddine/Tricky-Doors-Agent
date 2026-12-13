@@ -1,16 +1,154 @@
-"""Heuristics that rank hotspots / (item, hotspot) pairs (Member 3 owns the heuristics)."""
+"""Heuristics that rank hotspots / (item, hotspot) pairs (Member 3 owns the heuristics).
+
+``hotspot_score`` must work when perception cannot name anything: real World 01 frames come back
+mostly ``kind=unknown`` with opaque ids (``hotspot_<hash>``). Kind and label are therefore only
+small bonuses on top of layout signals that need no recognition (novelty, attempts, leaving).
+
+Kind vocabulary (Member 1): door | container | item | puzzle | ui | unknown.
+UI labels from Member 1's perceiver: menu | hint | back | currency_plus.
+"""
 
 from __future__ import annotations
+
+from collections.abc import Mapping
+from typing import Any
 
 from tricky_doors.contracts.observation import Hotspot
 from tricky_doors.memory.world_model import WorldModel
 
-_KIND_PRIOR = {"door": 0.7, "container": 0.9, "puzzle": 0.9, "item": 0.8, "unknown": 0.5, "ui": 0.1}
+# Defaults for ExploreSkill options; configs/default.yaml (skills.explore) mirrors them.
+DEFAULTS: dict[str, Any] = {
+    # Never tapped by exploration (matched case-insensitively as a substring of id or label).
+    "blocked_keywords": ["menu", "hint", "currency", "shop", "plus"],
+    # Coarse-kind prior; "unknown" is neutral (0) so unrecognised hotspots are not punished.
+    "kind_prior": {"item": 0.6, "container": 0.5, "puzzle": 0.4, "door": 0.2, "unknown": 0.0},
+    # Label words of things that can hold items (matched as a substring of label, else id).
+    "label_bonus": {
+        "drawer": 0.4, "cabinet": 0.4, "box": 0.4, "chest": 0.4, "safe": 0.4,
+        "compartment": 0.4, "trunk": 0.3, "cupboard": 0.3,
+    },
+    "novelty_bonus": 1.0,       # revealed by a state change (inside / overlapping a changed hotspot)
+    "attempt_penalty": 0.6,     # per plain tap already made on this hotspot
+    "leave_penalty": 1.5,       # back / scene-changing while the scene still has untried hotspots
+    "ui_penalty": 3.0,          # non-back ui: always last
+    "retry_changed_once": True, # a hotspot whose last tap "changed" counts as untried once more
+}
 
 
-def hotspot_score(world: WorldModel, h: Hotspot) -> float:
-    """Higher = try sooner. Replace with something smarter once real data exists."""
-    return _KIND_PRIOR.get(h.kind, 0.5)
+def explore_options(options: Mapping[str, Any] | None = None) -> dict[str, Any]:
+    """Merge skill options over ``DEFAULTS`` (one level deep for the tables)."""
+    out = {k: (dict(v) if isinstance(v, dict) else v) for k, v in DEFAULTS.items()}
+    for k, v in (options or {}).items():
+        out[k] = {**out[k], **v} if isinstance(v, dict) and isinstance(out.get(k), dict) else v
+    return out
+
+
+def _text(h: Hotspot) -> str:
+    return f"{h.id} {h.label or ''}".casefold()
+
+
+def is_blocked(h: Hotspot, opts: Mapping[str, Any]) -> bool:
+    """Menu / hint / currency / shop controls: exploration must never tap them."""
+    text = _text(h)
+    return any(str(word).casefold() in text for word in opts["blocked_keywords"])
+
+
+def is_back(h: Hotspot) -> bool:
+    names = {(h.label or "").casefold().strip(), h.id.casefold()}
+    return bool(names & {"back", "back button"}) or h.id.casefold().startswith("back_")
+
+
+def leaves_scene(world: WorldModel, scene_id: str, h: Hotspot) -> bool:
+    """A back control, or a hotspot that already moved us to another scene.
+
+    An untried ``door`` is not assumed to leave: it is often locked, and tapping it is how we
+    learn that (the dependency planner needs the failed tap).
+    """
+    return is_back(h) or world.transition(scene_id, h.id) is not None
+
+
+def _taps(world: WorldModel, scene_id: str, h: Hotspot) -> list:
+    return [a for a in world.attempts_on(scene_id, h.id) if a.item is None]
+
+
+def retry_once(world: WorldModel, scene_id: str, h: Hotspot) -> bool:
+    """Last attempt "changed" the hotspot (e.g. a drawer opened): worth one more tap.
+
+    Only once: two "changed" plain taps in a row (a toggle) do not earn another retry.
+    """
+    attempts = world.attempts_on(scene_id, h.id)
+    if not attempts or attempts[-1].outcome != "changed":
+        return False
+    if attempts[-1].item is not None or len(attempts) == 1:
+        return True
+    prev = attempts[-2]
+    return not (prev.item is None and prev.outcome == "changed")
+
+
+def candidates(world: WorldModel, scene_id: str, opts: Mapping[str, Any]) -> list[Hotspot]:
+    """Every hotspot exploration may tap here (blocked controls removed)."""
+    return [h for h in world.hotspots(scene_id) if not is_blocked(h, opts)]
+
+
+def untried(world: WorldModel, scene_id: str, opts: Mapping[str, Any]) -> list[Hotspot]:
+    """Never tapped, or tapped once with a "changed" result (see ``retry_once``)."""
+    return [
+        h for h in candidates(world, scene_id, opts)
+        if not _taps(world, scene_id, h) or (opts["retry_changed_once"] and retry_once(world, scene_id, h))
+    ]
+
+
+def _inside(inner: tuple[int, int, int, int], outer: tuple[int, int, int, int]) -> bool:
+    x, y = (inner[0] + inner[2]) // 2, (inner[1] + inner[3]) // 2
+    return outer[0] <= x <= outer[2] and outer[1] <= y <= outer[3]
+
+
+def is_novel(world: WorldModel, scene_id: str, h: Hotspot) -> bool:
+    """Untapped hotspot whose centre lies in a hotspot whose last tap changed something.
+
+    Opening a drawer or moving a painting reveals things inside / behind it, so this needs no
+    history of earlier frames (the world model keeps only the current hotspot list).
+    """
+    if _taps(world, scene_id, h):
+        return False
+    for other in world.hotspots(scene_id):
+        if other.id == h.id:
+            continue
+        att = world.attempts_on(scene_id, other.id)
+        if att and (att[-1].outcome == "changed" or att[-1].outcome.startswith("gained:")) \
+                and _inside(h.bbox, other.bbox):
+            return True
+    return False
+
+
+def label_bonus(h: Hotspot, opts: Mapping[str, Any]) -> float:
+    text = (h.label or h.id).casefold()
+    return max((float(v) for word, v in opts["label_bonus"].items() if word in text), default=0.0)
+
+
+def hotspot_score(
+    world: WorldModel, h: Hotspot, options: Mapping[str, Any] | None = None, scene_id: str | None = None,
+) -> float:
+    """Higher = try sooner. Blocked hotspots score ``-inf`` (callers filter them out anyway)."""
+    opts = explore_options(options)
+    sid = scene_id or world.scene_id or ""
+    if is_blocked(h, opts):
+        return float("-inf")
+    back = is_back(h)
+    score = 0.0
+    if h.kind == "ui" and not back:
+        score -= float(opts["ui_penalty"])
+    else:
+        score += float(opts["kind_prior"].get("door" if back else h.kind, 0.0))
+    score += label_bonus(h, opts)
+    if is_novel(world, sid, h):
+        score += float(opts["novelty_bonus"])
+    score -= float(opts["attempt_penalty"]) * len(_taps(world, sid, h))
+    if leaves_scene(world, sid, h) and any(
+        o.id != h.id and not leaves_scene(world, sid, o) for o in untried(world, sid, opts)
+    ):
+        score -= float(opts["leave_penalty"])
+    return score
 
 
 def pair_score(world: WorldModel, scene_id: str, item: str, h: Hotspot) -> float:

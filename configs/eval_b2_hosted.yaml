@@ -1,0 +1,16 @@
+# B2 with a free hosted API (any OpenAI-compatible endpoint). Put the key in .env, never in this file.
+# Groq:        base_url https://api.groq.com/openai/v1                        key: GROQ_API_KEY
+# OpenRouter:  base_url https://openrouter.ai/api/v1                          key: OPENROUTER_API_KEY
+# Gemini:      base_url https://generativelanguage.googleapis.com/v1beta/openai   key: GEMINI_API_KEY
+# Model names and free limits change often: check the provider's current list before a final run.
+extends: default.yaml
+name: eval_b2_hosted
+llm:
+  kind: openai_compat
+  call_budget: 100
+  options:
+    base_url: https://api.groq.com/openai/v1
+    api_key_env: GROQ_API_KEY
+    model: CHANGE_ME_to_a_current_model
+    temperature: 0.0
+router: {kind: llm}

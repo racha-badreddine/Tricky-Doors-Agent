@@ -36,6 +36,9 @@ class RouterCfg(_Cfg):
     )
     fixed_skill: str | None = None
     stuck_skill: str = "explore"
+    # LLM router (kind: llm) settings, see strategy/router.py LLMRouter:
+    # prompt (rich|basic), reasoning (bool), votes (int), when (always|uncertain)
+    options: dict[str, Any] = Field(default_factory=dict)
 
 
 class MemoryCfg(_Cfg):
@@ -50,6 +53,8 @@ class RunCfg(_Cfg):
     max_steps: int = 200
     stuck_after: int = 12                   # steps without new info before STUCK event
     log_dir: str = "runs"
+    perception_retries: int = 3             # failed screenshots/perceptions in a row before the run ends
+    perception_retry_wait_s: float = 1.0    # pause before each retry (animations, popups, adb hiccups)
 
 
 class AppConfig(_Cfg):

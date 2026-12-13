@@ -2,16 +2,27 @@ name: ci
 on:
   push: {branches: [main]}
   pull_request:
+concurrency:                       # a new push to the same PR cancels the older run
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   test:
     runs-on: ubuntu-latest
     strategy:
+      fail-fast: false             # see the result on both Python versions
       matrix: {python-version: ["3.10", "3.12"]}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
-        with: {python-version: "${{ matrix.python-version }}"}
-      - run: pip install -e ".[dev]"
-      - run: ruff check .
-      - run: pytest -q
-      - run: tricky-doors --config configs/default.yaml --check
+        with:
+          python-version: "${{ matrix.python-version }}"
+          cache: pip
+      # vision = Pillow/NumPy/OpenCV, so the screenshot and coordinate tests run instead of skipping.
+      # Heavy model extras (Qwen, DINO) stay out of CI; their tests use mocks.
+      - run: pip install -e ".[dev,vision]"
+      - name: Lint
+        run: ruff check .
+      - name: Tests (unit, every config builds, every simulator scenario solved)
+        run: pytest -q -rs
+      - name: CLI smoke test
+        run: tricky-doors --config configs/default.yaml --check
