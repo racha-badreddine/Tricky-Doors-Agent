@@ -9,7 +9,7 @@ llm:
   kind: none
 router:
   kind: rule
-  skill_priority: [solve_puzzle, enter_code, plan_dependency, investigate, explore]
+  skill_priority: [solve_puzzle, leave_puzzle, enter_code, plan_dependency, investigate, explore]
   stuck_skill: explore
 skills:                      # only listed skills are enabled; options go to the constructor
   explore:                   # exploration scoring weights (defaults mirror exploration/scoring.py)
@@ -29,8 +29,9 @@ skills:                      # only listed skills are enabled; options go to the
     max_box_area: 0.85         # boxes covering more of the estimated screen are not objects
     screen_min_controls: 2     # HUD controls needed to estimate the screen; fewer: no area rule
     retry_changed_once: true   # last tap "changed" (drawer opened) -> try once more
-  investigate: {min_pair_score: 0.5}
+  investigate: {min_score: 0.5}   # ranking options: exploration/candidates.py (walk: false = this room only)
   enter_code: {}
+  leave_puzzle: {}
   plan_dependency: {}
   solve_puzzle: {}
 memory:
@@ -38,6 +39,10 @@ memory:
   load_on_start: false
   save_on_end: false
   view_max_chars: 1500
+  short_term: {size: 20}     # last N world-model events (WorldModel.recent)
+  long_term:                 # level-independent knowledge in its own file; off = behaviour unchanged
+    enabled: false
+    path: memory_store/long_term.json
 run:
   seed: 0
   max_steps: 100

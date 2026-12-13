@@ -1,0 +1,19 @@
+# Test-only: a tempting puzzle the agent may not be able to solve, and the real way out elsewhere.
+# The chessboard looks most promising to explore (kind puzzle); the key is in an unremarkable drawer.
+start: living_room
+goal_scene: exit
+scenes:
+  living_room:
+    hotspots:
+      - {id: chessboard, bbox: [560, 1000, 1000, 1300], kind: puzzle, goto: chessboard}
+      - {id: drawer,     bbox: [60, 1000, 500, 1300],   kind: unknown, gives: key}
+      - {id: door_lock,  bbox: [380, 300, 700, 900],    kind: door, requires: key, state: locked, state_after: open, goto: exit}
+  chessboard:
+    puzzle:
+      kind: queens
+      n: 4
+      board_bbox: [140, 300, 940, 1100]
+      on_success: {reveals: [compartment]}
+    hotspots:
+      - {id: compartment, bbox: [140, 1200, 940, 1400], kind: container, hidden: true, gives: coin}
+      - {id: back, bbox: [880, 1560, 1040, 1680], kind: ui, goto: living_room}

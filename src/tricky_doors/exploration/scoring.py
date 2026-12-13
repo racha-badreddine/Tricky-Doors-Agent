@@ -13,6 +13,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 
+from tricky_doors.contracts.facts import FactStatus
 from tricky_doors.contracts.observation import Hotspot
 from tricky_doors.memory.world_model import WorldModel
 
@@ -175,8 +176,9 @@ def pair_score(world: WorldModel, scene_id: str, item: str, h: Hotspot) -> float
     Hotspots we already tapped without any effect look "locked", so they score highest.
     Hotspots that already did something (gave an item, moved us) score 0.
     """
-    if world.fact(f"{scene_id}/{h.id}", "opens_with"):
-        return 0.0                      # already opened with something: don't repeat
+    opened = world.fact(f"{scene_id}/{h.id}", "opens_with")
+    if opened and opened.status == FactStatus.KNOWN_TRUE:
+        return 0.0                      # known to open with something: don't repeat (a doubted fact does not block)
     taps = [a for a in world.attempts_on(scene_id, h.id) if a.item is None]
     if not taps:
         return 0.3                      # never tapped: Explore should look at it first

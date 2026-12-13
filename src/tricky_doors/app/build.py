@@ -11,6 +11,7 @@ from tricky_doors.core.config import AppConfig
 from tricky_doors.core.plugins import load_components
 from tricky_doors.core.protocols import Device, LLMClient, Perceiver
 from tricky_doors.core.registries import DEVICES, LLMS, PERCEIVERS, SKILLS
+from tricky_doors.memory.long_term import LongTermMemory
 from tricky_doors.memory.world_model import WorldModel
 from tricky_doors.strategy.llm_client import BudgetedLLM
 from tricky_doors.strategy.router import build_router
@@ -36,10 +37,13 @@ def build(cfg: AppConfig) -> Components:
     if not skills:
         raise ValueError("config enables no skills; add at least 'explore' under skills:")
     router = build_router(cfg.router, skills, llm, cfg.memory.view_max_chars)
+    mem = cfg.memory
+    long_term = LongTermMemory.load(mem.long_term.path) if mem.long_term.enabled else None
+    opts = {"short_term_size": mem.short_term.size, "long_term": long_term}
     world = (
-        WorldModel.load(cfg.memory.path)
-        if cfg.memory.load_on_start and cfg.memory.path and _exists(cfg.memory.path)
-        else WorldModel()
+        WorldModel.load(mem.path, **opts)
+        if mem.load_on_start and mem.path and _exists(mem.path)
+        else WorldModel(**opts)
     )
     return Components(device, perceiver, llm, skills, router, world)
 
