@@ -9,7 +9,7 @@ llm:
   kind: none
 router:
   kind: rule
-  skill_priority: [solve_puzzle, enter_code, plan_dependency, investigate, explore]
+  skill_priority: [solve_puzzle, leave_puzzle, enter_code, plan_dependency, investigate, explore]
   stuck_skill: explore
 skills:                      # only listed skills are enabled; options go to the constructor
   explore:                   # exploration scoring weights (defaults mirror exploration/scoring.py)
@@ -24,6 +24,7 @@ skills:                      # only listed skills are enabled; options go to the
     retry_changed_once: true   # last tap "changed" (drawer opened) -> try once more
   investigate: {min_pair_score: 0.5}
   enter_code: {}
+  leave_puzzle: {}
   plan_dependency: {}
   solve_puzzle: {}
 memory:

@@ -6,6 +6,7 @@ from collections import deque
 from collections.abc import Mapping
 from typing import Any
 
+from tricky_doors.core.puzzles import puzzle_unsolvable
 from tricky_doors.memory.world_model import WorldModel
 
 from .navigation import inferred_back_edges
@@ -33,15 +34,23 @@ def scene_distances(world: WorldModel, src: str, infer_back: bool = False) -> di
     return dist
 
 
+def _unsolvable_puzzle(world: WorldModel, scene_id: str) -> bool:
+    """A scene showing a puzzle solve_puzzle cannot handle (strategy's leave_puzzle takes us out)."""
+    return puzzle_unsolvable(*world.scene_puzzle(scene_id))
+
+
 def frontier_scenes(world: WorldModel, options: Mapping[str, Any] | None = None) -> list[str]:
     """Scenes with untried hotspots, sorted by (distance from here, best hotspot score desc).
 
     Scenes we cannot reach through known transitions go last (still sorted by best score).
+    Scenes holding a puzzle we cannot solve are skipped, so exploration does not walk back into them.
     """
     opts = explore_options(options)
     dist = scene_distances(world, world.scene_id or "")
     keyed = []
     for i, sid in enumerate(world.state.scenes):
+        if sid != world.scene_id and _unsolvable_puzzle(world, sid):
+            continue
         spots = untried(world, sid, opts)
         if not spots:
             continue
