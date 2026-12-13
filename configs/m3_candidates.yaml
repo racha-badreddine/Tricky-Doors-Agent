@@ -1,0 +1,27 @@
+# B1 + M3 candidate pairs: investigate_v2 (exploration/investigate_v2.py) replaces investigate.
+# It tries items on targets in every discovered scene and walks there (issue #53).
+name: m3_candidates
+extends: default.yaml
+plugins: [tricky_doors.exploration.investigate_v2]
+router:
+  skill_priority: [solve_puzzle, enter_code, plan_dependency, investigate_v2, explore]
+skills:
+  _replace: true             # drop default.yaml's skill list (investigate is not enabled here)
+  explore:                   # same weights as default.yaml
+    blocked_keywords: [menu, hint, currency, shop, plus]
+    kind_prior: {item: 0.6, container: 0.5, puzzle: 0.4, door: 0.2, unknown: 0.0}
+    label_bonus: {drawer: 0.4, cabinet: 0.4, box: 0.4, chest: 0.4, safe: 0.4, compartment: 0.4,
+                  trunk: 0.3, cupboard: 0.3}
+    novelty_bonus: 1.0
+    attempt_penalty: 0.6
+    leave_penalty: 1.5
+    ui_penalty: 3.0
+    retry_changed_once: true
+  investigate_v2:            # weights of exploration/candidates.py (affinity table: DEFAULT_AFFINITY)
+    affinity_bonus: 1.0
+    locked_bonus: 0.5
+    distance_penalty: 0.25
+    min_score: 0.5
+  enter_code: {}
+  plan_dependency: {}
+  solve_puzzle: {}

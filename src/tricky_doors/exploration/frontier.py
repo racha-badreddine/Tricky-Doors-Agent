@@ -8,12 +8,20 @@ from typing import Any
 
 from tricky_doors.memory.world_model import WorldModel
 
+from .navigation import inferred_back_edges
 from .scoring import explore_options, hotspot_score, untried
 
 
-def scene_distances(world: WorldModel, src: str) -> dict[str, int]:
-    """Hop count from ``src`` over known transitions (BFS); unreachable scenes are absent."""
+def scene_distances(world: WorldModel, src: str, infer_back: bool = False) -> dict[str, int]:
+    """Hop count from ``src`` over known transitions (BFS); unreachable scenes are absent.
+
+    ``infer_back`` also counts untried back controls (``navigation.inferred_back_edges``).
+    """
     graph = world.scene_graph()
+    if infer_back:
+        graph = {k: set(v) for k, v in graph.items()}
+        for scene, (_, prev) in inferred_back_edges(world).items():
+            graph.setdefault(scene, set()).add(prev)
     dist = {src: 0}
     queue = deque([src])
     while queue:
