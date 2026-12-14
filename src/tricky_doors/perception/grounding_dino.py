@@ -8,12 +8,24 @@ from PIL.Image import Image
 
 from .model_backend import Detection
 
+# Frozen World 01 Colab v1 retrospective profile (trial "initial", source 60d54c0).
+GENERIC_V1_PROMPTS = (
+    "door", "drawer", "cabinet", "box", "container", "key", "lock", "button",
+    "panel", "handle", "picture", "lid", "switch", "lever", "valve", "slot",
+    "bottle", "tool", "rope", "magnet", "puzzle board", "chest", "book", "lamp",
+)
+GENERIC_V1_BOX_THRESHOLD = 0.28
+GENERIC_V1_TEXT_THRESHOLD = 0.24
+
 
 class Grounder(Protocol):
     model_id: str
     revision: str | None
 
-    def ground(self, image: Image, prompts: tuple[str, ...]) -> tuple[Detection, ...]: ...
+    def ground(
+        self, image: Image.Image, prompts: tuple[str, ...], *,
+        box_threshold: float | None = None, text_threshold: float | None = None,
+    ) -> tuple[Detection, ...]: ...
 
 
 class GroundingDinoBackend:
@@ -44,7 +56,10 @@ class GroundingDinoBackend:
             self.model_id, revision=self.revision, use_safetensors=True,
         ).to(self.device).eval()
 
-    def ground(self, image: Image, prompts: tuple[str, ...]) -> tuple[Detection, ...]:
+    def ground(
+        self, image: Image.Image, prompts: tuple[str, ...], *,
+        box_threshold: float | None = None, text_threshold: float | None = None,
+    ) -> tuple[Detection, ...]:
         if not prompts:
             return ()
         if self._model is None:
@@ -56,7 +71,8 @@ class GroundingDinoBackend:
             with self._torch.inference_mode():
                 outputs = self._model(**inputs)
             result, = self._processor.post_process_grounded_object_detection(
-                outputs, inputs.input_ids, threshold=self.box_threshold, text_threshold=self.text_threshold,
+                outputs, inputs.input_ids, threshold=self.box_threshold if box_threshold is None else box_threshold,
+                text_threshold=self.text_threshold if text_threshold is None else text_threshold,
                 target_sizes=[(image.height, image.width)],
             )
             for label, box, score in zip(result["text_labels"], result["boxes"], result["scores"], strict=True):

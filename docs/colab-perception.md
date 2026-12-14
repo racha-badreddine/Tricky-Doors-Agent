@@ -23,18 +23,28 @@ PC: phone <-adb-> agent --screenshot--> HTTPS tunnel --> Colab T4: perception se
 4. Run the agent as usual, e.g. `tricky-doors --config configs/colab_perception.yaml --run --step --judge`.
 
 The local PC only needs `pip install -e ".[dev,vision]"` and adb; no PyTorch or models.
+The notebook defaults to `main`. Set its `BRANCH` to the branch you intend to run on the GPU, then start the server
+from that checkout. Use matching client and server revisions to get both hotspot history and perception telemetry.
 
 ## What to know
 
-* **Each run starts fresh**: the first screenshot of a run resets the server's room and item identities
-  (`reset_on_start`), but the models stay loaded. Restarting the server (cell 4) reloads them.
+* **Each run starts fresh**. The first screenshot of a run resets the server's room and item identities,
+  uploaded hotspot history, prediction cache, and hybrid scene references (`reset_on_start`).
+  The models stay loaded. Restarting the server (cell 4) reloads them.
 * **Same object, same id**: before each screenshot the agent sends the world model's recent hotspot boxes
   (`POST /history`, a few KB, only when they changed). The server's perceiver matches new detections against them, so an
   object keeps its hotspot id from frame to frame (`perception/memory_history.py`; turn off with
   `memory.feed_perception: false`). The server must run code that has this endpoint: after pulling, restart it
-  (cell 4). An older server answers 404; the agent logs one warning and goes on with fresh ids every frame.
+  (cell 4). An older server answers 404, and the agent logs one warning and continues without memory-backed association.
 * **Speed**: every step adds an upload of the screenshot (a few MB) on top of the model time. The server reports its own
   model time; `runs/<run>/observations/*.json` holds the total time per screenshot.
+* **Prediction reuse** can be enabled in the server's model config. The PC still sends each screenshot.
+  The server returns the reuse outcome and timing with each successful observation, and a run reset clears the cache.
+  [Prediction reuse settings](perception/model-observation.md#prediction-reuse)
+* **Hybrid inference** can be enabled independently in the server's model config. The response includes path and fallback reasons
+  plus Qwen and DINO timings for the run recorder. [Hybrid inference settings](perception/model-observation.md#hybrid-inference)
+* **Box and HUD filtering** are independently configurable on the server. Filtering decisions are included in the
+  inference telemetry, including when the observation uses the prediction cache.
 * **Failures**: if the server is unreachable or perception fails, the agent retries (`run.perception_retries`), then ends
   the run cleanly with `end_reason: "perception_failed: ..."`. Nothing crashes.
 * **Colab limits**: free sessions stop after inactivity or about 12 hours, a GPU is not always available, and the tunnel

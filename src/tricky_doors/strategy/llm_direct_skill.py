@@ -97,5 +97,3 @@ class LLMDirectSkill(SolverSkill):
 
     def explain(self, world: WorldModel, goal: Goal) -> str:
         return f"{len(safe_objects(world))} safe object(s) on screen for the model to choose from"
-
-

@@ -10,6 +10,7 @@ from typing import Literal
 from tricky_doors.core.geometry import PixelBox, PixelPoint, ScreenGeometry, UnitBox, UnitPoint
 
 from .hotspot_history import HotspotFrame, HotspotHistory, HotspotSample, box_overlap
+from .hud_guard import hud_box_rejection
 
 TapOrigin = Literal["verified_success", "current_center", "shared_overlap", "historical_center", "historical_only"]
 _ORIGIN_PRIORITY: tuple[TapOrigin, ...] = (
@@ -86,6 +87,7 @@ def generate_tap_candidates(
     attempted: Sequence[TapPointEvidence] = (),
     action_context: str | None = None,
     config: TapCandidateConfig = TapCandidateConfig(),
+    hud_rejections: list[dict] | None = None,
 ) -> tuple[TapCandidate, ...]:
     """Rank candidate points for a visible hotspot. Pass history from an accepted association."""
     frame = current.frame
@@ -94,12 +96,18 @@ def generate_tap_candidates(
         raise ValueError("Neighbor boxes must come from the current frame.")
     if config.limit == 0:
         return ()
+    if current.kind != "ui" and frame.hud_overlap_fraction is not None:
+        if rejected := hud_box_rejection(current.bbox, frame.excluded_regions, frame.hud_overlap_fraction,
+                                         source="tap_candidate_box", label=current.label):
+            if hud_rejections is not None:
+                hud_rejections.append(rejected)
+            return ()
 
     def normalized(sample: HotspotSample) -> UnitBox:
         return sample.frame.geometry.normalize_bbox(sample.bbox)
 
     box = normalized(current)
-    earlier = history.compatible_samples(frame, config.previous_limit) if history else ()
+    earlier = history.compatible_samples(frame, config.previous_limit, hud_rejections) if history else ()
     footprints = [(frame.step, box)]
     proposals: list[tuple[PixelPoint, TapOrigin, tuple[int, ...]]] = [
         (((current.bbox[0] + current.bbox[2]) // 2, (current.bbox[1] + current.bbox[3]) // 2),
@@ -125,15 +133,23 @@ def generate_tap_candidates(
             proposals.append((point, "verified_success", (evidence.frame.step,)))
     attempts = [point for evidence in attempted if (point := _point_in_frame(evidence, frame, action_context)) is not None]
     forbidden = [neighbor.bbox for neighbor in neighbors]
+    hud_regions: tuple[PixelBox, ...] = ()
     if current.kind != "ui":
-        forbidden.extend(frame.excluded_regions)
-        forbidden.extend(world_hud_regions(geometry))
+        hud_regions = frame.excluded_regions
+        if frame.hud_overlap_fraction is None:
+            hud_regions += world_hud_regions(geometry)
 
     def near(xy: PixelPoint, other: PixelPoint) -> bool:
         return (xy[0] - other[0]) ** 2 + (xy[1] - other[1]) ** 2 <= config.separation_px ** 2
 
     ranked = []
     for point, origin, steps in proposals:
+        hits = [list(region) for region in hud_regions if _contains(region, point)]
+        if hits:
+            if hud_rejections is not None:
+                hud_rejections.append({"source": "tap_candidate", "reason": "point_in_hud", "point": list(point),
+                                       "origin": origin, "regions": hits, "source_steps": steps})
+            continue
         if (not geometry.contains_point(point) or any(_contains(region, point) for region in forbidden)
                 or any(near(point, other) for other in attempts)):
             continue

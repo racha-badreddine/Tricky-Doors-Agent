@@ -29,12 +29,17 @@ class EpisodeLog:
                 f.write(json.dumps(record, default=str) + "\n")
 
     # Hooks the agent calls on every log; a plain EpisodeLog keeps nothing extra.
-    def observation(self, frame: Any, obs: Any, seconds: float) -> str | None:
+    def observation(
+        self, frame: Any, obs: Any, seconds: float, *, prediction_reuse: dict | None = None, inference: dict | None = None,
+    ) -> str | None:
         return None
 
-    def failure(self, frame: Any, error: str, seconds: float, step: int, attempt: int) -> str | None:
+    def failure(
+        self, frame: Any, error: str, seconds: float, step: int, attempt: int, *, inference: dict | None = None,
+    ) -> str | None:
         """A screenshot or perception attempt that failed; logged as its own line."""
-        self.write(step=step, perception_error=error, attempt=attempt)
+        metadata = {"inference": inference} if inference is not None else {}
+        self.write(step=step, perception_error=error, attempt=attempt, **metadata)
         return None
 
     def finish(self, result: Any, world: Any = None, reason: str = "") -> None:
@@ -69,11 +74,17 @@ class RunRecorder(EpisodeLog):
             run_dir = base.with_name(f"{base.name}-{n}")
         return cls(run_dir, config, save_frames)
 
-    def observation(self, frame: Any, obs: Any, seconds: float) -> str:
+    def observation(
+        self, frame: Any, obs: Any, seconds: float, *, prediction_reuse: dict | None = None, inference: dict | None = None,
+    ) -> str:
         """Save one perceived screenshot and its observation; returns the id used in steps.jsonl."""
         ref = f"obs_{self._count:04d}"
         self._count += 1
         record: dict[str, Any] = {"id": ref, "perception_seconds": round(seconds, 4)}
+        if prediction_reuse is not None:
+            record["prediction_reuse"] = prediction_reuse
+        if inference is not None:
+            record["inference"] = inference
         if self.save_frames:
             record["frame"] = self._save_frame(frame, ref)
         data = obs.model_dump(mode="json") if hasattr(obs, "model_dump") else obs
@@ -83,12 +94,16 @@ class RunRecorder(EpisodeLog):
         _write_json(self.dir / "observations" / f"{ref}.json", {**record, "observation": data})
         return ref
 
-    def failure(self, frame: Any, error: str, seconds: float, step: int, attempt: int) -> str:
+    def failure(
+        self, frame: Any, error: str, seconds: float, step: int, attempt: int, *, inference: dict | None = None,
+    ) -> str:
         """Keep the screenshot perception choked on (as ``failed_0000``), next to the error."""
         ref = f"failed_{self._failures:04d}"
         self._failures += 1
         record: dict[str, Any] = {"id": ref, "step": step, "attempt": attempt, "error": error,
                                   "perception_seconds": round(seconds, 4)}
+        if inference is not None:
+            record["inference"] = inference
         if self.save_frames and frame is not None:
             record["frame"] = self._save_frame(frame, ref)
         _write_json(self.dir / "observations" / f"{ref}.json", record)

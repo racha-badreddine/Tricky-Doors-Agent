@@ -64,9 +64,11 @@ def _covered(inner: Box, outer: Box) -> float:
 
 
 def is_blocked(h: Hotspot, opts: Mapping[str, Any]) -> bool:
-    """Menu / hint / currency / shop controls by text (``blocked_keywords``, substring of id or label)."""
+    """Block passive HUD and controls matched by a keyword in the id or label."""
     text = f"{h.id} {h.label or ''}".casefold()
-    return any(str(word).casefold() in text for word in opts["blocked_keywords"])
+    return (h.kind == "ui" and h.state == "passive") or any(
+        str(word).casefold() in text for word in opts["blocked_keywords"]
+    )
 
 
 def is_back(h: Hotspot) -> bool:

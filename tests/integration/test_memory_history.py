@@ -7,6 +7,7 @@ from http.server import HTTPServer
 from pathlib import Path
 
 import pytest
+from PIL import Image
 
 from tricky_doors.app.build import build, connect_hotspot_history
 from tricky_doors.contracts.observation import Hotspot, Observation
@@ -19,6 +20,7 @@ from tricky_doors.perception.remote import PerceptionService, RemotePerceiver, R
 
 GEOMETRY = ScreenGeometry((2400, 1080))
 KITCHEN = Path(__file__).resolve().parents[2] / "fixtures/screenshots/world01/kitchen/overview/fridge_closed.jpg"
+DARK_ROOM = KITCHEN.parents[2] / "living_room/overview/dark_empty_inventory.jpg"
 
 
 def seen(world, scene, step, *boxes, kind="door", label="door"):
@@ -125,8 +127,8 @@ class HistoryModel:
 def remote():
     servers = []
 
-    def start():
-        service = PerceptionService(HistoryModel, "t", "fake")
+    def start(factory=HistoryModel):
+        service = PerceptionService(factory, "t", "test")
         httpd = HTTPServer(("127.0.0.1", 0), make_handler(service))
         threading.Thread(target=httpd.serve_forever, daemon=True).start()
         servers.append(httpd)
@@ -246,3 +248,85 @@ def test_without_memory_the_jittered_object_gets_a_new_id(model_perceiver):
     w.update(observation=first)
     boxes["door"] = (412, 206, 611, 405)
     assert _door(p.observe(KITCHEN, 1)).id != _door(first).id         # the problem seen on the phone
+
+
+@pytest.mark.parametrize("over_http", [False, True], ids=["local", "remote"])
+def test_history_with_hybrid_reuse_and_filters(over_http, remote, monkeypatch):
+    pytest.importorskip("cv2")
+    from tricky_doors.perception.grounding_dino import GroundingDinoBackend
+    from tricky_doors.perception.model_backend import Detection
+    from tricky_doors.perception.model_observe import ModelPerceiver, QwenSceneAnalyzer
+    from tricky_doors.perception.scene_analysis import SceneAnalysis
+
+    door = (400, 200, 600, 400)
+    tiny = (650, 200, 654, 209)
+    hint_counter = (1987, 967, 2087, 1045)
+    room = SceneAnalysis(view_type="room", scene_description="A room with a door.", foreground_objects=["door"])
+
+    def ground(self, image, prompts, **settings):
+        return tuple(Detection("door", box, 0.9, "door") for box in (door, tiny, hint_counter))
+
+    def factory():
+        return ModelPerceiver(inference_mode="hybrid", prediction_reuse="exact", box_filter={"enabled": True},
+                              hud_filter={"enabled": True})
+
+    monkeypatch.setattr(QwenSceneAnalyzer, "analyze", lambda self, image: room)
+    monkeypatch.setattr(GroundingDinoBackend, "ground", ground)
+    service, perceiver = remote(factory) if over_http else (None, factory())
+    world = WorldModel()
+    connect_hotspot_history(perceiver, world)
+
+    with Image.open(KITCHEN) as original:
+        kitchen = original.convert("RGB").resize((2340, 1080))
+    with Image.open(DARK_ROOM) as original:
+        other_room = original.convert("RGB").resize(kitchen.size)
+    changed = kitchen.copy()
+    changed.putpixel((490, 260), (255, 0, 255))
+
+    first = perceiver.observe(kitchen, 0)
+    assert perceiver.last_inference["path"] == "qwen_dino"
+    original_door = _door(first)
+    stale = [
+        Hotspot(id="tiny", bbox=tiny, kind="door", label="door"),
+        Hotspot(id="old-hint-counter", bbox=hint_counter, kind="door", label="door"),
+    ]
+    world.update(observation=first.model_copy(update={"hotspots": [*first.hotspots, *stale]}))
+    door = (412, 206, 611, 405)
+
+    second = perceiver.observe(changed, 1)
+    assert second.scene_id == first.scene_id and second.inventory == first.inventory
+    stats = perceiver.last_inference
+    assert stats["path"] == "generic_dino" and stats["qwen_seconds"] == 0 < stats["dino_seconds"]
+    assert stats["box_filter"]["decisions"][0]["reason"] == "below_minimum_edges"
+    assert stats["hud_history"]["rejections"][0]["hotspot_id"] == "old-hint-counter"
+    assert [(h.id, h.bbox) for h in second.hotspots if h.kind != "ui"] == [(original_door.id, door)]
+    world.update(observation=second)
+
+    repeated = perceiver.observe(changed, 2)
+    assert repeated == second.model_copy(update={"step": 2})
+    assert perceiver.last_inference["path"] == "cache_hit"
+    assert perceiver.last_inference["box_filter"]["reused"] and perceiver.last_inference["hud_filter"]["reused"]
+    assert perceiver.last_inference["dino_seconds"] == perceiver.last_inference["qwen_seconds"] == 0
+    world.update(observation=repeated)
+
+    away = perceiver.observe(other_room, 3)
+    assert away.scene_id != first.scene_id
+    world.update(observation=away)
+    revisit = perceiver.observe(changed, 4)
+    assert revisit == second.model_copy(update={"step": 4})
+    assert perceiver.last_inference["path"] == "generic_dino"
+
+    if service is None:
+        fresh = factory()
+        connect_hotspot_history(fresh, world)
+    else:
+        assert service.history["scenes"][first.scene_id]
+        loaded = service.perceiver.pipeline
+        fresh = RemotePerceiver(url=perceiver.url, token="t")
+    after_reset = fresh.observe(changed, 0)
+    assert after_reset.scene_id not in {first.scene_id, away.scene_id}
+    assert _door(after_reset).id != original_door.id
+    assert fresh.last_prediction_reuse["reason"] == "empty_cache"
+    assert fresh.last_inference["reason"] == "new_scene"
+    if service is not None:
+        assert service.history is None and service.perceiver.pipeline is loaded

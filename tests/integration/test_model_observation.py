@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 from unittest.mock import patch
 
@@ -23,6 +24,7 @@ from tricky_doors.perception.model_backend import Detection
 from tricky_doors.perception.scene_analysis import SceneAnalysis
 from tricky_doors.perception.targeted_inspection import InspectionRequest
 from tricky_doors.perception.validator import validate
+from tricky_doors.strategy.episode_log import RunRecorder
 
 FIXTURES = Path(__file__).resolve().parents[2] / "fixtures/screenshots/world01"
 KITCHEN = FIXTURES / "kitchen/overview/fridge_closed.jpg"
@@ -216,6 +218,7 @@ def test_agent_loop_consumes_observation_on_replay(adapter, model_config, tmp_pa
         scenes=[("living_room", DARK), ("kitchen", KITCHEN)],
         names=["door"], detections=[Detection("door", (400, 200, 600, 400), 0.9, "door")],
     )
+    cfg.perception.options["prediction_reuse"] = "exact"
     cfg.device.kind = "replay"
     replay = tmp_path / "replay"
     replay.mkdir()
@@ -225,7 +228,8 @@ def test_agent_loop_consumes_observation_on_replay(adapter, model_config, tmp_pa
         with Image.open(path) as image:
             image.save(replay / f"{index}.png")
     parts = build(cfg)
-    agent = Agent(cfg, parts)
+    recorder = RunRecorder(tmp_path / "run", save_frames=False)
+    agent = Agent(cfg, parts, recorder=recorder)
     if unresolved_after_tap:
         # The original loop raises the abstention. The newer loop on main
         # records it, retries the same capture, and ends the episode cleanly.
@@ -243,6 +247,12 @@ def test_agent_loop_consumes_observation_on_replay(adapter, model_config, tmp_pa
         [attempt] = parts.world.state.attempts
         assert attempt.outcome == "no_change"
         assert parts.world.hotspots()[0].id == attempt.target
+        observation_dir = recorder.dir / "observations"
+        first = json.loads((observation_dir / "obs_0000.json").read_text())
+        repeated = json.loads((observation_dir / "obs_0001.json").read_text())
+        assert first["prediction_reuse"]["reason"] == "empty_cache"
+        assert repeated["prediction_reuse"]["outcome"] == "hit"
+        assert repeated["prediction_reuse"]["pipeline_seconds"] == 0
     assert parts.device.taps == [(500, 300)]
 
 
@@ -397,6 +407,7 @@ def test_opt_in_history_preserves_id_in_online_scene(model_config, monkeypatch, 
     cfg = model_config(
         online=True, names=["door"], detections=[Detection("door", (400, 200, 600, 400), 0.9, "door")],
     )
+    cfg.perception.options["prediction_reuse"] = "exact"
     perceiver = build(cfg).perceiver
     records = []
     queries = []
@@ -430,6 +441,11 @@ def test_opt_in_history_preserves_id_in_online_scene(model_config, monkeypatch, 
     assert [row.history.hotspot_id for row in perceiver.last_hotspot_match.reinspection] == ["missed-container"]
     assert all(h.id != "missed-container" for h in second.hotspots)
     assert perceiver.last_hotspot_match.frame.excluded_regions
+    assert perceiver.last_prediction_reuse["reason"] == "hotspot_ids_changed"
+    third = perceiver.observe(image, 2)
+    assert third.hotspots == second.hotspots
+    assert perceiver.last_prediction_reuse["reason"] == "exact_frame"
+    assert perceiver.last_hotspot_match.frame.step == 102
 
 
 def test_opt_in_never_reuses_fallback_id_for_incompatible_history(model_config):
@@ -491,3 +507,109 @@ def test_targeted_adapter_reuses_backend_without_changing_normal_observation(mod
     assert perceiver.last_identity_evidence is evidence and perceiver.last_hotspot_match is None
     assert perceiver.pipeline.analyzer.analyze == original_analyze
     assert perceiver.observe(KITCHEN, 0) == before
+
+
+@pytest.fixture
+def reuse_perceiver(model_config):
+    cfg = model_config(
+        online=True, names=["door"], detections=[Detection("door", (400, 200, 600, 400), 0.9, "door")],
+    )
+    cfg.perception.options["prediction_reuse"] = "near"
+    return build(cfg).perceiver
+
+
+def test_prediction_reuse_skips_models_but_reads_current_hud_inventory_and_scene(reuse_perceiver):
+    from tricky_doors.perception import model_observe, two_stage
+
+    perceiver = reuse_perceiver
+    with (patch.object(perceiver.pipeline.analyzer, "analyze", wraps=perceiver.pipeline.analyzer.analyze) as analyze,
+          patch.object(perceiver.pipeline.grounder, "ground", wraps=perceiver.pipeline.grounder.ground) as ground,
+          patch.object(two_stage, "inspect_hud", wraps=two_stage.inspect_hud) as hud,
+          patch.object(model_observe, "_online_inventory", wraps=model_observe._online_inventory) as inventory):
+        first = perceiver.observe(KITCHEN, 0)
+        assert perceiver.last_prediction_reuse["reason"] == "empty_cache"
+        assert perceiver.last_prediction_reuse["outcome"] == "miss"
+        second = perceiver.observe(KITCHEN.read_bytes(), 1)
+    assert second == first.model_copy(update={"step": 1})
+    assert perceiver.last_identity_evidence.scene.status == "matched"
+    assert analyze.call_count == ground.call_count == 1
+    assert hud.call_count == inventory.call_count == 2
+    stats = perceiver.last_prediction_reuse
+    assert (stats["outcome"], stats["reason"], stats["pipeline_seconds"]) == ("hit", "exact_frame", 0.0)
+    assert 0 < stats["check_seconds"] <= stats["observation_seconds"]
+
+
+@pytest.mark.parametrize(("mode", "reason"), [("near", "minor_noise"), ("exact", "exact_required"), ("off", "disabled")])
+def test_prediction_reuse_compares_noise_to_last_inference(reuse_perceiver, mode, reason):
+    perceiver = reuse_perceiver
+    perceiver.prediction_reuse = mode
+    with Image.open(KITCHEN) as image:
+        first = perceiver.observe(image, 0)
+        for step, delta in enumerate((1, 2, 3), start=1):
+            noisy = image.copy()
+            patch_pixels = image.crop((630, 300, 634, 304)).point([min(255, value + delta) for value in range(256)] * 3)
+            noisy.paste(patch_pixels, (630, 300))
+            second = perceiver.observe(noisy, step)
+            assert first.scene_id == second.scene_id and first.hotspots == second.hotspots
+            expected = "pixels_changed" if mode == "near" and delta == 3 else reason
+            assert perceiver.last_prediction_reuse["reason"] == expected
+
+
+def test_prediction_reuse_refreshes_when_small_object_disappears(reuse_perceiver, monkeypatch):
+    perceiver = reuse_perceiver
+    box = (630, 300, 634, 304)
+    marker = (255, 0, 255)
+    original = perceiver.pipeline.grounder.ground
+
+    def ground(image, prompts):
+        objects = original(image, prompts)
+        if image.getpixel(box[:2]) == marker:
+            return (*objects, Detection("door", box, 0.8, "door"))
+        return objects
+
+    monkeypatch.setattr(perceiver.pipeline.grounder, "ground", ground)
+    with Image.open(KITCHEN) as image:
+        with_object = image.copy()
+        with_object.paste(marker, box)
+        first = perceiver.observe(with_object, 0)
+        removed = perceiver.observe(image, 1)
+    assert first.scene_id == removed.scene_id
+    assert any(h.bbox == box for h in first.hotspots)
+    assert all(h.bbox != box for h in removed.hotspots)
+    assert perceiver.last_prediction_reuse["reason"] == "pixels_changed"
+
+
+def test_prediction_reuse_refreshes_on_scene_transition_and_revisit(reuse_perceiver):
+    perceiver = reuse_perceiver
+    first = perceiver.observe(KITCHEN, 0)
+    changed = perceiver.observe(DARK, 1)
+    assert changed.scene_id != first.scene_id
+    assert perceiver.last_prediction_reuse["reason"] == "scene_changed"
+    revisit = perceiver.observe(KITCHEN, 2)
+    assert revisit.scene_id == first.scene_id
+    assert perceiver.last_prediction_reuse["reason"] == "scene_changed"
+
+
+def test_prediction_reuse_refreshes_on_geometry_or_viewpoint_change(reuse_perceiver):
+    perceiver = reuse_perceiver
+    with Image.open(KITCHEN) as image:
+        first = perceiver.observe(image, 0)
+        shifted = image.copy()
+        shifted.paste(image.crop((0, 70, image.width - 1, 570)), (1, 70))
+        viewpoint = perceiver.observe(shifted, 1)
+        assert viewpoint.scene_id == first.scene_id
+        assert perceiver.last_prediction_reuse["reason"] == "pixels_changed"
+        resized = perceiver.observe(image.resize((1200, 540)), 2)
+    assert resized.scene_id == first.scene_id
+    assert perceiver.last_prediction_reuse["reason"] == "geometry_changed"
+    assert resized.inventory != first.inventory
+
+
+def test_failed_observation_clears_reuse_anchor(reuse_perceiver, adapter):
+    perceiver = reuse_perceiver
+    first = perceiver.observe(KITCHEN, 0)
+    with pytest.raises(adapter.ObservationUnavailable):
+        perceiver.observe(b"invalid capture", 1)
+    retry = perceiver.observe(KITCHEN, 2)
+    assert retry.scene_id == first.scene_id and retry.hotspots == first.hotspots
+    assert perceiver.last_prediction_reuse["reason"] == "empty_cache"
