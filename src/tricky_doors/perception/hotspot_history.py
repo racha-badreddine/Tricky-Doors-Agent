@@ -11,6 +11,7 @@ from typing import Literal
 from tricky_doors.core.geometry import PixelBox, ScreenGeometry, UnitBox
 
 from .grounding_labels import normalize_label
+from .hud_guard import hud_box_rejection
 
 
 @dataclass(frozen=True)
@@ -30,11 +31,14 @@ class HotspotFrame:
     geometry: ScreenGeometry
     step: int
     excluded_regions: tuple[PixelBox, ...] = ()
+    hud_overlap_fraction: float | None = None
 
     def __post_init__(self) -> None:
         frame = ScreenGeometry(self.geometry.size)
         if self.step < 0 or not all(frame.contains_bbox(box) for box in self.excluded_regions):
             raise ValueError("Expected a nonnegative step and valid screenshot exclusions.")
+        if self.hud_overlap_fraction is not None and not 0 < self.hud_overlap_fraction <= 1:
+            raise ValueError("Invalid HUD overlap threshold.")
 
     def accepts(self, earlier: HotspotFrame) -> bool:
         """Check context, chronology and the aspect of the declared game viewport."""
@@ -61,6 +65,19 @@ class HotspotSample:
             raise ValueError("Hotspot box must lie inside its observed viewport.")
 
 
+def history_hud_rejection(sample: HotspotSample, frame: HotspotFrame) -> dict | None:
+    if sample.kind == "ui" or frame.hud_overlap_fraction is None:
+        return None
+    earlier = sample.frame
+    mapped = frame.geometry.denormalize_bbox(earlier.geometry.normalize_bbox(sample.bbox))
+    current = hud_box_rejection(mapped, frame.excluded_regions, frame.hud_overlap_fraction,
+                                source="history_current_hud", label=sample.label, history_step=earlier.step)
+    if current is not None or earlier.hud_overlap_fraction is None:
+        return current
+    return hud_box_rejection(sample.bbox, earlier.excluded_regions, earlier.hud_overlap_fraction,
+                             source="history_original_hud", label=sample.label, history_step=earlier.step)
+
+
 @dataclass(frozen=True)
 class HotspotHistory:
     hotspot_id: str
@@ -74,11 +91,23 @@ class HotspotHistory:
         if len(steps) != len(self.previous) or any(step >= self.current.frame.step for step in steps):
             raise ValueError("Previous boxes must come from distinct steps earlier than the latest historical box.")
 
-    def compatible_samples(self, frame: HotspotFrame, previous_limit: int) -> tuple[HotspotSample, ...]:
+    def compatible_samples(
+        self, frame: HotspotFrame, previous_limit: int, hud_rejections: list[dict] | None = None,
+    ) -> tuple[HotspotSample, ...]:
         if not frame.accepts(self.current.frame):
             return ()
         earlier = sorted(self.previous, key=lambda sample: sample.frame.step, reverse=True)
-        return (self.current, *(sample for sample in earlier[:previous_limit] if frame.accepts(sample.frame)))
+        compatible = (self.current, *(sample for sample in earlier[:previous_limit] if frame.accepts(sample.frame)))
+        allowed = []
+        for sample in compatible:
+            if rejected := history_hud_rejection(sample, frame):
+                if hud_rejections is not None:
+                    hud_rejections.append({**rejected, "hotspot_id": self.hotspot_id})
+                if sample is self.current:
+                    return ()
+            else:
+                allowed.append(sample)
+        return tuple(allowed)
 
 
 @dataclass(frozen=True)
@@ -137,6 +166,7 @@ class HotspotMatchResult:
     frame: HotspotFrame
     associations: tuple[HotspotAssociation, ...]
     reinspection: tuple[HotspotReinspection, ...]
+    hud_rejections: tuple[dict, ...] = ()
 
 
 def box_overlap(a: UnitBox, b: UnitBox) -> UnitBox | None:
@@ -196,8 +226,9 @@ def match_hotspots(
         raise ValueError("All current detections must use the supplied frame.")
     records: dict[str, HotspotHistory] = {}
     compatible: dict[str, tuple[HotspotSample, ...]] = {}
+    hud_rejections: list[dict] = []
     for record in history:
-        if samples := record.compatible_samples(frame, config.previous_limit):
+        if samples := record.compatible_samples(frame, config.previous_limit, hud_rejections):
             if record.hotspot_id in compatible:
                 raise ValueError(f"Duplicate compatible hotspot history ID: {record.hotspot_id}")
             compatible[record.hotspot_id] = samples
@@ -206,6 +237,12 @@ def match_hotspots(
     ranked = []
     claimants: dict[str, list[tuple[float, int]]] = defaultdict(list)
     for index, sample in enumerate(detections):
+        if sample.kind != "ui" and frame.hud_overlap_fraction is not None:
+            if rejected := hud_box_rejection(sample.bbox, frame.excluded_regions, frame.hud_overlap_fraction,
+                                             source="association_current", label=sample.label):
+                hud_rejections.append(rejected)
+                ranked.append(())
+                continue
         candidates = sorted(
             (candidate for key, boxes in compatible.items() if (candidate := _candidate(sample, key, boxes, config))),
             key=lambda candidate: (-candidate.score, candidate.hotspot_id),
@@ -237,4 +274,4 @@ def match_hotspots(
         HotspotReinspection(records[key], "ambiguous" if key in ambiguous else "not_detected")
         for key in sorted(records.keys() - matched)
     )
-    return HotspotMatchResult(frame, tuple(associations), reinspection)
+    return HotspotMatchResult(frame, tuple(associations), reinspection, tuple(hud_rejections))

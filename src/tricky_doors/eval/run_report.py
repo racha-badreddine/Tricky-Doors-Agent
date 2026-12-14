@@ -102,6 +102,7 @@ def summarize_run(run: dict[str, Any]) -> dict[str, Any]:
     puzzles = Counter(p for o in good_obs if (p := o["observation"].get("puzzle_kind")))
     kinds = Counter(h.get("kind", "unknown") for o in good_obs for h in o["observation"].get("hotspots") or [])
     failures = Counter(failure_cause(o.get("error", "")) for o in failed_obs)
+    model = _model_telemetry(good_obs)
     failure_examples: dict[str, str] = {}
     for o in failed_obs:
         failure_examples.setdefault(failure_cause(o.get("error", "")), str(o.get("error", ""))[:200])
@@ -178,6 +179,7 @@ def summarize_run(run: dict[str, Any]) -> dict[str, Any]:
             "hotspots_per_frame": _stats(hotspots), "empty_frames": sum(1 for h in hotspots if h == 0),
             "hotspot_kinds": dict(kinds.most_common()), "frames_per_scene": dict(scenes.most_common()),
             "puzzles_seen": dict(puzzles), "id_stability": result.get("id_stability"),
+            "model": model,
         },
         "decisions": {
             "skills": {k: dict(v) for k, v in sorted(per_skill.items(), key=lambda kv: -kv[1]["actions"])},
@@ -191,6 +193,31 @@ def summarize_run(run: dict[str, Any]) -> dict[str, Any]:
             "loops": loops,
         },
         "progress": {"scene_changes": moves, "items_gained": items},
+    }
+
+
+def _model_telemetry(good_obs: list[dict[str, Any]]) -> dict[str, Any] | None:
+    """Member 1's server telemetry: prediction reuse, inference path (cache / generic DINO / Qwen+DINO),
+    fallback reasons, per-model time and box-filter counts. None for runs without it."""
+    infos = [(o, o.get("inference") or {}) for o in good_obs]
+    if not any(i for _, i in infos) and not any(o.get("prediction_reuse") for o in good_obs):
+        return None
+    by_path: dict[str, list[float]] = defaultdict(list)
+    for o, i in infos:
+        if i.get("path"):
+            by_path[i["path"]].append(o.get("perception_seconds"))
+    boxes_in = sum((i.get("box_filter") or {}).get("input_count", 0) for _, i in infos)
+    boxes_out = sum((i.get("box_filter") or {}).get("output_count", 0) for _, i in infos)
+    return {
+        "reuse": dict(Counter((o.get("prediction_reuse") or {}).get("outcome") for o in good_obs
+                              if o.get("prediction_reuse"))),
+        "paths": dict(Counter(i["path"] for _, i in infos if i.get("path"))),
+        "perception_s_by_path": {p: _stats(v) for p, v in by_path.items()},
+        "fallbacks": dict(Counter(i["fallback_reason"] for _, i in infos if i.get("fallback_reason"))),
+        "qwen_s": _stats([i.get("qwen_seconds") for _, i in infos if i.get("qwen_seconds")]),
+        "dino_s": _stats([i.get("dino_seconds") for _, i in infos if i.get("dino_seconds")]),
+        "generic_dino_s": _stats([i.get("generic_dino_seconds") for _, i in infos if i.get("generic_dino_seconds")]),
+        "box_filter": {"in": boxes_in, "out": boxes_out} if boxes_in else None,
     }
 
 
@@ -308,6 +335,22 @@ def render(summary: dict[str, Any], lines: list[str]) -> str:
         out.append(f"- puzzles seen (frames): {pc['puzzles_seen']}")
     if pc.get("id_stability"):
         out.append(f"- id stability: {pc['id_stability']}")
+    m = pc.get("model")
+    if m:
+        out.append("- model server (Member 1 telemetry):")
+        if m["reuse"]:
+            out.append(f"  - prediction reuse: {m['reuse']}")
+        if m["paths"]:
+            out.append(f"  - inference path: {m['paths']}")
+        for path, st in m["perception_s_by_path"].items():
+            out.append(f"  - perception per frame on {path}: {_fmt_stats(st)}")
+        if m["fallbacks"]:
+            out.append(f"  - hybrid fell back to Qwen+DINO because: {m['fallbacks']}")
+        for key, name in (("qwen_s", "Qwen"), ("dino_s", "DINO"), ("generic_dino_s", "generic DINO")):
+            if m.get(key):
+                out.append(f"  - {name} time: {_fmt_stats(m[key])}")
+        if m.get("box_filter"):
+            out.append(f"  - box filter kept {m['box_filter']['out']} of {m['box_filter']['in']} boxes")
 
     out.append("\n## Decisions")
     out.append("| skill | actions | changed | item | done | failed | exec errors |")
@@ -344,16 +387,18 @@ def render(summary: dict[str, Any], lines: list[str]) -> str:
 
 
 def compare(summaries: list[dict[str, Any]]) -> str:
-    head = ("| run | note | solved | end | steps | s/step | perception s | changed | failed frames | "
+    head = ("| run | note | solved | end | steps | s/step | perception s | reused | changed | failed frames | "
             "loops | scenes | items |")
-    rows = [head, "|" + "---|" * 12]
+    rows = [head, "|" + "---|" * 13]
     for s in summaries:
         o, tm, pc, ef, pg = s["outcome"], s["time"], s["perception"], s["effect"], s["progress"]
         perc = tm["perception_s"]["mean"] if tm.get("perception_s") else "-"
+        model = pc.get("model") or {}
+        reused = (model.get("reuse") or {}).get("hit", 0) if model else "-"
         rows.append(
             f"| {s['run']} | {s['note'][:30]} | {o.get('solved')} | {str(o.get('end_reason'))[:30]} | {o.get('steps')} | "
-            f"{tm.get('per_step_s')} | {perc} | {ef['changed']}/{ef['actions']} | {pc['failed']} | {len(ef['loops'])} | "
-            f"{len(pc['frames_per_scene'])} | {len(pg['items_gained'])} |")
+            f"{tm.get('per_step_s')} | {perc} | {reused} | {ef['changed']}/{ef['actions']} | {pc['failed']} | "
+            f"{len(ef['loops'])} | {len(pc['frames_per_scene'])} | {len(pg['items_gained'])} |")
     return "\n".join(rows) + "\n"
 
 

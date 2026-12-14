@@ -1,5 +1,6 @@
 import json
 from pathlib import Path
+from unittest.mock import patch
 
 import pytest
 from PIL import Image
@@ -243,3 +244,41 @@ def test_real_queens_diagnostics_do_not_bypass_hidden_inventory(monkeypatch):
     result = perceiver.last_puzzle_extraction
     assert result.status == "geometry_only" and result.reason == "occupied_queens_layout"
     assert len(result.layout.cells) == 64 and result.state is None
+
+
+def test_prediction_reuse_reextracts_identical_puzzle_and_infers_after_tile_move(monkeypatch):
+    from tricky_doors.perception import model_observe
+    from tricky_doors.perception.model_backend import Detection
+    from tricky_doors.perception.scene_analysis import SceneAnalysis
+
+    perceiver = model_observe.ModelPerceiver(prediction_reuse="near")
+    scene = SceneAnalysis(
+        view_type="puzzle", scene_description="A sliding tile puzzle", foreground_objects=["door"],
+        foreground_region=(248, 135, 440, 560),
+    )
+    monkeypatch.setattr(perceiver.pipeline.analyzer, "analyze", lambda image: scene)
+    monkeypatch.setattr(perceiver.pipeline.grounder, "ground",
+                        lambda image, prompts: (Detection("door", (12, 12, 60, 60), 0.8, "door"),))
+    before = [1, 2, 3, 4, 5, 6, 7, 0, 8]
+    after = [1, 2, 3, 4, 5, 6, 0, 7, 8]
+    with Image.open(SCREENSHOTS / "kitchen/overview/fridge_closed.jpg") as source:
+        first_frame = sliding_board(before, background=source)
+        moved_frame = sliding_board(after, background=source)
+    first = perceiver.observe(first_frame, 0)
+    first_extraction = perceiver.last_puzzle_extraction
+    with patch.object(model_observe, "extract_puzzle", wraps=model_observe.extract_puzzle) as extract:
+        repeated = perceiver.observe(first_frame, 1)
+    extract.assert_called_once()
+    assert perceiver.last_puzzle_extraction is not first_extraction
+    assert repeated == first.model_copy(update={"step": 1})
+    assert perceiver.last_prediction_reuse["reason"] == "exact_frame"
+    lightly_changed = first_frame.copy()
+    x, y = (407, 107)
+    red, green, blue = lightly_changed.getpixel((x, y))
+    lightly_changed.putpixel((x, y), (red - 1, green, blue))
+    perceiver.observe(lightly_changed, 2)
+    assert perceiver.last_prediction_reuse["reason"] == "exact_required"
+    moved = perceiver.observe(moved_frame, 3)
+    assert moved.scene_id == first.scene_id
+    assert first.puzzle_state["board"] == before and moved.puzzle_state["board"] == after
+    assert perceiver.last_prediction_reuse["reason"] == "pixels_changed"

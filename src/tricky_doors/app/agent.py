@@ -96,7 +96,9 @@ class Agent:
                 raise PerceptionGaveUp(f"perception not implemented: {e}") from e
             except Exception as e:  # noqa: BLE001 (any perception/device error must not crash a phone run)
                 error = f"{type(e).__name__}: {e}"
-                self.log.failure(frame, error, time.monotonic() - t0, step, attempt)
+                inference = getattr(self.p.perceiver, "last_inference", None) if frame is not None else None
+                metadata = {"inference": inference} if inference is not None else {}
+                self.log.failure(frame, error, time.monotonic() - t0, step, attempt, **metadata)
                 if getattr(e, "fatal", False):
                     raise PerceptionGaveUp(f"cannot continue: {error}") from e
                 if attempt == retries:
@@ -105,10 +107,15 @@ class Agent:
                     time.sleep(self.cfg.run.perception_retry_wait_s)
                 continue
             server_s = getattr(self.p.perceiver, "last_seconds", None)
+            metadata = {}
+            if (reuse := getattr(self.p.perceiver, "last_prediction_reuse", None)) is not None:
+                metadata["prediction_reuse"] = reuse
+            if (inference := getattr(self.p.perceiver, "last_inference", None)) is not None:
+                metadata["inference"] = inference
             self.obs_ref = self.log.observation(frame, obs, time.monotonic() - t0, extra={
                 "step": step, "t": self._elapsed(), "attempt": attempt, "capture_seconds": round(capture_s, 3),
                 **({"server_seconds": server_s} if server_s is not None else {}),
-            })
+            }, **metadata)
             return obs, frame_size(frame)
         raise AssertionError("unreachable")
 

@@ -2,18 +2,22 @@
 
 from __future__ import annotations
 
-from contextlib import nullcontext
+from collections.abc import Iterator
+from contextlib import contextmanager, nullcontext
+from dataclasses import dataclass
 from hashlib import blake2s
 from itertools import chain
 from pathlib import Path
+from time import perf_counter
 from typing import Literal
 
-from PIL import Image
+from PIL import Image, ImageChops
 
 from tricky_doors.contracts.observation import Hotspot, InventoryItem, Observation
 from tricky_doors.core.geometry import PixelBox, ScreenGeometry
 from tricky_doors.core.registries import PERCEIVERS
 
+from .box_filter import BoxFilterConfig, filter_world
 from .grounding_dino import GroundingDinoBackend
 from .grounding_labels import WORLD_HOTSPOT_KINDS
 from .hotspot_diff import probe_image
@@ -26,6 +30,9 @@ from .hotspot_history import (
     HotspotSample,
     match_hotspots,
 )
+from .hud import POSITIONED_HUD_LABELS
+from .hud_guard import HudFilterConfig
+from .hybrid import RoomReference
 from .identity_session import IdentityEvidence, InventoryEvidence, OnlineIdentitySession
 from .inventory_identity import InventoryRecognizer, PerceptualHashInventoryRecognizer, TemplateInventoryRecognizer
 from .puzzle_state import PuzzleEvidence, PuzzleExtraction, extract_puzzle
@@ -38,6 +45,41 @@ from .two_stage import GroundedObject, TwoStagePerceiver, TwoStagePrediction
 from .validator import validate
 
 _UI_CONTROLS = {"menu", "hint", "back", "currency_plus"}
+_MAX_NOISE_PER_CHANNEL = 2
+_MAX_ROOM_REFERENCES = 16
+PredictionReuseMode = Literal["off", "exact", "near"]
+InferenceMode = Literal["qwen_dino", "hybrid"]
+InferenceStats = dict[str, str | float | dict]
+
+
+@dataclass(frozen=True)
+class _InferredFrame:
+    image: Image.Image
+    scene_id: str
+    prediction: TwoStagePrediction
+    world_ids: tuple[str, ...]
+
+    def compare(self, image: Image.Image, scene_id: str, allow_near: bool) -> tuple[bool, str]:
+        if self.image.size != image.size:
+            return False, "geometry_changed"
+        if self.scene_id != scene_id:
+            return False, "scene_changed"
+        # A full-resolution channel maximum prevents small changes from being averaged away.
+        delta = max(high for _, high in ImageChops.difference(self.image, image).getextrema())
+        if delta == 0:
+            return True, "exact_frame"
+        if delta > _MAX_NOISE_PER_CHANNEL:
+            return False, "pixels_changed"
+        records = self.prediction.records
+        if (not allow_near or records["view_type"] != "room"
+                or records["puzzle"]["type_evidence"] or records["puzzle_hints"]
+                or records["grid_geometry"]["status"] != "not_requested"):
+            return False, "exact_required"
+        return True, "minor_noise"
+
+
+def _world_ids(hotspots: list[Hotspot]) -> tuple[str, ...]:
+    return tuple(hotspot.id for hotspot in hotspots if hotspot.kind != "ui")
 
 
 class ObservationUnavailable(RuntimeError):
@@ -85,8 +127,12 @@ def _online_inventory(
 
 
 def _hotspots(prediction: TwoStagePrediction, geometry: ScreenGeometry) -> list[tuple[Hotspot, str, float | None]]:
-    world = ((*_world_hotspot(obj), obj.provenance, obj.confidence) for obj in prediction.world)
-    controls = ((obj.bbox, obj.label, "ui", obj.provenance, None) for obj in prediction.ui if obj.label in _UI_CONTROLS)
+    kinds = prediction.world_kinds if prediction.world_kinds is not None else (None,) * len(prediction.world)
+    world = ((*_world_hotspot(obj, kind), obj.provenance, obj.confidence)
+             for obj, kind in zip(prediction.world, kinds, strict=True))
+    positioned = POSITIONED_HUD_LABELS if "hud_filter" in prediction.records else set()
+    controls = ((obj.bbox, obj.label, "ui", obj.provenance, None)
+                for obj in prediction.ui if obj.label in _UI_CONTROLS or obj.label in positioned)
     result: dict[str, tuple[Hotspot, str, float | None]] = {}
     for bbox, label, kind, source, score in chain(world, controls):
         if not geometry.contains_bbox(bbox):
@@ -94,13 +140,16 @@ def _hotspots(prediction: TwoStagePrediction, geometry: ScreenGeometry) -> list[
         edges = tuple(round(edge, 4) for edge in geometry.normalize_bbox(bbox))
         key = (kind, class_key(label) if label else None, edges)
         hotspot_id = "hotspot_" + blake2s(repr(key).encode("utf-8"), digest_size=12).hexdigest()
-        result.setdefault(hotspot_id, (Hotspot(id=hotspot_id, bbox=bbox, kind=kind, label=label), source, score))
+        state = "passive" if kind == "ui" and label in positioned else None
+        hotspot = Hotspot(id=hotspot_id, bbox=bbox, kind=kind, label=label, state=state)
+        result.setdefault(hotspot_id, (hotspot, source, score))
     return list(result.values())
 
 
-def _world_hotspot(obj: GroundedObject) -> tuple[PixelBox, str | None, str]:
+def _world_hotspot(obj: GroundedObject, kind: str | None = None) -> tuple[PixelBox, str | None, str]:
     label = obj.label if obj.label_status != "unknown" and obj.label != "unknown" else None
-    kind = WORLD_HOTSPOT_KINDS.get(class_key(label), "unknown") if label else "unknown"
+    if kind is None:
+        kind = WORLD_HOTSPOT_KINDS.get(class_key(label), "unknown") if label else "unknown"
     return obj.bbox, label, kind
 
 
@@ -130,7 +179,15 @@ class ModelPerceiver:
         resume_identity_session: bool = False,
         hotspot_history_provider: HotspotHistoryProvider | None = None,
         hotspot_match_config: HotspotMatchConfig | None = None,
+        prediction_reuse: PredictionReuseMode = "off",
+        inference_mode: InferenceMode = "qwen_dino",
+        box_filter: dict | None = None,
+        hud_filter: dict | None = None,
     ) -> None:
+        if prediction_reuse not in ("off", "exact", "near"):
+            raise ValueError("prediction_reuse must be 'off', 'exact' or 'near'.")
+        if inference_mode not in ("qwen_dino", "hybrid"):
+            raise ValueError("inference_mode must be 'qwen_dino' or 'hybrid'.")
         if identity_mode is None:
             identity_mode = "manual" if scene_registry or inventory_templates else "online"
         if identity_mode not in {"online", "manual"}:
@@ -149,10 +206,18 @@ class ModelPerceiver:
         self.hotspot_history_provider = hotspot_history_provider
         self.hotspot_match_config = hotspot_match_config or HotspotMatchConfig()
         self.last_hotspot_match: HotspotMatchResult | None = None
+        self.prediction_reuse = prediction_reuse
+        self.last_prediction_reuse: dict[str, str | float] | None = None
+        self._inferred_frame: _InferredFrame | None = None
+        self.inference_mode = inference_mode
+        self.box_filter = BoxFilterConfig(**(box_filter or {}))
+        self.last_inference: InferenceStats | None = None
+        self._room_references: dict[str, RoomReference] = {}
         self.stage = nullcontext
         self.pipeline = TwoStagePerceiver(
             QwenSceneAnalyzer(device, visual_tokens), GroundingDinoBackend(device), RefinementConfig(24),
             retry_missed=2, inventory_recognizer=_recognizer(inventory_templates, inventory_method),
+            hud_filter=HudFilterConfig(**(hud_filter or {})),
         )
 
     def _load_session(self, resume: bool) -> OnlineIdentitySession:
@@ -183,19 +248,26 @@ class ModelPerceiver:
         self.last_identity_evidence = None
         self.last_hotspot_match = None
         self.last_puzzle_extraction = None
-        if self._session is None:
-            return self._observe(frame, step, None)
-        session = self._session.fork()
+        self.last_prediction_reuse = None
+        self.last_inference = None
+        started = perf_counter()
+        session = self._session.fork() if self._session is not None else None
+        observation = None
         try:
-            return self._observe(frame, step, session)
+            observation = self._observe(frame, step, session)
+            return observation
         except ObservationUnavailable as exc:
-            if exc.inventory is not None:
+            if session is not None and exc.inventory is not None:
                 self.last_identity_evidence = IdentityEvidence(None, exc.inventory)
             raise
         finally:
-            if self._session is not session:
+            if observation is None:
+                self._inferred_frame = None
+            if self._session is not None and self._session is not session:
                 # Identity references survive. The failed frame interrupts adjacency evidence.
                 self._session.inventory.previous.clear()
+            if self.last_prediction_reuse is not None:
+                self.last_prediction_reuse["observation_seconds"] = perf_counter() - started
 
     def _observe(self, frame: Frame, step: int, session: OnlineIdentitySession | None) -> Observation:
         try:
@@ -209,16 +281,21 @@ class ModelPerceiver:
         if scene.scene_id is None:
             raise ObservationUnavailable(f"Scene identification abstained: {scene.status}.")
 
-        prediction = self.pipeline.predict(image)
+        geometry = ScreenGeometry(image.size)
+        allow_near = self.prediction_reuse == "near" and scene.status != "provisional"
+        prediction, association = self._predict(image, geometry, scene.scene_id, scene.status, step, allow_near)
         with self.stage("puzzle_extraction"):
             self.last_puzzle_extraction = _puzzle_from_prediction(image, prediction)
         with self.stage("observation_construction"):
-            geometry = ScreenGeometry(image.size)
             if session is None:
                 items, inventory = _manual_inventory(prediction, geometry), None
             else:
                 items, inventory = _online_inventory(image, prediction, geometry, session)
-            hotspots, matching = self._associate_hotspots(prediction, geometry, scene.scene_id, step)
+            hotspots, matching = association if association is not None else self._associate_hotspots(
+                prediction, geometry, scene.scene_id, step,
+            )
+            if matching and matching.hud_rejections and self.last_inference is not None:
+                self.last_inference["hud_history"] = {"rejections": matching.hud_rejections}
             observation = _observation(prediction, geometry, scene.scene_id, step, items, hotspots,
                                        self.last_puzzle_extraction)
         if session is not None:
@@ -231,7 +308,137 @@ class ModelPerceiver:
             self._session = session
             self.last_identity_evidence = IdentityEvidence(scene, inventory)
         self.last_hotspot_match = matching
+        if self._inferred_frame is None and self.prediction_reuse != "off":
+            self._inferred_frame = _InferredFrame(image, scene.scene_id, prediction, _world_ids(hotspots))
+        if (self.inference_mode == "hybrid" and scene.status != "provisional"
+                and self.last_inference is not None and self.last_inference["path"] == "qwen_dino"):
+            self._room_references.pop(scene.scene_id, None)
+            self._room_references[scene.scene_id] = RoomReference(image, prediction)
+            if len(self._room_references) > _MAX_ROOM_REFERENCES:
+                del self._room_references[next(iter(self._room_references))]
         return observation
+
+    def _predict(
+        self, image: Image.Image, geometry: ScreenGeometry, scene_id: str, scene_status: str, step: int, allow_near: bool,
+    ) -> tuple[TwoStagePrediction, tuple[list[Hotspot], HotspotMatchResult | None] | None]:
+        cached = self._inferred_frame
+        started = perf_counter()
+        outcome, reason = "miss", "empty_cache"
+        cache_hud_rejections: list[dict] = []
+        if self.prediction_reuse == "off":
+            outcome, reason = "disabled", "disabled"
+        elif cached is not None:
+            with self.stage("prediction_reuse"):
+                reusable, reason = cached.compare(image, scene_id, allow_near)
+                if reusable:
+                    options = {"rejections": cache_hud_rejections} if self.pipeline.hud_filter.enabled else {}
+                    refreshed = self.pipeline.refresh_hud(image, cached.prediction, **options)
+                    if refreshed is None:
+                        reason = "hud_changed"
+                    else:
+                        hotspots, matching = self._associate_hotspots(refreshed, geometry, scene_id, step)
+                        if _world_ids(hotspots) == cached.world_ids:
+                            self.last_inference = {
+                                "path": "cache_hit", "reason": reason,
+                                "qwen_seconds": 0.0, "dino_seconds": 0.0, "generic_dino_seconds": 0.0,
+                            }
+                            if audit := refreshed.records.get("box_filter"):
+                                self.last_inference["box_filter"] = {**audit, "reused": True}
+                            if audit := refreshed.records.get("hud_filter"):
+                                self.last_inference["hud_filter"] = {**audit, "reused": True}
+                            self.last_prediction_reuse = {
+                                "outcome": "hit", "reason": reason, "check_seconds": perf_counter() - started,
+                                "pipeline_seconds": 0.0,
+                            }
+                            return refreshed, (hotspots, matching)
+                        reason = "hotspot_ids_changed"
+
+        # Only a successfully published observation can populate a new anchor.
+        self._inferred_frame = None
+        inference_started = perf_counter()
+        self.last_prediction_reuse = {
+            "outcome": outcome, "reason": reason, "check_seconds": inference_started - started,
+        }
+        try:
+            prediction = self._run_models(image, geometry, scene_id, scene_status)
+        finally:
+            self.last_prediction_reuse["pipeline_seconds"] = perf_counter() - inference_started
+            if cache_hud_rejections and self.last_inference is not None:
+                self.last_inference["cache_hud_filter"] = {"rejections": cache_hud_rejections}
+        return prediction, None
+
+    def _run_models(
+        self, image: Image.Image, geometry: ScreenGeometry, scene_id: str, scene_status: str,
+    ) -> TwoStagePrediction:
+        stats: InferenceStats = {
+            "path": "qwen_dino", "qwen_seconds": 0.0, "dino_seconds": 0.0, "generic_dino_seconds": 0.0,
+        }
+        self.last_inference = stats
+        with self._time_model_stages(stats):
+            if self.inference_mode == "qwen_dino":
+                stats["reason"] = "baseline_mode"
+            elif scene_status == "registered":
+                stats["reason"] = "new_scene"
+            elif scene_status == "provisional":
+                stats["reason"] = "provisional_scene"
+            else:
+                stats["reason"] = "known_scene"
+                reference = self._room_references.get(scene_id)
+                fallback = reference.fallback_reason(geometry) if reference else "missing_scene_semantics"
+                if reference is not None and fallback is None:
+                    stats["path"] = "generic_dino"
+                    generic = self._model_prediction(image, geometry, stats, generic=True)
+                    prediction, fallback = reference.corroborate(image, generic, scene_id, self.hotspot_match_config)
+                    if prediction is not None:
+                        return prediction
+                    if "box_filter" in stats:
+                        stats["generic_box_filter"] = stats.pop("box_filter")
+                    if "hud_filter" in stats:
+                        stats["generic_hud_filter"] = stats.pop("hud_filter")
+                    stats["path"] = "qwen_dino"
+                if fallback is not None:
+                    stats["fallback_reason"] = fallback
+            return self._model_prediction(image, geometry, stats)
+
+    def _model_prediction(
+        self, image: Image.Image, geometry: ScreenGeometry, stats: InferenceStats, *, generic: bool = False,
+    ) -> TwoStagePrediction:
+        predict = self.pipeline.predict_generic if generic else self.pipeline.predict
+        options = {"deduplicate_world": False} if self.box_filter.enabled else {}
+        prediction = predict(image, **options)
+        if audit := prediction.records.get("hud_filter"):
+            stats["hud_filter"] = {**audit, "reused": False}
+        if not self.box_filter.enabled:
+            return prediction
+        with self.stage("box_filter"):
+            prediction = filter_world(prediction, geometry, self.box_filter)
+        stats["box_filter"] = {**prediction.records["box_filter"], "reused": False}
+        return prediction
+
+    @contextmanager
+    def _time_model_stages(self, stats: InferenceStats) -> Iterator[None]:
+        stage = self.pipeline.stage
+
+        @contextmanager
+        def timed(name: str) -> Iterator[None]:
+            with stage(name):
+                started = perf_counter()
+                try:
+                    yield
+                finally:
+                    if name == "qwen":
+                        stats["qwen_seconds"] = perf_counter() - started
+                    elif name in {"dino", "generic_dino"}:
+                        elapsed = perf_counter() - started
+                        stats["dino_seconds"] += elapsed
+                        if name == "generic_dino":
+                            stats["generic_dino_seconds"] = elapsed
+
+        self.pipeline.stage = timed
+        try:
+            yield
+        finally:
+            self.pipeline.stage = stage
 
     def _associate_hotspots(
         self, prediction: TwoStagePrediction, geometry: ScreenGeometry, scene_id: str, step: int,
@@ -250,7 +457,8 @@ class ModelPerceiver:
             *(slot.bbox for slot in prediction.inventory),
         )))
         session_step = step if history.session_step is None else history.session_step
-        frame = HotspotFrame(history.context, geometry, session_step, excluded)
+        hud_overlap = prediction.records.get("hud_filter", {}).get("overlap_fraction")
+        frame = HotspotFrame(history.context, geometry, session_step, excluded, hud_overlap)
         samples = [
             HotspotSample(frame, hotspot.bbox, hotspot.kind, hotspot.label, source, score)
             for hotspot, source, score in detections
@@ -296,7 +504,8 @@ def _puzzle_from_prediction(image: Image.Image, prediction: TwoStagePrediction) 
         region = None
     boxes = ()
     if kind in {"queens", "chessboard"}:
-        boxes = tuple(obj.bbox for obj in prediction.world if obj.label_status != "unknown"
+        puzzle_world = prediction.puzzle_world if prediction.puzzle_world is not None else prediction.world
+        boxes = tuple(obj.bbox for obj in puzzle_world if obj.label_status != "unknown"
                       and class_key(obj.label) in {"queen", "chess queen", "chess piece"})
     evidence = PuzzleEvidence(kind, region, tuple(row["bbox"] for row in grid["cells"]), boxes)
     return extract_puzzle(image, evidence)
@@ -315,7 +524,7 @@ def _observation(
         inventory=inventory,
         puzzle_kind=puzzle.kind if puzzle and puzzle.status == "ready" else None,
         puzzle_state=puzzle.state if puzzle and puzzle.status == "ready" else None,
-        source=f"{analyzer} + {grounder}",
+        source=f"{analyzer} + {grounder}" if analyzer else f"{grounder} (generic v1)",
         # The contract requires a number. No observation-wide score has been calibrated.
         confidence=0.0,
     )

@@ -33,10 +33,14 @@ def _fake_run(tmp_path, name="run"):
     rec.meta(note="phone, level 1")
     room = Observation(step=0, scene_id="room", hotspots=[Hotspot(id="h1", bbox=(0, 0, 10, 10), label="lamp"),
                                                           Hotspot(id="h2", bbox=(20, 0, 30, 10), label="door")])
-    rec.observation(None, room, 40.0, extra={"server_seconds": 35.0, "capture_seconds": 1.0})
+    rec.observation(None, room, 40.0, extra={"server_seconds": 35.0, "capture_seconds": 1.0},
+                    prediction_reuse={"outcome": "miss", "reason": "first_frame"},
+                    inference={"path": "qwen_dino", "reason": "new_scene", "qwen_seconds": 30.0, "dino_seconds": 5.0,
+                               "box_filter": {"input_count": 12, "output_count": 9}})
     rec.failure(None, "RemotePerceptionError: cannot reach perception server at x: answered 530", 120.0, 1, 1)
     for step in (1, 2, 3):                                  # the lamp, three times, nothing happens
-        ref = rec.observation(None, room, 40.0)
+        ref = rec.observation(None, room, 2.0, prediction_reuse={"outcome": "hit", "reason": "exact"},
+                              inference={"path": "cache_hit", "reason": "exact"})
         rec.write(step=step, skill="explore", action="tap h1", changed=False, termination="continue",
                   action_detail={"kind": "tap", "target": "h1"}, target={"id": "h1", "label": "lamp"},
                   feedback={"scene_before": "room", "scene_after": "room"}, obs_after=ref,
@@ -58,12 +62,16 @@ def test_summary_finds_failures_loops_and_progress(tmp_path):
     assert s["decisions"]["skills"]["investigate"]["done"] == 1
     assert s["progress"]["scene_changes"][0]["to"] == "hall"
     assert s["progress"]["items_gained"] == [{"step": 4, "item": "key", "via": "door [h2]"}]
+    m = s["perception"]["model"]
+    assert m["reuse"] == {"miss": 1, "hit": 3} and m["paths"] == {"qwen_dino": 1, "cache_hit": 3}
+    assert m["perception_s_by_path"]["cache_hit"]["mean"] == 2.0 and m["box_filter"] == {"in": 12, "out": 9}
 
 
 def test_report_files_and_comparison(tmp_path, capsys):
     a, b = _fake_run(tmp_path, "a"), _fake_run(tmp_path, "b")
     summary, text = report(a)
     assert "loops" in text and "server unreachable" in text and "now in hall +key" in text
+    assert "perception per frame on cache_hit" in text and "box filter kept 9 of 12" in text
     assert (a / "report.md").exists() and (a / "summary.json").exists()
     assert main([str(a), str(b), str(tmp_path / "missing")]) == 0
     assert "# Comparison" in capsys.readouterr().out
