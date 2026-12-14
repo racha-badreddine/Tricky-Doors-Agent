@@ -31,9 +31,32 @@ def check(config_path: str) -> int:
     return 0
 
 
+def preflight(parts) -> list[str]:
+    """Ask the device and the perceiver whether they are ready (adb + phone, server + token).
+
+    Parts without a ``preflight()`` (simulator, replay, local models) are skipped. Prints each OK line
+    and returns the problems, so a phone run stops in seconds instead of at the first screenshot.
+    """
+    problems = []
+    for name, part in (("device", parts.device), ("perception", parts.perceiver)):
+        check = getattr(part, "preflight", None)
+        if check is None:
+            continue
+        try:
+            print(f"preflight   : {check()}")
+        except Exception as e:  # noqa: BLE001 (report every problem, then stop)
+            problems.append(f"{name}: {e}")
+    return problems
+
+
 def run(config_path: str, log: bool, frames: bool = True, step: bool = False, judge: bool = False) -> int:
     cfg = load_config(config_path)
     parts = build(cfg)
+    problems = preflight(parts)
+    if problems:
+        for p in problems:
+            print(f"preflight   : FAILED {p}", file=sys.stderr)
+        return 2
     recorder = RunRecorder.new(cfg.run.log_dir, cfg.name, cfg, save_frames=frames) if log else None
     supervisor = StepSupervisor() if step else None
     result = Agent(cfg, parts, recorder=recorder, supervisor=supervisor,

@@ -33,3 +33,37 @@ def test_key_foreground_and_manual_reset(monkeypatch):
     monkeypatch.setattr("builtins.input", lambda msg="": asked.append(msg) or "")
     d.reset()
     assert asked, "manual reset must wait for the human"
+
+
+def _device(answer):
+    def runner(cmd):
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+    return AdbDevice(runner=runner)
+
+
+def test_preflight_accepts_a_ready_phone():
+    assert "ready" in _device(b"device\n").preflight()
+
+
+def test_preflight_explains_why_the_phone_is_not_ready():
+    import subprocess
+
+    import pytest
+
+    unauthorized = subprocess.CalledProcessError(1, ["adb", "get-state"], stderr=b"error: device unauthorized.")
+    with pytest.raises(RuntimeError, match="unauthorized"):
+        _device(unauthorized).preflight()
+    with pytest.raises(RuntimeError, match="'offline'"):
+        _device(b"offline\n").preflight()
+    with pytest.raises(RuntimeError, match="did not answer"):
+        _device(subprocess.TimeoutExpired(["adb"], 30)).preflight()
+
+
+def test_preflight_fails_fast_without_adb(monkeypatch):
+    import pytest
+
+    monkeypatch.setattr("tricky_doors.execution.android.shutil.which", lambda name: None)
+    with pytest.raises(RuntimeError, match="adb not found"):
+        AdbDevice().preflight()

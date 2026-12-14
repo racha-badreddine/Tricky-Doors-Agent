@@ -56,7 +56,9 @@ class Agent:
         """Screenshot + perception, retried on failure (ads, animations, adb hiccups, model abstentions).
 
         Each failure is logged with its error (and its screenshot when the recorder keeps frames).
-        ``NotImplementedError`` is not retried: a stub perceiver will never succeed.
+        ``NotImplementedError`` and errors marked ``fatal`` (e.g. a wrong perception token) are not
+        retried: they will never succeed. A perceiver that waits for its server itself (remote) only
+        raises once that wait is over, so the retries here are for bad frames, not for disconnects.
         """
         retries = max(1, self.cfg.run.perception_retries)
         for attempt in range(1, retries + 1):
@@ -71,6 +73,8 @@ class Agent:
             except Exception as e:  # noqa: BLE001 (any perception/device error must not crash a phone run)
                 error = f"{type(e).__name__}: {e}"
                 self.log.failure(frame, error, time.monotonic() - t0, step, attempt)
+                if getattr(e, "fatal", False):
+                    raise PerceptionGaveUp(f"cannot continue: {error}") from e
                 if attempt == retries:
                     raise PerceptionGaveUp(f"{retries} failed observations in a row; last: {error}") from e
                 if self.cfg.run.perception_retry_wait_s > 0:

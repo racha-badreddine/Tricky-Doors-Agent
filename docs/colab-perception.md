@@ -35,8 +35,15 @@ The local PC only needs `pip install -e ".[dev,vision]"` and adb; no PyTorch or 
   (cell 4). An older server answers 404; the agent logs one warning and goes on with fresh ids every frame.
 * **Speed**: every step adds an upload of the screenshot (a few MB) on top of the model time. The server reports its own
   model time; `runs/<run>/observations/*.json` holds the total time per screenshot.
-* **Failures**: if the server is unreachable or perception fails, the agent retries (`run.perception_retries`), then ends
-  the run cleanly with `end_reason: "perception_failed: ..."`. Nothing crashes.
+* **Before the run**: `--run` first checks that adb finds one ready phone and that the server answers `/health` with a
+  token set. If not, it prints `preflight : FAILED ...` and exits with code 2 before touching the phone.
+* **Disconnects**: if the server is unreachable (network error, Cloudflare 52x such as 530 when Colab or the tunnel
+  drops), the agent keeps checking `/health` for up to `reconnect_s` seconds (default 120) and then sends the same
+  screenshot again; the hotspot history is re-sent, so ids survive a server restart. If cell 5 was re-run, the tunnel
+  URL changed: the old URL never comes back, so stop the run and update the config.
+* **Failures**: if perception fails on a frame (the server answers 422, e.g. the scene was not recognised), the agent
+  takes a new screenshot and retries (`run.perception_retries`), then ends the run cleanly with
+  `end_reason: "perception_failed: ..."`. A missing or wrong token stops the run at once. Nothing crashes.
 * **Colab limits**: free sessions stop after inactivity or about 12 hours, a GPU is not always available, and the tunnel
   URL changes every time cell 5 runs (update the config). Fine for testing; for the final evaluation prefer one fixed
   machine.
