@@ -36,6 +36,8 @@ memory:
   long_term:                 # level-independent knowledge in its own file; off = behaviour unchanged
     enabled: false
     path: memory_store/long_term.json
+  feed_perception: true      # perceivers that support it reuse memory's hotspot ids (same object -> same id)
+  puzzle_solved_frames: 2    # frames in a row without the puzzle, in its scene, before it counts as solved
 run:
   seed: 0
   max_steps: 100
