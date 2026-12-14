@@ -2,14 +2,10 @@
 
 from __future__ import annotations
 
-from pathlib import Path
-
 import pytest
 
 from tricky_doors.sim.bench import main, run_scenario
 from tricky_doors.sim.simulator import SimDevice, SimPerceiver, _SimFrame
-
-M3_CONFIG = Path(__file__).resolve().parents[2] / "configs" / "m3_candidates.yaml"
 
 
 def _frame(scenario: str = "two_rooms"):
@@ -50,8 +46,8 @@ def test_keypad_digits_keep_their_digit_as_label():
 
 
 @pytest.mark.parametrize("scenario", ["far_key", "two_rooms", "hud_room"])
-def test_m3_config_solves_with_id_noise(scenario):
-    assert run_scenario(M3_CONFIG, scenario, id_noise=0.3).solved
+def test_default_config_solves_with_id_noise(cfg_path, scenario):
+    assert run_scenario(cfg_path(), scenario, id_noise=0.3).solved
 
 
 def test_bench_cli_flag(cfg_path, capsys):

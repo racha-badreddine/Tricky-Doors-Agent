@@ -2,13 +2,18 @@
 
 from __future__ import annotations
 
+import pytest
 from explore_helpers import box_for, hs, see, tap
 
 from tricky_doors.contracts.observation import Hotspot, InventoryItem, Observation
 from tricky_doors.exploration.candidates import (
     DEFAULT_AFFINITY,
+    GENERIC_AFFINITY,
+    WORLD01_AFFINITY,
     Candidate,
     affinity_match,
+    affinity_table,
+    candidate_options,
     candidate_pairs,
     has_phrase,
     tokens,
@@ -108,8 +113,8 @@ def test_far_unrelated_object_not_chosen_while_new_scene_has_untried_hotspots():
     see_inv(w, "room", hs("shelf"), hs("box"), hs("back", "ui"), items=["rope"], step=2)
     assert candidate_pairs(w) == []                 # untried here (0.3) < min_score; vase is far + unrelated
     from tricky_doors.contracts.goals import Goal, GoalKind
-    from tricky_doors.exploration.investigate_v2 import InvestigateV2Skill
-    assert not InvestigateV2Skill().can_run(w, Goal(kind=GoalKind.EXPLORE))
+    from tricky_doors.strategy.investigate_skill import InvestigateSkill
+    assert not InvestigateSkill().can_run(w, Goal(kind=GoalKind.EXPLORE))
 
 
 def test_far_target_with_affinity_or_locked_is_kept():
@@ -117,8 +122,8 @@ def test_far_target_with_affinity_or_locked_is_kept():
     see(w, "hall", hs("to_room", "door"), hs("aquarium"), locked("chest"))
     tap(w, 1, "to_room", "hall", after="room")
     see_inv(w, "room", hs("shelf"), hs("back", "ui"), items=["rope"], step=1)
-    got = {c.target_id: c for c in candidate_pairs(w)}
-    assert set(got) == {"aquarium", "chest"}        # aquarium fits rope; chest is locked
+    got = {c.target_id: c for c in candidate_pairs(w, options={"level_affinity": True})}
+    assert set(got) == {"aquarium", "chest"}        # aquarium fits rope (World 01 pair); chest is locked
     assert got["aquarium"].score > got["chest"].score
 
 
@@ -185,3 +190,68 @@ def test_limit_and_options():
 def test_ranking_is_deterministic():
     w = _chain()
     assert candidate_pairs(w) == candidate_pairs(w)
+
+
+# ---------------------------------------------------------------- generic / level-specific split
+def _room_with(item: str, *spots: Hotspot) -> WorldModel:
+    w = WorldModel()
+    see_inv(w, "room", *spots, items=[item])
+    return w
+
+
+def test_level_affinity_on_merges_both_parts():
+    assert set(DEFAULT_AFFINITY) == set(GENERIC_AFFINITY) | set(WORLD01_AFFINITY)
+    assert DEFAULT_AFFINITY["match"][:3] == GENERIC_AFFINITY["match"]           # generic targets first
+    assert set(DEFAULT_AFFINITY["match"]) == set(GENERIC_AFFINITY["match"]) | set(WORLD01_AFFINITY["match"])
+    assert affinity_table(candidate_options({"level_affinity": True})) == DEFAULT_AFFINITY
+
+
+def test_code_default_is_generic_only():
+    """Callers without options (goal manager, classify) never see World 01 pairs."""
+    assert candidate_options()["level_affinity"] is False
+    assert affinity_table(candidate_options()) == GENERIC_AFFINITY
+
+
+def test_no_options_finds_no_world01_pair():
+    assert candidate_pairs(_room_with("magnet", hs("aquarium"))) == []
+    (key,) = candidate_pairs(_room_with("key", hs("exit_door", "door")))
+    assert "affinity key~door" in key.reason
+
+
+def test_level_affinity_off_keeps_generic_only():
+    opts = candidate_options({"level_affinity": False})
+    assert affinity_table(opts) == GENERIC_AFFINITY
+    assert "magnet" not in affinity_table(opts)
+
+
+@pytest.mark.parametrize(("level", "want_magnet"), [(True, True), (False, False)])
+def test_level_affinity_switches_world01_pairs(level, want_magnet):
+    opts = {"level_affinity": level}
+    magnet = candidate_pairs(_room_with("magnet", hs("aquarium")), options=opts)
+    assert bool(magnet and "affinity magnet~aquarium" in magnet[0].reason) is want_magnet
+    (key,) = candidate_pairs(_room_with("key", hs("exit_door", "door")), options=opts)
+    assert "affinity key~door" in key.reason                    # generic pair either way
+
+
+def test_level_affinity_off_drops_world01_target_words_of_generic_items():
+    """match~grate is World 01 only; match~fireplace stays generic."""
+    grate = Hotspot(id="grate", bbox=box_for("grate"))
+    assert candidate_pairs(_room_with("match", grate), options={"level_affinity": False}) == []
+    assert candidate_pairs(_room_with("match", grate), options={"level_affinity": True})
+    (c,) = candidate_pairs(_room_with("match", hs("fireplace")), options={"level_affinity": False})
+    assert "affinity match~fireplace" in c.reason
+
+
+def test_screwdriver_does_not_fit_keypad_panel():
+    """M1 labels keypads "puzzle panel"; the screwdriver must not be sent there."""
+    assert affinity_match("screwdriver", hs("hotspot_1", label="puzzle panel"), DEFAULT_AFFINITY) is None
+    assert affinity_match("screwdriver", hs("vent_cover"), DEFAULT_AFFINITY) == ("screwdriver", "cover")
+
+
+def test_investigate_config_reaches_the_ranking(cfg_path):
+    from tricky_doors.app.build import build
+    from tricky_doors.core.config import load_config
+    assert load_config(cfg_path()).skills["investigate"]["level_affinity"] is True
+    cfg = load_config(cfg_path(), {"skills": {"investigate": {"level_affinity": False}}})
+    skill = build(cfg).skills["investigate"]
+    assert affinity_table(skill.opts) == GENERIC_AFFINITY

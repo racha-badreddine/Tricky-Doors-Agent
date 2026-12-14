@@ -11,6 +11,12 @@ Start with the [architecture](architecture.md); read the rest when you work on t
 | [colab-perception.md](colab-perception.md) | Running perception on a Colab GPU while the phone stays on your PC |
 | [decisions/](decisions/README.md) | Choices that are hard to reverse: registries and config, where the agent runs |
 
+## Exploration (Member 3)
+
+| Read this | When |
+|---|---|
+| [exploration/candidate-pairs.md](exploration/candidate-pairs.md) | Which item to try on which target, the generic / World 01 affinity tables and `level_affinity` |
+
 ## Perception (Member 1)
 
 | Read this | When |
