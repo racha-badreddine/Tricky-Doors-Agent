@@ -12,6 +12,7 @@ from tricky_doors.app.build import build
 from tricky_doors.app.supervisor import StepSupervisor, ask_if_solved
 from tricky_doors.core.config import load_config
 from tricky_doors.core.registries import DEVICES, LLMS, PERCEIVERS, SKILLS, SOLVERS
+from tricky_doors.eval.run_report import report as run_report
 from tricky_doors.strategy.episode_log import RunRecorder
 
 
@@ -31,7 +32,7 @@ def check(config_path: str) -> int:
     return 0
 
 
-def preflight(parts) -> list[str]:
+def preflight(parts, ok: list[str] | None = None) -> list[str]:
     """Ask the device and the perceiver whether they are ready (adb + phone, server + token).
 
     Parts without a ``preflight()`` (simulator, replay, local models) are skipped. Prints each OK line
@@ -43,27 +44,41 @@ def preflight(parts) -> list[str]:
         if check is None:
             continue
         try:
-            print(f"preflight   : {check()}")
+            line = f"{name}: {check()}"
+            print(f"preflight   : {line}")
+            if ok is not None:
+                ok.append(line)
         except Exception as e:  # noqa: BLE001 (report every problem, then stop)
             problems.append(f"{name}: {e}")
     return problems
 
 
-def run(config_path: str, log: bool, frames: bool = True, step: bool = False, judge: bool = False) -> int:
+def run(config_path: str, log: bool, frames: bool = True, step: bool = False, judge: bool = False,
+        note: str = "") -> int:
     cfg = load_config(config_path)
     parts = build(cfg)
-    problems = preflight(parts)
+    ready: list[str] = []
+    problems = preflight(parts, ready)
     if problems:
         for p in problems:
             print(f"preflight   : FAILED {p}", file=sys.stderr)
         return 2
     recorder = RunRecorder.new(cfg.run.log_dir, cfg.name, cfg, save_frames=frames) if log else None
+    if recorder is not None:
+        recorder.meta(config_path=config_path, note=note, preflight=ready, step_mode=step, judge=judge,
+                      device=cfg.device.kind, perceiver=cfg.perception.kind, router=cfg.router.kind,
+                      llm=cfg.llm.kind, skills=list(parts.skills))
     supervisor = StepSupervisor() if step else None
     result = Agent(cfg, parts, recorder=recorder, supervisor=supervisor,
                    judge=ask_if_solved if judge else None).run()
     print(json.dumps(asdict(result), indent=2))
     if recorder is not None:
-        print(f"run recorded in {recorder.dir}")
+        try:
+            run_report(recorder.dir)          # report.md + summary.json next to the logs
+            print(f"run recorded in {recorder.dir}  (report: {recorder.dir / 'report.md'})")
+        except Exception as e:  # noqa: BLE001 (the run itself is recorded; the report can be redone)
+            print(f"run recorded in {recorder.dir}  (report failed: {e}; "
+                  f"retry: python -m tricky_doors.eval.run_report {recorder.dir})")
     return 0 if result.solved else 1
 
 
@@ -78,10 +93,12 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--step", action="store_true", help="supervised: approve every action before it is sent")
     ap.add_argument("--judge", action="store_true",
                     help="real phone: when the run ends unsolved, ask whether the level was solved")
+    ap.add_argument("--note", default="", help='why this run, stored in meta.json (e.g. "level 1, after HUD fix")')
     args = ap.parse_args(argv)
     if args.check:
         return check(args.config)
-    return run(args.config, log=not args.no_log, frames=not args.no_frames, step=args.step, judge=args.judge)
+    return run(args.config, log=not args.no_log, frames=not args.no_frames, step=args.step, judge=args.judge,
+               note=args.note)
 
 
 if __name__ == "__main__":

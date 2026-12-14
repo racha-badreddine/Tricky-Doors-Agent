@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import json
+import platform
 import shutil
+import subprocess
 import time
 from pathlib import Path
 from typing import Any
@@ -29,7 +31,7 @@ class EpisodeLog:
                 f.write(json.dumps(record, default=str) + "\n")
 
     # Hooks the agent calls on every log; a plain EpisodeLog keeps nothing extra.
-    def observation(self, frame: Any, obs: Any, seconds: float) -> str | None:
+    def observation(self, frame: Any, obs: Any, seconds: float, extra: dict[str, Any] | None = None) -> str | None:
         return None
 
     def failure(self, frame: Any, error: str, seconds: float, step: int, attempt: int) -> str | None:
@@ -69,11 +71,14 @@ class RunRecorder(EpisodeLog):
             run_dir = base.with_name(f"{base.name}-{n}")
         return cls(run_dir, config, save_frames)
 
-    def observation(self, frame: Any, obs: Any, seconds: float) -> str:
-        """Save one perceived screenshot and its observation; returns the id used in steps.jsonl."""
+    def observation(self, frame: Any, obs: Any, seconds: float, extra: dict[str, Any] | None = None) -> str:
+        """Save one perceived screenshot and its observation; returns the id used in steps.jsonl.
+
+        ``extra``: timings and context from the agent (step, t, capture_seconds, server_seconds, attempt).
+        """
         ref = f"obs_{self._count:04d}"
         self._count += 1
-        record: dict[str, Any] = {"id": ref, "perception_seconds": round(seconds, 4)}
+        record: dict[str, Any] = {"id": ref, "perception_seconds": round(seconds, 4), **(extra or {})}
         if self.save_frames:
             record["frame"] = self._save_frame(frame, ref)
         data = obs.model_dump(mode="json") if hasattr(obs, "model_dump") else obs
@@ -114,15 +119,41 @@ class RunRecorder(EpisodeLog):
             return None
         return str(target.relative_to(self.dir).as_posix())
 
+    def meta(self, **info: Any) -> None:
+        """``meta.json``: what was run, where and why (code version, machine, note, preflight answers)."""
+        _write_json(self.dir / "meta.json", {**run_metadata(), **info})
+
     def finish(self, result: Any, world: Any = None, reason: str = "") -> None:
         data = result.__dict__ if hasattr(result, "__dict__") else dict(result)
         _write_json(self.dir / "result.json", {
             **data, "end_reason": reason, "wall_seconds": round(time.monotonic() - self._started, 2),
+            "ended_at": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
             "observations": self._count, "failed_observations": self._failures,
             "id_stability": self.ids.summary(),
         })
         if world is not None and hasattr(world, "save"):
             world.save(self.dir / "memory.json")
+
+
+def _git(*args: str) -> str | None:
+    try:
+        out = subprocess.run(["git", *args], capture_output=True, text=True, timeout=5, check=True).stdout
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return out.strip()
+
+
+def run_metadata() -> dict[str, Any]:
+    """Code version and machine, so a run can be tied to the exact code that produced it."""
+    status = _git("status", "--porcelain", "--untracked-files=no")
+    return {
+        "started_at": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
+        "git_commit": _git("rev-parse", "--short", "HEAD"),
+        "git_branch": _git("rev-parse", "--abbrev-ref", "HEAD"),
+        "git_dirty": None if status is None else [line[3:] for line in status.splitlines()],
+        "python": platform.python_version(),
+        "machine": f"{platform.system()} {platform.release()} ({platform.node()})",
+    }
 
 
 def _write_json(path: Path, data: Any) -> None:

@@ -27,6 +27,11 @@ class _ObservationSize(Enum):
 class Executor:
     def __init__(self, device: Device) -> None:
         self.device = device
+        self.sent: list[dict] = []     # what the last run() sent to the device (taps/swipes in pixels), for the logs
+
+    def _tap(self, xy: PixelPoint) -> None:
+        self.sent.append({"tap": list(xy)})
+        self.device.tap(*xy)
 
     def run(
         self,
@@ -42,6 +47,7 @@ class Executor:
         memory's ``object_box``: the box a tap already worked on). The hotspot must still be on screen.
         """
         k = action.kind
+        self.sent = []
         if k == ActionKind.WAIT:
             return
         if k == ActionKind.BACK:
@@ -49,18 +55,19 @@ class Executor:
 
         geometry = self._geometry(observed_size)
         if k == ActionKind.TAP:
-            self.device.tap(*self._xy(action, obs, geometry, target_box))
+            self._tap(self._xy(action, obs, geometry, target_box))
         elif k == ActionKind.USE_ITEM:
             item = next((i for i in obs.inventory if i.id == action.item), None)
             if item is None:
                 raise ExecutionError(f"item '{action.item}' not in inventory")
             item_xy = self._checked(item.xy, geometry, "inventory point")
             target_xy = self._xy(action, obs, geometry, target_box)
-            self.device.tap(*item_xy)
-            self.device.tap(*target_xy)
+            self._tap(item_xy)
+            self._tap(target_xy)
         elif k == ActionKind.SWIPE:
             start = self._checked(action.xy, geometry, "swipe start")
             end = self._checked(action.xy2, geometry, "swipe end")
+            self.sent.append({"swipe": [*start, *end]})
             self.device.swipe(*start, *end)
 
     def _geometry(self, observed_size: PixelPoint | None | _ObservationSize) -> ScreenGeometry:

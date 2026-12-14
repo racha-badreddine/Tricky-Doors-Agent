@@ -20,7 +20,9 @@ PC: phone <-adb-> agent --screenshot--> HTTPS tunnel --> Colab T4: perception se
    ```
 3. In `configs/colab_perception.yaml` set `url:` to the URL and `device.options.package:` to the game's package
    (`adb shell pm list packages | findstr /i door`). Do not put the token in the file.
-4. Run the agent as usual, e.g. `tricky-doors --config configs/colab_perception.yaml --run --step --judge`.
+4. Run the agent as usual, e.g. `tricky-doors --config configs/colab_perception.yaml --run --step --judge --note "level 1"`.
+   At the end it writes `runs/<run>/report.md` (outcome, where the time went, perception failures by cause, skills,
+   loops, progress, step-by-step timeline). To compare runs: `python -m tricky_doors.eval.run_report runs/<a> runs/<b>`.
 
 The local PC only needs `pip install -e ".[dev,vision]"` and adb; no PyTorch or models.
 
