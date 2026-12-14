@@ -11,3 +11,5 @@ llm:
     model: qwen2.5:7b-instruct
     temperature: 0.0
 router: {kind: llm}
+skills:
+  investigate: {level_affinity: false}   # evaluation: generic item/target pairs only, no World 01 pairs

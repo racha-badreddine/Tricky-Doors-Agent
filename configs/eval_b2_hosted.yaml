@@ -14,3 +14,5 @@ llm:
     model: CHANGE_ME_to_a_current_model
     temperature: 0.0
 router: {kind: llm}
+skills:
+  investigate: {level_affinity: false}   # evaluation: generic item/target pairs only, no World 01 pairs
