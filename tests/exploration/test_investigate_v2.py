@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
-from explore_helpers import hs, see, tap
+from explore_helpers import box_for, hs, see, tap
 
 from tricky_doors.contracts.actions import Action, ActionKind
 from tricky_doors.contracts.feedback import Feedback
@@ -31,7 +31,7 @@ def _with_key(w: WorldModel, scene: str, *spots: Hotspot, step: int) -> None:
 def _corridor() -> WorldModel:
     """hall -(to_b)-> b -(to_c)-> c, back controls never tapped; key found in c."""
     w = WorldModel()
-    see(w, "hall", hs("to_b", "door"), Hotspot(id="exit_door", bbox=(0, 0, 9, 9), state="locked"))
+    see(w, "hall", hs("to_b", "door"), Hotspot(id="exit_door", bbox=box_for("exit_door"), state="locked"))
     tap(w, 1, "to_b", "hall", after="b")
     see(w, "b", hs("to_c", "door"), hs("back"), step=1)
     tap(w, 2, "to_c", "b", after="c")
@@ -84,14 +84,14 @@ def test_walks_toward_far_target():
 
 def test_uses_item_when_target_is_here():
     w = WorldModel()
-    _with_key(w, "hall", Hotspot(id="exit_door", bbox=(0, 0, 9, 9), state="locked"), step=0)
+    _with_key(w, "hall", Hotspot(id="exit_door", bbox=box_for("exit_door"), state="locked"), step=0)
     p = InvestigateV2Skill().propose(w, GOAL)
     assert p.actions == [Action(kind=ActionKind.USE_ITEM, item="key", target="exit_door")]
 
 
 def test_no_inventory_no_run():
     w = WorldModel()
-    see(w, "hall", Hotspot(id="exit_door", bbox=(0, 0, 9, 9), state="locked"))
+    see(w, "hall", Hotspot(id="exit_door", bbox=box_for("exit_door"), state="locked"))
     assert not InvestigateV2Skill().can_run(w, GOAL)
 
 

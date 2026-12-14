@@ -37,6 +37,15 @@ def test_plain_objects_and_back_are_not_blocked():
         assert not is_blocked(h, DEFAULTS)
 
 
+def test_passive_ui_without_a_blocked_keyword_is_excluded():
+    passive = hs("display", "ui", "status").model_copy(update={"state": "passive"})
+    back = hs("back", "ui", "back")
+    world = WorldModel()
+    see(world, "room", passive, back)
+    assert is_blocked(passive, DEFAULTS)
+    assert candidates(world, "room", DEFAULTS) == [back]
+
+
 def test_blocked_are_removed_from_candidates_untried_and_frontier():
     w = WorldModel()
     see(w, "room", *HUD)

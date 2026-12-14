@@ -22,9 +22,12 @@ from typing import Any
 from tricky_doors.contracts.observation import Hotspot
 from tricky_doors.memory.world_model import WorldModel
 
+from .boxes import BOX_DEFAULTS
 from .frontier import scene_distances
+from .hud import HUD_DEFAULTS
 from .scoring import DEFAULTS as EXPLORE_DEFAULTS
-from .scoring import is_back, is_blocked, pair_score
+from .scoring import candidates, is_back, pair_score
+from .spatial import DEFAULT_IOU, same_object_ids
 
 # Item word -> target words. Guessed from the World 01 label fixtures (inventory ids and
 # scene / object names); none of these pairs is a verified solution step.
@@ -50,8 +53,11 @@ DEFAULTS: dict[str, Any] = {
     "locked_bonus": 0.5,        # hotspot.state == "locked"
     "distance_penalty": 0.25,   # per scene hop from the current scene
     "min_score": 0.5,           # candidates below this are dropped
+    "iou_threshold": DEFAULT_IOU,   # same object under an earlier id (spatial): its attempts count
     "infer_back": True,         # untried back controls count as the way back (navigation.inferred_back_edges)
     "blocked_keywords": list(EXPLORE_DEFAULTS["blocked_keywords"]),   # never a target (scoring.is_blocked)
+    **HUD_DEFAULTS,             # never a target: HUD by position (exploration.hud, via scoring.candidates)
+    **BOX_DEFAULTS,             # never a target: tiny / near-full-screen boxes (exploration.boxes)
 }
 
 _SPLIT = re.compile(r"[\s_\-]+")
@@ -107,13 +113,16 @@ def candidate_pairs(
 ) -> list[Candidate]:
     """Best ``limit`` (item, hotspot) pairs over every discovered scene, best first.
 
-    Dropped: blocked hotspots, back controls and ``ui``, ``pair_score == 0`` (already opened / gave something / moved us),
+    Attempts made under an earlier id of the same object count (``spatial``, box overlap).
+    Dropped: blocked hotspots, HUD by position and non-object boxes (``scoring.candidates``), back and ``ui``,
+    ``pair_score == 0`` (already opened / gave something / moved us),
     pairs ``world.pair_retry_allowed`` refuses, unreachable scenes, targets in other scenes with
     neither an affinity nor a "locked" state, and totals below ``min_score``.
     Ties keep (distance, discovery order), so the result is deterministic.
     """
     opts = candidate_options(options)
     here = world.scene_id or ""
+    thr = float(opts["iou_threshold"])
     dist = scene_distances(world, here, infer_back=bool(opts["infer_back"]))
     out: list[Candidate] = []
     for item in world.inventory:
@@ -121,17 +130,21 @@ def candidate_pairs(
             d = dist.get(sid)
             if d is None:
                 continue
-            for h in world.hotspots(sid):
-                if is_blocked(h, opts) or is_back(h) or h.kind == "ui":
-                    continue            # never a target: menus/shops, back controls, other ui
-                base = pair_score(world, sid, item, h)
+            for h in candidates(world, sid, opts):      # blocked, HUD by position, non-objects removed
+                if is_back(h) or h.kind == "ui":
+                    continue            # never a target: back controls, other ui
+                # The object may have been tried under earlier ids (spatial); pair_score is per id, so
+                # combine: any 0 (opened / gave / moved / did something) wins, else the best.
+                alias_spots = [h.model_copy(update={"id": i}) for i in same_object_ids(world, sid, h, thr)]
+                scores = [pair_score(world, sid, item, a) for a in alias_spots]
+                base = 0.0 if min(scores) <= 0 else max(scores)
                 if base <= 0:
                     continue
                 locked = (h.state or "").casefold() == "locked"
                 fit = affinity_match(item, h, opts["affinity"])
                 if d > 0 and not (fit or locked):
                     continue
-                if not world.pair_retry_allowed(item, h, scene_id=sid):
+                if not all(world.pair_retry_allowed(item, a, scene_id=sid) for a in alias_spots):
                     continue
                 parts = [f"pair {base:.2f}"]
                 score = base

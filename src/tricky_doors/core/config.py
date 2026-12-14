@@ -57,6 +57,11 @@ class MemoryCfg(_Cfg):
     view_max_chars: int = 1500              # size of the memory view fed to the LLM
     short_term: ShortTermCfg = Field(default_factory=ShortTermCfg)
     long_term: LongTermCfg = Field(default_factory=LongTermCfg)
+    # Give the perceiver memory's recent hotspot boxes so a re-detected object keeps its id
+    # (perceivers with hotspot_history_provider / hotspot_history_source; others ignore it).
+    feed_perception: bool = True
+    # Observations in a row without a puzzle, in its scene, before it counts as solved.
+    puzzle_solved_frames: int = Field(default=2, ge=1)
 
 
 class RunCfg(_Cfg):

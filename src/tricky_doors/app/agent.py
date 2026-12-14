@@ -139,7 +139,8 @@ class Agent:
                             break
                     step += 1
                     try:
-                        self.executor.run(action, obs, observed_size=proposal_size)
+                        self.executor.run(action, obs, observed_size=proposal_size,
+                                          target_box=world.object_box(action.target) if action.target else None)
                     except FrameGeometryError as e:
                         self.log.write(step=step, skill=sel.skill.name, action=action.describe(), error=str(e),
                                        obs_before=self.obs_ref)

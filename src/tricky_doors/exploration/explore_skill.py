@@ -2,6 +2,12 @@
 
 Options (``skills.explore`` in the config) are the scoring weights in ``scoring.DEFAULTS``.
 Hotspots matching ``blocked_keywords`` (menu, hint, currency, shop...) are never tapped.
+A hotspot that overlaps an earlier, no longer shown id (IoU >= ``iou_threshold``) is the same object
+(``spatial``), so unstable perception ids do not make a tried object look new.
+
+When a puzzle is open that ``solve_puzzle`` cannot handle (``core.puzzles.puzzle_unsolvable``, the rule
+Member 4's ``leave_puzzle`` uses), explore leaves it: it taps the back control, else sends the back key,
+and never taps the board. This matters when the router forces explore on STUCK (``router.stuck_skill``).
 """
 
 from __future__ import annotations
@@ -11,12 +17,36 @@ from typing import Any
 from tricky_doors.contracts.actions import Action, ActionKind
 from tricky_doors.contracts.goals import Goal
 from tricky_doors.contracts.skill import Proposal, SkillContext, SolverSkill
+from tricky_doors.core.puzzles import puzzle_unsolvable
 from tricky_doors.core.registries import SKILLS
 from tricky_doors.memory.world_model import WorldModel
 
 from .frontier import frontier_scenes
 from .navigation import first_hop
-from .scoring import candidates, explore_options, hotspot_score, untried
+from .scoring import candidates, explore_options, hotspot_score, is_back, untried
+from .spatial import remember
+
+
+def unsolvable_open_puzzle(world: WorldModel) -> str | None:
+    """Kind of the open puzzle when ``solve_puzzle`` cannot handle it, else None.
+
+    Same inputs as Member 4's ``leave_puzzle``: the open puzzle's kind and whether a board was read
+    (``puzzle_state`` with ``cell_xy``, as in ``SolvePuzzleSkill.can_run``), judged by ``puzzle_unsolvable``.
+    """
+    kind, state = world.puzzle_kind, world.state.puzzle_state
+    return kind if puzzle_unsolvable(kind, bool(state and "cell_xy" in state)) else None
+
+
+def leave_puzzle_proposal(world: WorldModel, kind: str) -> Proposal:
+    """Tap the on-screen back control, else send the back key; never a hotspot on the board."""
+    back = next((h for h in world.hotspots() if is_back(h)), None)
+    if back is not None:
+        return Proposal(actions=[Action(kind=ActionKind.TAP, target=back.id)],
+                        rationale=f"leave unsolvable '{kind}' puzzle via '{back.id}'",
+                        expected="the puzzle closes")
+    return Proposal(actions=[Action(kind=ActionKind.BACK)],
+                    rationale=f"leave unsolvable '{kind}' puzzle with the back key",
+                    expected="the puzzle closes")
 
 
 @SKILLS.register("explore")
@@ -39,6 +69,10 @@ class ExploreSkill(SolverSkill):
 
     def propose(self, world: WorldModel, goal: Goal) -> Proposal:
         here = world.scene_id or ""
+        remember(world, here)                  # box record for re-id'd hotspots (until M2's box history)
+        kind = unsolvable_open_puzzle(world)
+        if kind:                               # e.g. forced on STUCK: get out instead of tapping the board
+            return leave_puzzle_proposal(world, kind)
         fresh = untried(world, here, self.opts)
         if fresh:
             h = self._best(world, here, fresh)
@@ -47,7 +81,7 @@ class ExploreSkill(SolverSkill):
                 rationale=f"untried hotspot '{h.id}' in {here}",
             )
         for scene in frontier_scenes(world, self.opts):
-            hop = first_hop(world, here, scene)
+            hop = first_hop(world, here, scene, threshold=float(self.opts["iou_threshold"]))
             if hop:
                 return Proposal(
                     actions=[Action(kind=ActionKind.TAP, target=hop)],

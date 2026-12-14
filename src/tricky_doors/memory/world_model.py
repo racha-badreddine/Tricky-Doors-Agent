@@ -25,6 +25,8 @@ from .tables import (
     BoxHistory,
     Clue,
     Contradiction,
+    HotspotTrack,
+    OpenPuzzle,
     PlanFact,
     PlanningState,
     PuzzleOutcome,
@@ -36,6 +38,8 @@ if TYPE_CHECKING:
     from .long_term import LongTermMemory
 
 MAX_CONTRADICTIONS = 50      # history kept in WorldState; older ones are dropped
+PUZZLE_SOLVED_FRAMES = 2     # observations in a row without the puzzle, in its scene, before it counts as solved
+TRANSITION_CONFIRMATIONS = 2  # a transition must be seen this often before a different one is a contradiction
 # Board moves: how solve_puzzle acts (raw-xy taps, see execution/solve_skill.py). Hotspot taps carry a target.
 _BOARD_MOVES = (ActionKind.TAP, ActionKind.SWIPE, ActionKind.WAIT)
 
@@ -47,8 +51,12 @@ class WorldModel:
         *,
         short_term_size: int = DEFAULT_SIZE,
         long_term: LongTermMemory | None = None,
+        puzzle_solved_frames: int = PUZZLE_SOLVED_FRAMES,
     ) -> None:
+        if puzzle_solved_frames < 1:
+            raise ValueError(f"puzzle_solved_frames must be >= 1, got {puzzle_solved_frames}")
         self.state = state or WorldState()
+        self.puzzle_solved_frames = puzzle_solved_frames
         self.pending_goal_changes: list[GoalChange] = []
         self._fresh: list[Contradiction] = []        # found by the latest update() call
         self._logged = 0                              # how many of _fresh are in short-term memory
@@ -99,32 +107,69 @@ class WorldModel:
                                             result=f"{c.kind} {c.subject}: {c.expected} -> {c.observed}"))
         self._logged = len(self._fresh)
 
+    def _track_puzzle(self, obs: Observation) -> None:
+        """Open/close the puzzle being worked on. Perception can miss a puzzle for a frame, so:
+
+        * solved  = after at least one action on it, it stayed away for ``puzzle_solved_frames``
+          observations in a row of its scene, or it went away right after an action that gained
+          an item (a reward is strong evidence on its own);
+        * failed  = we left its scene while it was still showing, after board moves (the solver ran
+          and did not finish it), or the episode ended with it on screen (see long_term.py);
+        * neutral = we left without board moves, it went away before anyone acted on it, or we left
+          while it was gone but not yet confirmed solved.
+        A puzzle that comes back in the same scene is the same attempt (a flicker, not a new one).
+        """
+        s, op = self.state, self.state.open_puzzle
+        if op is not None and obs.scene_id == op.scene_id:
+            if obs.puzzle_kind == op.kind:
+                op.missing = 0
+                return
+            if obs.puzzle_kind is None:
+                op.missing += 1
+                if op.actions and (op.rewarded or op.missing >= self.puzzle_solved_frames):
+                    self._close_puzzle(obs.step, solved=True, record=True)
+                elif op.missing >= self.puzzle_solved_frames:
+                    self._close_puzzle(obs.step, solved=False, record=False)   # vanished untouched
+                return
+        if op is not None:                                   # left the scene, or another puzzle showed up
+            self._close_puzzle(obs.step, solved=False, record=op.moves > 0 and op.missing == 0)
+        if obs.puzzle_kind:
+            s.open_puzzle = OpenPuzzle(scene_id=obs.scene_id, kind=obs.puzzle_kind, since_step=obs.step)
+
+    def _close_puzzle(self, step: int, solved: bool, record: bool) -> None:
+        s, op = self.state, self.state.open_puzzle
+        assert op is not None
+        if record:
+            s.puzzle_outcomes.append(PuzzleOutcome(step=step, scene_id=op.scene_id, kind=op.kind, solved=solved,
+                                                   moves=op.moves))
+        if solved:
+            s.solved_puzzles.append(f"{op.scene_id}/{op.kind}")
+        s.open_puzzle = None
+
     def _apply_observation(self, obs: Observation) -> None:
         s = self.state
-        prev_scene, prev_kind = s.scene_id, s.puzzle_kind
-        if prev_kind and prev_scene and (obs.puzzle_kind != prev_kind or obs.scene_id != prev_scene):
-            # Closed while we stay in its scene = solved. Left after board moves = the solver failed.
-            # Left without any board move = neutral (just looked at it): no outcome.
-            solved = obs.scene_id == prev_scene and obs.puzzle_kind is None
-            if solved or s.puzzle_moves:
-                s.puzzle_outcomes.append(PuzzleOutcome(
-                    step=obs.step, scene_id=prev_scene, kind=prev_kind, solved=solved, moves=s.puzzle_moves))
-            if solved:
-                s.solved_puzzles.append(f"{prev_scene}/{prev_kind}")
-            s.puzzle_moves = 0
+        self._track_puzzle(obs)
+        s.clock += 1
         s.step = obs.step
         s.scene_id = obs.scene_id
         rec = s.scenes.get(obs.scene_id)
         if rec is None:
             rec = s.scenes[obs.scene_id] = SceneRecord(id=obs.scene_id, first_step=obs.step)
         rec.visits += 1
+        rec.seen = [*rec.seen, s.clock][-BOX_HISTORY:]
         rec.hotspots = {h.id: h for h in obs.hotspots}
         rec.puzzle_kind = obs.puzzle_kind
         rec.puzzle_board = bool(obs.puzzle_kind and obs.puzzle_state and "cell_xy" in obs.puzzle_state)
         for h in obs.hotspots:
             hist = rec.boxes.setdefault(h.id, BoxHistory())
-            if not hist.recent or hist.recent[-1] != h.bbox:
+            hist.kind, hist.label = h.kind, h.label
+            if len(hist.seen) != len(hist.recent):           # written before clocks were kept
+                hist.recent, hist.seen = hist.recent[-1:], [0] * min(1, len(hist.recent))
+            if hist.recent and hist.recent[-1] == h.bbox:
+                hist.seen[-1] = s.clock                      # same box again: just newer
+            else:
                 hist.recent = [*hist.recent, h.bbox][-BOX_HISTORY:]
+                hist.seen = [*hist.seen, s.clock][-BOX_HISTORY:]
         s.inventory = [i.id for i in obs.inventory]
         s.puzzle_kind = obs.puzzle_kind
         s.puzzle_state = obs.puzzle_state
@@ -139,14 +184,14 @@ class WorldModel:
         s = self.state
         target = fb.action.target or "-"
         key = ids.target_key(fb.scene_before, target)
-        if s.puzzle_kind and fb.scene_before == s.scene_id and not fb.action.target and fb.action.kind in _BOARD_MOVES:
-            s.puzzle_moves += 1                      # state is still the pre-action one (feedback goes first)
+        if (op := s.open_puzzle) is not None and fb.scene_before == op.scene_id:   # pre-action state
+            op.actions += 1
+            op.rewarded = bool(fb.gained_items)
+            if not fb.action.target and fb.action.kind in _BOARD_MOVES:
+                op.moves += 1
         if fb.scene_after != fb.scene_before:
             outcome = f"moved:{fb.scene_after}"
-            known = s.transitions.get(key)
-            if fb.action.target and known is not None and known != fb.scene_after:
-                self._contradict(fb.step, "transition_changed", key, known, fb.scene_after, f"step {fb.step}")
-            s.transitions[key] = fb.scene_after
+            self._record_transition(key, fb)
         elif fb.gained_items:
             outcome = f"gained:{fb.gained_items[0]}"
         elif fb.changed:
@@ -204,6 +249,22 @@ class WorldModel:
             )
         return outcome
 
+    def _record_transition(self, key: str, fb: Feedback) -> None:
+        """Remember where a tap led. Only a destination seen ``TRANSITION_CONFIRMATIONS`` times is
+        trusted enough that a different one is a contradiction: with noisy scene ids a single odd
+        sighting must not keep re-routing the agent."""
+        s = self.state
+        known = s.transitions.get(key)
+        if known == fb.scene_after:
+            s.transition_seen[key] = s.transition_seen.get(key, 1) + 1
+            return
+        confirmed = s.transition_seen.get(key, 1) >= TRANSITION_CONFIRMATIONS
+        if fb.action.target and known is not None and confirmed:
+            self._contradict(fb.step, "transition_changed", key, known, fb.scene_after,
+                             f"step {fb.step}; seen {s.transition_seen.get(key, 1)}x before")
+        s.transitions[key] = fb.scene_after
+        s.transition_seen[key] = 1
+
     def _check_failed_unlock(self, key: str, item: str, step: int) -> None:
         """A known unlock did nothing: report it and demote the fact so planners stop relying on it.
 
@@ -251,7 +312,7 @@ class WorldModel:
         """The game was reset: keep knowledge (facts, map, clues, boxes), drop per-episode state."""
         s = self.state
         s.attempts, s.opened, s.inventory = [], [], []
-        s.solved_puzzles, s.puzzle_outcomes, s.puzzle_moves = [], [], 0
+        s.solved_puzzles, s.puzzle_outcomes, s.open_puzzle = [], [], None
         s.step, s.puzzle_kind, s.puzzle_state, s.scene_id = 0, None, None, None
         for rec in s.scenes.values():
             rec.visits = 0
@@ -334,6 +395,35 @@ class WorldModel:
         hist = rec.boxes.get(hotspot_id) if rec else None
         return hist.model_copy(deep=True) if hist else None
 
+    @property
+    def clock(self) -> int:
+        """Observations applied so far, across episodes. Perception's next frame is ``clock + 1``."""
+        return self.state.clock
+
+    def hotspot_tracks(self, scene_id: str) -> list[HotspotTrack]:
+        """Recent boxes of the hotspots seen in the last ``BOX_HISTORY`` observations of a scene.
+
+        Perception uses them to give a re-detected object its old id (see
+        perception/memory_history.py). Older one-off detections are left out, so they cannot
+        attract a match.
+        """
+        rec = self.state.scenes.get(scene_id)
+        if rec is None or not rec.seen:
+            return []
+        oldest = rec.seen[0]
+        out = []
+        for hid, hist in rec.boxes.items():
+            pairs = [(c, b) for c, b in zip(hist.seen, hist.recent, strict=False) if c > 0]
+            if pairs and pairs[-1][0] >= oldest:
+                out.append(HotspotTrack(id=hid, kind=hist.kind, label=hist.label, boxes=pairs))
+        return out
+
+    def hotspot_snapshot(self) -> dict:
+        """Every scene's ``hotspot_tracks`` as JSON-ready data, for a perceiver in another process."""
+        scenes = {sid: [t.model_dump(mode="json") for t in tracks]
+                  for sid in self.state.scenes if (tracks := self.hotspot_tracks(sid))}
+        return {"clock": self.state.clock, "scenes": scenes}
+
     def object_box(self, hotspot_id: str, scene_id: str | None = None) -> Box | None:
         """Where to act on a hotspot: its verified box, or the latest seen box if it has moved."""
         rec = self.state.scenes.get(scene_id or self.state.scene_id or "")
@@ -376,6 +466,8 @@ class WorldModel:
 
     @classmethod
     def load(
-        cls, path: str | Path, *, short_term_size: int = DEFAULT_SIZE, long_term: LongTermMemory | None = None
+        cls, path: str | Path, *, short_term_size: int = DEFAULT_SIZE, long_term: LongTermMemory | None = None,
+        puzzle_solved_frames: int = PUZZLE_SOLVED_FRAMES,
     ) -> WorldModel:
-        return cls(load_state(path), short_term_size=short_term_size, long_term=long_term)
+        return cls(load_state(path), short_term_size=short_term_size, long_term=long_term,
+                   puzzle_solved_frames=puzzle_solved_frames)

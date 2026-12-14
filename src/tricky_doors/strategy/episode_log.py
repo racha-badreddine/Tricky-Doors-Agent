@@ -6,6 +6,8 @@ import time
 from pathlib import Path
 from typing import Any
 
+from tricky_doors.eval.id_stability import IdStability
+
 _PNG = b"\x89PNG\r\n\x1a\n"
 _JPEG = b"\xff\xd8\xff"
 
@@ -56,6 +58,7 @@ class RunRecorder(EpisodeLog):
         super().__init__(self.dir / "steps.jsonl")
         self._count = 0
         self._failures = 0
+        self.ids = IdStability()                        # do objects keep their id between frames?
         self._started = time.monotonic()
         if config is not None:
             dump = config.model_dump(mode="json") if hasattr(config, "model_dump") else config
@@ -85,6 +88,9 @@ class RunRecorder(EpisodeLog):
         if self.save_frames:
             record["frame"] = self._save_frame(frame, ref)
         data = obs.model_dump(mode="json") if hasattr(obs, "model_dump") else obs
+        stability = self.ids.add(data)
+        if stability is not None:
+            record["id_stability"] = stability
         _write_json(self.dir / "observations" / f"{ref}.json", {**record, "observation": data})
         return ref
 
@@ -128,6 +134,7 @@ class RunRecorder(EpisodeLog):
         _write_json(self.dir / "result.json", {
             **data, "end_reason": reason, "wall_seconds": round(time.monotonic() - self._started, 2),
             "observations": self._count, "failed_observations": self._failures,
+            "id_stability": self.ids.summary(),
         })
         if world is not None and hasattr(world, "save"):
             world.save(self.dir / "memory.json")

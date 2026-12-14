@@ -11,7 +11,6 @@ Extend with: items that must be combined, puzzle-gated sources, costs for choosi
 from __future__ import annotations
 
 from tricky_doors.contracts.actions import Action, ActionKind
-from tricky_doors.contracts.facts import FactStatus
 from tricky_doors.exploration.navigation import first_hop
 from tricky_doors.memory.world_model import WorldModel
 
@@ -22,25 +21,21 @@ def _walk(world: WorldModel, dst_scene: str) -> Action | None:
 
 
 def next_planned_action(world: WorldModel) -> Action | None:
-    here = world.scene_id or ""
-    facts = world.state.facts.values()
-    gives = {f.value: f.subject for f in facts if f.predicate == "gives" and f.status == FactStatus.KNOWN_TRUE}
-    for f in facts:
-        if f.predicate != "opens_with" or f.status != FactStatus.KNOWN_TRUE:
-            continue
-        if f.subject in world.state.opened:          # already unlocked in this episode
-            continue
-        lock_scene, lock = f.subject.split("/", 1)
-        if f.value in world.inventory:
+    # Only verified knowledge (KNOWN_TRUE facts) is planned on: memory's planning snapshot.
+    plan = world.to_planning_state()
+    here, inventory, visible = plan.scene_id or "", set(plan.inventory), set(plan.hotspots_here)
+    for target, item in plan.pending_locks().items():      # known locks not unlocked in this episode
+        lock_scene, lock = target.split("/", 1)
+        if item in inventory:
             if lock_scene == here:
-                if any(h.id == lock for h in world.hotspots()):
-                    return Action(kind=ActionKind.USE_ITEM, item=f.value, target=lock)
+                if lock in visible:
+                    return Action(kind=ActionKind.USE_ITEM, item=item, target=lock)
                 continue
             if (a := _walk(world, lock_scene)):
                 return a
-        elif f.value in gives and f.value not in world.inventory:
-            src_scene, src = gives[f.value].split("/", 1)
-            if src_scene == here and any(h.id == src for h in world.hotspots()):
+        elif item in plan.sources:
+            src_scene, src = plan.sources[item].split("/", 1)
+            if src_scene == here and src in visible:
                 return Action(kind=ActionKind.TAP, target=src)
             if (a := _walk(world, src_scene)):
                 return a

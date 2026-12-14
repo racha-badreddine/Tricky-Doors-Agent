@@ -15,14 +15,27 @@ class BoxHistory(BaseModel):
     """Where a hotspot has been seen, plus the box a tap was *verified* to work on."""
 
     recent: list[Box] = Field(default_factory=list)   # oldest -> newest, at most BOX_HISTORY
+    seen: list[int] = Field(default_factory=list)     # WorldState.clock of each box in ``recent`` (same order)
     verified: Box | None = None                       # box used by the last tap that changed something
     verified_step: int | None = None
+    kind: str = "unknown"                             # latest kind / label perception gave it
+    label: str | None = None
+
+
+class HotspotTrack(BaseModel):
+    """One hotspot's recent boxes, as handed to perception so it can keep the same id."""
+
+    id: str
+    kind: str = "unknown"
+    label: str | None = None
+    boxes: list[tuple[int, Box]]                      # (clock, box), oldest -> newest, clocks strictly increasing
 
 
 class SceneRecord(BaseModel):
     id: str
     hotspots: dict[str, Hotspot] = Field(default_factory=dict)
     boxes: dict[str, BoxHistory] = Field(default_factory=dict)   # hotspot id -> history (survives hiding)
+    seen: list[int] = Field(default_factory=list)     # clocks of the last BOX_HISTORY observations of this scene
     visits: int = 0
     first_step: int = 0
     puzzle_kind: str | None = None      # puzzle shown in this scene when last seen (None = not a puzzle)
@@ -61,8 +74,21 @@ class PuzzleOutcome(BaseModel):
     step: int                  # step at which the puzzle closed
     scene_id: str
     kind: str                  # puzzle family, e.g. "queens"
-    solved: bool               # True: closed in place. False: board moves were made, then it was left unsolved
+    solved: bool               # True: gone for several frames in place after we acted on it.
+                               # False: board moves were made, then it was left unsolved
     moves: int = 0             # board moves made on it (untargeted taps/swipes/waits while it was open)
+
+
+class OpenPuzzle(BaseModel):
+    """The puzzle being worked on. It closes only on solid evidence, so one missed frame changes nothing."""
+
+    scene_id: str
+    kind: str
+    since_step: int
+    actions: int = 0           # any action taken on it (hotspot taps included, e.g. keypad buttons)
+    moves: int = 0             # board moves only (how a solver acts)
+    missing: int = 0           # observations in a row of its scene that did not show it
+    rewarded: bool = False     # the latest action on it gained an item (strong evidence it was solved)
 
 
 class WorldState(BaseModel):
@@ -79,8 +105,10 @@ class WorldState(BaseModel):
     solved_puzzles: list[str] = Field(default_factory=list)  # "scene/kind" solved THIS episode
     opened: list[str] = Field(default_factory=list)          # targets unlocked THIS episode
     puzzle_outcomes: list[PuzzleOutcome] = Field(default_factory=list)   # THIS episode
-    puzzle_moves: int = 0      # board moves on the puzzle open right now
+    open_puzzle: OpenPuzzle | None = None
     contradictions: list[Contradiction] = Field(default_factory=list)    # history, newest last (bounded)
+    transition_seen: dict[str, int] = Field(default_factory=dict)        # "scene/hotspot" -> times seen, same dst
+    clock: int = 0             # observations applied so far, across episodes (never reset)
 
 
 class PlanFact(BaseModel):

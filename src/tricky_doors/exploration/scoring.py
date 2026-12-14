@@ -17,6 +17,10 @@ from tricky_doors.contracts.facts import FactStatus
 from tricky_doors.contracts.observation import Hotspot
 from tricky_doors.memory.world_model import WorldModel
 
+from .boxes import BOX_DEFAULTS, non_objects
+from .hud import HUD_DEFAULTS, hud_hits, is_back, is_blocked
+from .spatial import DEFAULT_IOU, attempts_for, transition_of
+
 # Defaults for ExploreSkill options; configs/default.yaml (skills.explore) mirrors them.
 DEFAULTS: dict[str, Any] = {
     # Never tapped by exploration (matched case-insensitively as a substring of id or label).
@@ -33,6 +37,12 @@ DEFAULTS: dict[str, Any] = {
     "leave_penalty": 1.5,       # back / scene-changing while the scene still has untried hotspots
     "ui_penalty": 3.0,          # non-back ui: always last
     "retry_changed_once": True, # a hotspot whose last tap "changed" counts as untried once more
+    "iou_threshold": DEFAULT_IOU,   # a re-id'd hotspot overlapping an earlier one this much is the same object
+    # HUD by position (exploration.hud): hud_labels, hud_overlap, hud_strip_labels,
+    # hud_strip_min_controls, hud_strip_margin.
+    **HUD_DEFAULTS,
+    # Boxes that cannot be objects (exploration.boxes): min_box_side, max_box_area, screen_min_controls.
+    **BOX_DEFAULTS,
 }
 
 
@@ -44,42 +54,26 @@ def explore_options(options: Mapping[str, Any] | None = None) -> dict[str, Any]:
     return out
 
 
-def _text(h: Hotspot) -> str:
-    return f"{h.id} {h.label or ''}".casefold()
-
-
-def is_blocked(h: Hotspot, opts: Mapping[str, Any]) -> bool:
-    """Menu / hint / currency / shop controls: exploration must never tap them."""
-    text = _text(h)
-    return (h.kind == "ui" and h.state == "passive") or any(
-        str(word).casefold() in text for word in opts["blocked_keywords"]
-    )
-
-
-def is_back(h: Hotspot) -> bool:
-    names = {(h.label or "").casefold().strip(), h.id.casefold()}
-    return bool(names & {"back", "back button"}) or h.id.casefold().startswith("back_")
-
-
-def leaves_scene(world: WorldModel, scene_id: str, h: Hotspot) -> bool:
+def leaves_scene(world: WorldModel, scene_id: str, h: Hotspot, threshold: float = DEFAULT_IOU) -> bool:
     """A back control, or a hotspot that already moved us to another scene.
 
     An untried ``door`` is not assumed to leave: it is often locked, and tapping it is how we
     learn that (the dependency planner needs the failed tap).
     """
-    return is_back(h) or world.transition(scene_id, h.id) is not None
+    return is_back(h) or transition_of(world, scene_id, h, threshold) is not None
 
 
-def _taps(world: WorldModel, scene_id: str, h: Hotspot) -> list:
-    return [a for a in world.attempts_on(scene_id, h.id) if a.item is None]
+def _taps(world: WorldModel, scene_id: str, h: Hotspot, threshold: float = DEFAULT_IOU) -> list:
+    """Plain taps on ``h``, also under earlier ids of the same object (``spatial.attempts_for``)."""
+    return [a for a in attempts_for(world, scene_id, h, threshold) if a.item is None]
 
 
-def retry_once(world: WorldModel, scene_id: str, h: Hotspot) -> bool:
+def retry_once(world: WorldModel, scene_id: str, h: Hotspot, threshold: float = DEFAULT_IOU) -> bool:
     """Last attempt "changed" the hotspot (e.g. a drawer opened): worth one more tap.
 
     Only once: two "changed" plain taps in a row (a toggle) do not earn another retry.
     """
-    attempts = world.attempts_on(scene_id, h.id)
+    attempts = attempts_for(world, scene_id, h, threshold)
     if not attempts or attempts[-1].outcome != "changed":
         return False
     if attempts[-1].item is not None or len(attempts) == 1:
@@ -88,16 +82,37 @@ def retry_once(world: WorldModel, scene_id: str, h: Hotspot) -> bool:
     return not (prev.item is None and prev.outcome == "changed")
 
 
+def _dropped(spots: list[Hotspot], opts: Mapping[str, Any]) -> set[str]:
+    """Ids never tapped: HUD by position (``hud.hud_hits``) and boxes that are not objects (``boxes``)."""
+    return hud_hits(spots, opts) | non_objects(spots, opts)
+
+
+def is_hud(world: WorldModel, scene_id: str, h: Hotspot, opts: Mapping[str, Any]) -> bool:
+    """``h`` must not be tapped: blocked by text, HUD by position, or a box that is not an object."""
+    return is_blocked(h, opts) or h.id in _dropped(world.hotspots(scene_id), opts)
+
+
 def candidates(world: WorldModel, scene_id: str, opts: Mapping[str, Any]) -> list[Hotspot]:
-    """Every hotspot exploration may tap here (blocked controls removed)."""
-    return [h for h in world.hotspots(scene_id) if not is_blocked(h, opts)]
+    """Every hotspot exploration may tap here.
+
+    Removed: blocked controls (by text); HUD by position: hotspots covered by a HUD control or in
+    the bottom HUD strip (``exploration.hud``); boxes that are not objects: tiny or near full
+    screen (``exploration.boxes``). Back and ui controls stay.
+    """
+    spots = world.hotspots(scene_id)
+    dropped = _dropped(spots, opts)
+    return [h for h in spots if not is_blocked(h, opts) and h.id not in dropped]
 
 
 def untried(world: WorldModel, scene_id: str, opts: Mapping[str, Any]) -> list[Hotspot]:
-    """Never tapped, or tapped once with a "changed" result (see ``retry_once``)."""
+    """Never tapped, or tapped once with a "changed" result (see ``retry_once``).
+
+    Taps made under an earlier id of the same object count (``spatial``: box overlap).
+    """
+    thr = float(opts["iou_threshold"])
     return [
         h for h in candidates(world, scene_id, opts)
-        if not _taps(world, scene_id, h) or (opts["retry_changed_once"] and retry_once(world, scene_id, h))
+        if not _taps(world, scene_id, h, thr) or (opts["retry_changed_once"] and retry_once(world, scene_id, h, thr))
     ]
 
 
@@ -106,18 +121,18 @@ def _inside(inner: tuple[int, int, int, int], outer: tuple[int, int, int, int]) 
     return outer[0] <= x <= outer[2] and outer[1] <= y <= outer[3]
 
 
-def is_novel(world: WorldModel, scene_id: str, h: Hotspot) -> bool:
+def is_novel(world: WorldModel, scene_id: str, h: Hotspot, threshold: float = DEFAULT_IOU) -> bool:
     """Untapped hotspot whose centre lies in a hotspot whose last tap changed something.
 
     Opening a drawer or moving a painting reveals things inside / behind it, so this needs no
     history of earlier frames (the world model keeps only the current hotspot list).
     """
-    if _taps(world, scene_id, h):
+    if _taps(world, scene_id, h, threshold):
         return False
     for other in world.hotspots(scene_id):
         if other.id == h.id:
             continue
-        att = world.attempts_on(scene_id, other.id)
+        att = attempts_for(world, scene_id, other, threshold)
         if att and (att[-1].outcome == "changed" or att[-1].outcome.startswith("gained:")) \
                 and _inside(h.bbox, other.bbox):
             return True
@@ -132,10 +147,10 @@ def label_bonus(h: Hotspot, opts: Mapping[str, Any]) -> float:
 def hotspot_score(
     world: WorldModel, h: Hotspot, options: Mapping[str, Any] | None = None, scene_id: str | None = None,
 ) -> float:
-    """Higher = try sooner. Blocked hotspots score ``-inf`` (callers filter them out anyway)."""
+    """Higher = try sooner. Hotspots ``candidates`` drops score ``-inf`` (callers filter them out anyway)."""
     opts = explore_options(options)
     sid = scene_id or world.scene_id or ""
-    if is_blocked(h, opts):
+    if is_hud(world, sid, h, opts):
         return float("-inf")
     back = is_back(h)
     score = 0.0
@@ -144,11 +159,12 @@ def hotspot_score(
     else:
         score += float(opts["kind_prior"].get("door" if back else h.kind, 0.0))
     score += label_bonus(h, opts)
-    if is_novel(world, sid, h):
+    thr = float(opts["iou_threshold"])
+    if is_novel(world, sid, h, thr):
         score += float(opts["novelty_bonus"])
-    score -= float(opts["attempt_penalty"]) * len(_taps(world, sid, h))
-    if leaves_scene(world, sid, h) and any(
-        o.id != h.id and not leaves_scene(world, sid, o) for o in untried(world, sid, opts)
+    score -= float(opts["attempt_penalty"]) * len(_taps(world, sid, h, thr))
+    if leaves_scene(world, sid, h, thr) and any(
+        o.id != h.id and not leaves_scene(world, sid, o, thr) for o in untried(world, sid, opts)
     ):
         score -= float(opts["leave_penalty"])
     return score
