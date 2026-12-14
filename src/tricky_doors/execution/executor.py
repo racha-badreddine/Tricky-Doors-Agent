@@ -8,7 +8,7 @@ from subprocess import SubprocessError
 from tricky_doors.contracts.actions import Action, ActionKind
 from tricky_doors.contracts.observation import Observation
 from tricky_doors.core.frame import frame_size
-from tricky_doors.core.geometry import PixelPoint, ScreenGeometry
+from tricky_doors.core.geometry import PixelBox, PixelPoint, ScreenGeometry
 from tricky_doors.core.protocols import Device
 
 
@@ -34,8 +34,13 @@ class Executor:
         obs: Observation,
         *,
         observed_size: PixelPoint | None | _ObservationSize = _ObservationSize.UNSPECIFIED,
+        target_box: PixelBox | None = None,
     ) -> None:
-        """Check coordinates against a fresh frame; optionally reject a stale observation."""
+        """Check coordinates against a fresh frame; optionally reject a stale observation.
+
+        ``target_box``: where to tap the target hotspot instead of its box in ``obs`` (the agent passes
+        memory's ``object_box``: the box a tap already worked on). The hotspot must still be on screen.
+        """
         k = action.kind
         if k == ActionKind.WAIT:
             return
@@ -44,13 +49,13 @@ class Executor:
 
         geometry = self._geometry(observed_size)
         if k == ActionKind.TAP:
-            self.device.tap(*self._xy(action, obs, geometry))
+            self.device.tap(*self._xy(action, obs, geometry, target_box))
         elif k == ActionKind.USE_ITEM:
             item = next((i for i in obs.inventory if i.id == action.item), None)
             if item is None:
                 raise ExecutionError(f"item '{action.item}' not in inventory")
             item_xy = self._checked(item.xy, geometry, "inventory point")
-            target_xy = self._xy(action, obs, geometry)
+            target_xy = self._xy(action, obs, geometry, target_box)
             self.device.tap(*item_xy)
             self.device.tap(*target_xy)
         elif k == ActionKind.SWIPE:
@@ -78,12 +83,17 @@ class Executor:
         return point
 
     @classmethod
-    def _xy(cls, action: Action, obs: Observation, geometry: ScreenGeometry) -> PixelPoint:
+    def _xy(
+        cls, action: Action, obs: Observation, geometry: ScreenGeometry, target_box: PixelBox | None = None,
+    ) -> PixelPoint:
         if action.xy is not None:
             return cls._checked(action.xy, geometry, "target point")
         h = next((h for h in obs.hotspots if h.id == action.target), None)
         if h is None:
             raise ExecutionError(f"hotspot '{action.target}' not on screen")
+        if target_box is not None and geometry.contains_bbox(target_box):
+            x1, y1, x2, y2 = target_box
+            return (x1 + x2) // 2, (y1 + y2) // 2
         if not geometry.contains_bbox(h.bbox):
             raise ExecutionError(f"hotspot '{h.id}' box outside current frame: {h.bbox}")
         return h.center

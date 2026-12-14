@@ -1,25 +1,79 @@
-"""Compact, bounded text view of memory for LLM prompts (Member 4). Never dump raw state."""
+"""Compact, bounded text view of memory for LLM prompts (Member 4). Never dump raw state.
+
+It shows what the skills see, in words a model can use:
+
+* untried objects come from exploration (``exploration.scoring.untried``): HUD controls and blocked
+  words (menu, hint, shop) are left out, and an object re-detected under a new id counts as tried;
+* objects are named by label (and kind), never by hash id; facts and recent actions are translated;
+* recent actions, the open puzzle and memory's latest contradictions are included.
+"""
 
 from __future__ import annotations
 
 from tricky_doors.contracts.goals import Goal
+from tricky_doors.exploration.frontier import frontier_scenes
+from tricky_doors.exploration.scoring import explore_options, untried
 from tricky_doors.memory.world_model import WorldModel
+
+MAX_OBJECTS = 10
+
+
+def object_name(world: WorldModel, scene_id: str, hotspot_id: str) -> str:
+    """A hotspot as words: its label (else kind) as last seen; hash ids are never shown."""
+    rec = world.state.scenes.get(scene_id)
+    h = rec.hotspots.get(hotspot_id) if rec else None
+    if h is not None:
+        return h.label or f"unnamed {h.kind}"
+    hist = rec.boxes.get(hotspot_id) if rec else None
+    if hist is not None and (hist.label or hist.kind != "unknown"):
+        return hist.label or f"unnamed {hist.kind}"
+    return "an object" if hotspot_id.startswith("hotspot_") else hotspot_id
+
+
+def _target(world: WorldModel, key: str) -> str:
+    """``scene/hotspot`` as words, with the scene marked when it is not the current one."""
+    scene, _, hid = key.partition("/")
+    name = object_name(world, scene, hid)
+    return name if scene == world.scene_id else f"{name} (in another room)"
+
+
+def _outcome(outcome: str) -> str:
+    if outcome.startswith("moved:"):
+        return "moved to another room"
+    if outcome.startswith("gained:"):
+        return f"got {outcome[7:]}"
+    return outcome.replace("_", " ")
 
 
 def render(world: WorldModel, goal: Goal, max_chars: int = 1500) -> str:
     here = world.scene_id or "?"
+    opts = explore_options()
+    fresh = untried(world, here, opts)
+    names = [object_name(world, here, h.id) for h in fresh[:MAX_OBJECTS]]
+    more = f" (+{len(fresh) - MAX_OBJECTS} more)" if len(fresh) > MAX_OBJECTS else ""
+    rooms = len(world.state.scenes)
     lines = [
-        f"Goal: {goal.kind.value} {goal.target or ''} ({goal.reason})",
-        f"Scene: {here}; inventory: {', '.join(world.inventory) or 'empty'}",
-        "Untried here: " + (", ".join(h.id for h in world.untried_hotspots()) or "none"),
+        f"Goal: {goal.kind.value} {goal.target or ''} ({goal.reason})".replace("  ", " "),
+        f"Rooms seen: {rooms}; other rooms with untried objects: "
+        f"{len([s for s in frontier_scenes(world, opts) if s != here])}; "
+        f"inventory: {', '.join(world.inventory) or 'empty'}",
+        f"Untried here ({len(fresh)}): " + (", ".join(names) + more if names else "none"),
     ]
-    facts = [f"{f.subject} {f.predicate} {f.value} [{f.status.value}]" for f in world.state.facts.values()]
+    if world.puzzle_kind:
+        lines.append(f"Open puzzle: {world.puzzle_kind}")
+    facts = [f"{_target(world, f.subject)} {f.predicate.replace('_', ' ')} {f.value} [{f.status.value}]"
+             for f in world.state.facts.values()]
     if facts:
-        lines.append("Facts: " + "; ".join(facts[-8:]))
+        lines.append("Known: " + "; ".join(facts[-8:]))
     clues = [c.text for c in world.clues()[-5:]]
     if clues:
         lines.append("Clues: " + " | ".join(clues))
-    recent = [f"{a.scene_id}/{a.target}{'+' + a.item if a.item else ''}->{a.outcome}" for a in world.state.attempts[-6:]]
+    recent = [f"{_target(world, f'{a.scene_id}/{a.target}')}{' with ' + a.item if a.item else ''} -> {_outcome(a.outcome)}"
+              for a in world.state.attempts[-6:] if a.target != "-"]
     if recent:
-        lines.append("Recent: " + "; ".join(recent))
+        lines.append("Recent actions: " + "; ".join(recent))
+    surprises = [f"{c.kind.replace('_', ' ')}: expected {c.expected}, saw {c.observed}"
+                 for c in world.contradictions()[-2:]]
+    if surprises:
+        lines.append("Memory surprises: " + "; ".join(surprises))
     return "\n".join(lines)[:max_chars]

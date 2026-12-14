@@ -3,12 +3,14 @@ from __future__ import annotations
 import argparse
 import hmac
 import json
+import logging
 import os
 import secrets
 import sys
 import time
 import urllib.error
 import urllib.request
+from collections.abc import Callable
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from io import BytesIO
 from pathlib import Path
@@ -18,12 +20,18 @@ from urllib.parse import parse_qs, urlparse
 from tricky_doors.contracts.observation import Observation
 from tricky_doors.core.registries import PERCEIVERS
 
+log = logging.getLogger(__name__)
+
 TOKEN_ENV = "TD_PERCEPTION_TOKEN"
 MAX_BODY = 30 * 1024 * 1024          # a phone screenshot is a few MB at most
 
 
 class RemotePerceptionError(RuntimeError):
     """The perception server could not be reached or could not produce an Observation."""
+
+    def __init__(self, message: str, status: int | None = None) -> None:
+        super().__init__(message)
+        self.status = status                       # HTTP status when the server answered, else None
 
 
 # ----------------------------------------------------------------------------------------- server
@@ -46,6 +54,7 @@ class PerceptionService:
         self.perceiver = factory()
         self.requests = self.failures = 0
         self.started = time.time()
+        self.history: dict[str, Any] | None = None   # the client's memory of hotspot boxes (POST /history)
 
     def authorized(self, given: str | None) -> bool:
         return bool(self.token) and hmac.compare_digest(given or "", self.token)
@@ -56,9 +65,21 @@ class PerceptionService:
         if hasattr(old, "pipeline") and hasattr(new, "pipeline"):
             new.pipeline = old.pipeline
         self.perceiver = new
+        self.history = None
+
+    def set_history(self, data: dict[str, Any]) -> int:
+        """Keep the client's hotspot memory for the next frames; returns how many scenes it covers."""
+        if not isinstance(data, dict) or not isinstance(data.get("scenes"), dict):
+            raise ValueError("history must be a JSON object with a 'scenes' object")
+        self.history = data
+        return len(data["scenes"])
 
     def observe(self, image: bytes, step: int) -> dict[str, Any]:
         self.requests += 1
+        if hasattr(self.perceiver, "hotspot_history_provider"):    # same object -> same hotspot id
+            from .memory_history import snapshot_provider  # noqa: PLC0415
+
+            self.perceiver.hotspot_history_provider = snapshot_provider(self.history) if self.history else None
         t0 = time.monotonic()
         obs = self.perceiver.observe(image, step)
         return {"observation": obs.model_dump(mode="json"), "seconds": round(time.monotonic() - t0, 3)}
@@ -94,6 +115,12 @@ def make_handler(service: PerceptionService) -> type[BaseHTTPRequestHandler]:
             if url.path == "/reset":
                 service.reset()
                 return self._send(200, {"status": "reset"})
+            if url.path == "/history":
+                try:
+                    scenes = service.set_history(json.loads(body.decode("utf-8") or "null"))
+                except (ValueError, UnicodeDecodeError) as e:
+                    return self._send(400, {"error": f"bad history: {e}"})
+                return self._send(200, {"status": "ok", "scenes": scenes})
             if url.path != "/observe":
                 return self._send(404, {"error": "not found"})
             if not body:
@@ -161,6 +188,11 @@ class RemotePerceiver:
         self.timeout, self.reset_on_start = timeout, reset_on_start
         self._started = False
         self.last_seconds: float | None = None      # model time on the server for the last frame
+        # Set by app/build.py to WorldModel.hotspot_snapshot: sent before a frame whenever it changed,
+        # so the server's perceiver keeps each object's id (perception/memory_history.py).
+        self.hotspot_history_source: Callable[[], dict[str, Any]] | None = None
+        self._history_sent: str | None = None
+        self._history_supported = True
 
     def _request(self, method: str, path: str, body: bytes | None = None) -> dict[str, Any]:
         headers = {"X-Token": self.token, "Content-Type": "application/octet-stream"}
@@ -173,9 +205,25 @@ class RemotePerceiver:
                 detail = json.loads(e.read().decode("utf-8")).get("error", "")
             except (ValueError, OSError):
                 detail = ""
-            raise RemotePerceptionError(f"server answered {e.code}: {detail or e.reason}") from e
+            raise RemotePerceptionError(f"server answered {e.code}: {detail or e.reason}", e.code) from e
         except (urllib.error.URLError, TimeoutError, OSError) as e:
             raise RemotePerceptionError(f"cannot reach perception server at {self.url}: {e}") from e
+
+    def _send_history(self) -> None:
+        if self.hotspot_history_source is None or not self._history_supported:
+            return
+        body = json.dumps(self.hotspot_history_source(), sort_keys=True)
+        if body == self._history_sent:
+            return
+        try:
+            self._request("POST", "/history", body.encode("utf-8"))
+        except RemotePerceptionError as e:
+            if e.status != 404:
+                raise
+            self._history_supported = False          # an older server: ids just will not carry over
+            log.warning("perception server has no /history endpoint; hotspot ids will not be kept across frames")
+            return
+        self._history_sent = body
 
     def health(self) -> dict[str, Any]:
         return self._request("GET", "/health")
@@ -185,7 +233,9 @@ class RemotePerceiver:
             raise RemotePerceptionError(f"no token: set the {TOKEN_ENV} environment variable (printed by the server)")
         if self.reset_on_start and not self._started:
             self._request("POST", "/reset", b"")
+            self._history_sent = None
         self._started = True
+        self._send_history()
         data = self._request("POST", f"/observe?step={step}", _frame_bytes(frame))
         self.last_seconds = data.get("seconds")
         return Observation.model_validate(data["observation"])

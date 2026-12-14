@@ -39,13 +39,34 @@ def build(cfg: AppConfig) -> Components:
     router = build_router(cfg.router, skills, llm, cfg.memory.view_max_chars)
     mem = cfg.memory
     long_term = LongTermMemory.load(mem.long_term.path) if mem.long_term.enabled else None
-    opts = {"short_term_size": mem.short_term.size, "long_term": long_term}
+    opts = {"short_term_size": mem.short_term.size, "long_term": long_term,
+            "puzzle_solved_frames": mem.puzzle_solved_frames}
     world = (
         WorldModel.load(mem.path, **opts)
         if mem.load_on_start and mem.path and _exists(mem.path)
         else WorldModel(**opts)
     )
+    if mem.feed_perception:
+        connect_hotspot_history(perceiver, world)
     return Components(device, perceiver, llm, skills, router, world)
+
+
+def connect_hotspot_history(perceiver: Any, world: WorldModel) -> None:
+    """Let perception reuse memory's hotspot ids: same object on the same screen -> same id.
+
+    * remote client (``hotspot_history_source``): sends ``world.hotspot_snapshot()`` to the server;
+    * model perceiver in this process (``hotspot_history_provider``): asks memory per scene.
+    Perceivers without either hook (sim, replay) are left alone.
+    """
+    if hasattr(perceiver, "hotspot_history_source"):
+        perceiver.hotspot_history_source = world.hotspot_snapshot
+    elif hasattr(perceiver, "hotspot_history_provider"):
+        from tricky_doors.perception.memory_history import provider  # noqa: PLC0415 (vision extras)
+
+        def tracks(scene_id: str):
+            return [t.model_dump(mode="json") for t in world.hotspot_tracks(scene_id)], world.clock
+
+        perceiver.hotspot_history_provider = provider(tracks)
 
 
 def _exists(path: str) -> bool:

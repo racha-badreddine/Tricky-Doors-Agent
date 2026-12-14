@@ -28,6 +28,11 @@ The local PC only needs `pip install -e ".[dev,vision]"` and adb; no PyTorch or 
 
 * **Each run starts fresh**: the first screenshot of a run resets the server's room and item identities
   (`reset_on_start`), but the models stay loaded. Restarting the server (cell 4) reloads them.
+* **Same object, same id**: before each screenshot the agent sends the world model's recent hotspot boxes
+  (`POST /history`, a few KB, only when they changed). The server's perceiver matches new detections against them, so an
+  object keeps its hotspot id from frame to frame (`perception/memory_history.py`; turn off with
+  `memory.feed_perception: false`). The server must run code that has this endpoint: after pulling, restart it
+  (cell 4). An older server answers 404; the agent logs one warning and goes on with fresh ids every frame.
 * **Speed**: every step adds an upload of the screenshot (a few MB) on top of the model time. The server reports its own
   model time; `runs/<run>/observations/*.json` holds the total time per screenshot.
 * **Failures**: if the server is unreachable or perception fails, the agent retries (`run.perception_retries`), then ends
