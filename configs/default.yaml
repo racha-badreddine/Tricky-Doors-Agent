@@ -29,7 +29,9 @@ skills:                      # only listed skills are enabled; options go to the
     max_box_area: 0.85         # boxes covering more of the estimated screen are not objects
     screen_min_controls: 2     # HUD controls needed to estimate the screen; fewer: no area rule
     retry_changed_once: true   # last tap "changed" (drawer opened) -> try once more
-  investigate: {min_score: 0.5}   # ranking options: exploration/candidates.py (walk: false = this room only)
+  investigate:                # ranking options: exploration/candidates.py (walk: false = this room only)
+    min_score: 0.5
+    level_affinity: true      # false = generic item/target pairs only (set false for the final evaluation)
   enter_code: {}
   leave_puzzle: {}
   plan_dependency: {}

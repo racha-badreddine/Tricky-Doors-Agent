@@ -1,10 +1,10 @@
 """Ranked (item, target) pairs across every discovered scene (Member 3, issue #53).
 
 ``candidate_pairs`` answers "which inventory item should be tried on which hotspot, and where?".
-Investigate-style skills (M4's ``investigate`` or M3's ``investigate_v2``) consume the list.
+M4's ``investigate`` skill consumes the list.
 
 Score = ``scoring.pair_score`` (looks locked) + ``locked_bonus`` (state is "locked")
-        + ``affinity_bonus`` (item name fits the target, see ``affinity``)
+        + ``affinity_bonus`` (item name fits the target, see ``affinity_table``)
         - ``distance_penalty`` * scene hops (``frontier.scene_distances``; with ``infer_back`` an
           untried back control is assumed to return to the scene we came from).
 
@@ -29,11 +29,22 @@ from .scoring import DEFAULTS as EXPLORE_DEFAULTS
 from .scoring import candidates, is_back, pair_score
 from .spatial import DEFAULT_IOU, same_object_ids
 
-# Item word -> target words. Guessed from the World 01 label fixtures (inventory ids and
-# scene / object names); none of these pairs is a verified solution step.
-DEFAULT_AFFINITY: dict[str, list[str]] = {
+# Item word -> target words. Hand-written domain knowledge; none of these pairs is a verified
+# solution step. Two parts, so the level-specific one can be switched off (option ``level_affinity``).
+
+# Common sense in any escape-room game: a player would guess these without seeing the level.
+GENERIC_AFFINITY: dict[str, list[str]] = {
     "key": ["door", "lock", "keyhole", "safe", "padlock"],
-    "match": ["fireplace", "grate", "firebox", "candle", "stove"],
+    "match": ["fireplace", "candle", "stove"],
+    "lighter": ["candle", "fireplace", "stove"],
+    "screwdriver": ["screw", "cover"],      # not "panel": keypads are labelled "puzzle panel"
+    "battery": ["remote", "flashlight"],
+    "coin": ["slot"],
+}
+
+# Guessed from World 01 label fixtures (inventory ids, scene and object names) only.
+WORLD01_AFFINITY: dict[str, list[str]] = {
+    "match": ["grate", "firebox"],
     "paper": ["fireplace", "grate", "firebox"],
     "fuse": ["fuse panel", "fuse", "wiring", "socket"],
     "magnet": ["aquarium", "tank"],
@@ -47,9 +58,26 @@ DEFAULT_AFFINITY: dict[str, list[str]] = {
     "gloves": ["fireplace", "grate", "bin"],
 }
 
+
+def merge_affinity(*tables: Mapping[str, Sequence[str]]) -> dict[str, list[str]]:
+    """Union per item word, in order: earlier tables' targets first, duplicates dropped."""
+    out: dict[str, list[str]] = {}
+    for table in tables:
+        for item_word, targets in table.items():
+            row = out.setdefault(item_word, [])
+            row.extend(t for t in targets if t not in row)
+    return out
+
+
+# Both parts: the table used with ``level_affinity: true`` (configs/default.yaml sets it for development).
+DEFAULT_AFFINITY: dict[str, list[str]] = merge_affinity(GENERIC_AFFINITY, WORLD01_AFFINITY)
+
 DEFAULTS: dict[str, Any] = {
-    "affinity": DEFAULT_AFFINITY,
-    "affinity_bonus": 1.0,      # item fits the target (see DEFAULT_AFFINITY); no fit stays neutral (0)
+    "affinity": GENERIC_AFFINITY,               # always used
+    "level_affinity_pairs": WORLD01_AFFINITY,   # level-specific pairs, merged in when level_affinity is on
+    "level_affinity": False,    # true = also World 01 pairs; false (code default) = generic pairs only, so
+                                # callers without options (goal manager, classify) carry no test-level knowledge
+    "affinity_bonus": 1.0,      # item fits the target (see affinity_table); no fit stays neutral (0)
     "locked_bonus": 0.5,        # hotspot.state == "locked"
     "distance_penalty": 0.25,   # per scene hop from the current scene
     "min_score": 0.5,           # candidates below this are dropped
@@ -74,10 +102,18 @@ class Candidate:
 
 
 def candidate_options(options: Mapping[str, Any] | None = None) -> dict[str, Any]:
-    """Merge options over ``DEFAULTS``; an ``affinity`` table given in options replaces the default."""
+    """Merge options over ``DEFAULTS``; a table given in options (``affinity``, ``level_affinity_pairs``)
+    replaces that default."""
     out = {k: (dict(v) if isinstance(v, dict) else v) for k, v in DEFAULTS.items()}
     out.update(options or {})
     return out
+
+
+def affinity_table(opts: Mapping[str, Any]) -> dict[str, list[str]]:
+    """The table ``candidate_pairs`` uses: ``affinity``, plus ``level_affinity_pairs`` if ``level_affinity``."""
+    if opts.get("level_affinity", False):
+        return merge_affinity(opts["affinity"], opts.get("level_affinity_pairs") or {})
+    return merge_affinity(opts["affinity"])
 
 
 def tokens(text: str | None) -> list[str]:
@@ -123,6 +159,7 @@ def candidate_pairs(
     opts = candidate_options(options)
     here = world.scene_id or ""
     thr = float(opts["iou_threshold"])
+    table = affinity_table(opts)
     dist = scene_distances(world, here, infer_back=bool(opts["infer_back"]))
     out: list[Candidate] = []
     for item in world.inventory:
@@ -141,7 +178,7 @@ def candidate_pairs(
                 if base <= 0:
                     continue
                 locked = (h.state or "").casefold() == "locked"
-                fit = affinity_match(item, h, opts["affinity"])
+                fit = affinity_match(item, h, table)
                 if d > 0 and not (fit or locked):
                     continue
                 if not all(world.pair_retry_allowed(item, a, scene_id=sid) for a in alias_spots):
