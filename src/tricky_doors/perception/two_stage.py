@@ -20,7 +20,8 @@ from .grounding_dino import (
     Grounder,
 )
 from .grounding_labels import label_status
-from .hud import HudDetection, inspect_hud, is_hud_label
+from .hud import HudDetection, inspect_hud, inspect_positioned_hud, is_hud_label
+from .hud_guard import HudFilterConfig, hud_box_rejection
 from .inventory_identity import InventoryRecognizer, inventory_records
 from .model_backend import Detection, frame_bbox
 from .puzzle_inspection import inspect_puzzle_type, inspect_solver_puzzle_type
@@ -178,6 +179,7 @@ class TwoStagePerceiver:
         fixed_ui_regions: tuple[PixelBox, ...] = (),
         retry_missed: int = 0,
         inventory_recognizer: InventoryRecognizer | None = None,
+        hud_filter: HudFilterConfig | None = None,
     ) -> None:
         if min(max_refinements, retry_missed) < 0:
             raise ValueError("refinement counts must be nonnegative")
@@ -188,6 +190,7 @@ class TwoStagePerceiver:
         self.fixed_ui_regions = fixed_ui_regions
         self.retry_missed = retry_missed
         self.inventory_recognizer = inventory_recognizer
+        self.hud_filter = hud_filter or HudFilterConfig()
         self.stage = nullcontext
 
     def _ground(
@@ -311,9 +314,33 @@ class TwoStagePerceiver:
         if not all(geometry.contains_bbox(region) for region in self.fixed_ui_regions):
             raise ValueError("fixed UI regions must be nonempty boxes inside the screenshot")
         with self.stage("hud_inventory"):
-            ui, inventory, visibility = inspect_hud(image)
-        masks = list(dict.fromkeys((*self.fixed_ui_regions, *(obj.bbox for obj in ui))))
+            detect = inspect_positioned_hud if self.hud_filter.enabled else inspect_hud
+            ui, inventory, visibility = detect(image)
+        protected = ui + inventory if self.hud_filter.enabled else ui
+        masks = list(dict.fromkeys((*self.fixed_ui_regions, *(obj.bbox for obj in protected))))
         return ui, inventory, visibility, masks
+
+    def _world_clearance(
+        self, size: PixelPoint, masks: list[PixelBox], decisions: list[dict], source: str,
+    ) -> Callable[[GroundedObject], bool]:
+        if not self.hud_filter.enabled:
+            return _hud_clearance(size, masks)
+        regions = tuple(masks)
+
+        def clear(obj: GroundedObject) -> bool:
+            rejected = hud_box_rejection(obj.bbox, regions, self.hud_filter.overlap_fraction, source=source,
+                                         label=obj.label, model_label=obj.model_label)
+            if rejected is not None:
+                decisions.append(rejected)
+            return rejected is None
+
+        return clear
+
+    def _hud_audit(self, decisions: list[dict], masks: list[PixelBox]) -> dict:
+        if not self.hud_filter.enabled:
+            return {}
+        return {"hud_filter": {"overlap_fraction": self.hud_filter.overlap_fraction,
+                               "regions": [list(box) for box in masks], "rejections": decisions}}
 
     def _hud_records(
         self, image: Image.Image, ui: list[HudDetection], inventory: list[HudDetection],
@@ -327,10 +354,17 @@ class TwoStagePerceiver:
                 "excluded_ui_regions": masks,
             }
 
-    def refresh_hud(self, image: Image.Image, prediction: TwoStagePrediction) -> TwoStagePrediction | None:
+    def refresh_hud(
+        self, image: Image.Image, prediction: TwoStagePrediction, *, rejections: list[dict] | None = None,
+    ) -> TwoStagePrediction | None:
         """Read current HUD and inventory if the world prediction's masks still apply."""
         ui, inventory, visibility, masks = self._inspect_hud(image)
-        if masks != prediction.records["excluded_ui_regions"] or ui != prediction.ui:
+        unsafe = False
+        if self.hud_filter.enabled:
+            clear = self._world_clearance(image.size, masks, rejections if rejections is not None else [], "cache")
+            validations = [clear(obj) for obj in prediction.world]
+            unsafe = not all(validations)
+        if unsafe or masks != prediction.records["excluded_ui_regions"] or ui != prediction.ui:
             return None
         records = {**prediction.records, **self._hud_records(image, ui, inventory, visibility, masks)}
         return replace(prediction, records=records, ui=ui, inventory=inventory)
@@ -346,9 +380,13 @@ class TwoStagePerceiver:
                 world_image, GENERIC_V1_PROMPTS,
                 box_threshold=GENERIC_V1_BOX_THRESHOLD, text_threshold=GENERIC_V1_TEXT_THRESHOLD,
             )
-        clear_of_ui = _hud_clearance(image.size, masks)
-        world = [obj for obj in generic_objects(guesses, geometry, GENERIC_V1_PROMPTS, deduplicate=deduplicate_world)
-                 if _non_hud_label(obj) and clear_of_ui(obj)]
+        rejections: list[dict] = []
+        clear_of_ui = self._world_clearance(image.size, masks, rejections, "generic_dino")
+        world = generic_objects(guesses, geometry, GENERIC_V1_PROMPTS,
+                                deduplicate=deduplicate_world and not self.hud_filter.enabled)
+        world = [obj for obj in world if clear_of_ui(obj) and _non_hud_label(obj)]
+        if deduplicate_world and self.hud_filter.enabled:
+            world = _deduplicate(world)
         records = {
             "analyzer": {"model": None, "revision": None},
             "grounder": {"model": self.grounder.model_id, "revision": self.grounder.revision},
@@ -357,6 +395,7 @@ class TwoStagePerceiver:
             "puzzle": {"type": "unknown", "type_evidence": []},
             "grid_geometry": {"status": "not_requested", "cells": []},
             **self._hud_records(image, ui, inventory, visibility, masks),
+            **self._hud_audit(rejections, masks),
         }
         return TwoStagePrediction(records, world, ui, inventory, [])
 
@@ -370,7 +409,8 @@ class TwoStagePerceiver:
         ui_prompts = _phrases(scene.ui_objects)
         with self.stage("image_preprocessing"):
             world = _masked_world(image, masks)
-        clear_of_ui = _hud_clearance(image.size, masks)
+        rejections: list[dict] = []
+        clear_of_ui = self._world_clearance(image.size, masks, rejections, "qwen_dino")
 
         grid: dict = {"status": "not_requested", "cells": []}
         marks: list[GroundedObject] = []
@@ -397,9 +437,9 @@ class TwoStagePerceiver:
         viewport = ScreenGeometry(image.size, focus)
 
         def allowed(obj: GroundedObject) -> bool:
-            return (_non_hud_label(obj)
+            return (clear_of_ui(obj) and _non_hud_label(obj)
                     and (focus is not None or obj.label_status != "unknown")
-                    and viewport.contains_point(obj.tap_point) and clear_of_ui(obj))
+                    and viewport.contains_point(obj.tap_point))
 
         world_objects = scene.foreground_objects
         if scene.view_type == "room" and not focus_from_grid:
@@ -459,6 +499,7 @@ class TwoStagePerceiver:
             "grounding_scope": grounding_scope,
             "detections": [obj.record() for obj in detections],
             **self._hud_records(image, ui, inventory, ui_visibility, masks),
+            **self._hud_audit(rejections, masks),
             "grounding_prompts": world_prompts,
             "small_object_candidates": candidate_audit,
             "duplicates_removed": removed + prior_count - len(detections),

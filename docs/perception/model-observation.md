@@ -71,6 +71,18 @@ Set `perception.options.box_filter.enabled` to `true` on the model host. The def
 
 Filtering precedes world hotspot association. Puzzle extraction continues to use the existing panel, cell, and piece evidence. HUD and inventory detection and on-demand targeted inspection follow their existing paths. [CPU archive replay](experiments/live-box-filter-evaluation.md)
 
+## Position-based HUD protection
+
+Set `perception.options.hud_filter.enabled` to `true` on the model host. The default is off for baseline runs. The option is independent of prediction reuse, hybrid inference, and world box filtering.
+
+The detector uses bounded screen-relative searches for menu, hint, back, and the currency-plus shop entry. It localizes visible button chrome and uses nearby coin pixels to confirm the attached hint counter and coin bar. It reports passive UI for the counter, coin bar, inventory strip, and visually confirmed inactive controls. Inventory slots still come from the existing strip and occupancy detector. Supported geometry is the uncropped landscape phone layout, including 20:9 and compatible 19.5:9. Separate shop modal layouts and tablet layouts lack fixture validation.
+
+A world box is rejected if its integer center is inside a protected HUD region or the union of the HUD regions covers at least 50% of the box. Configure the second rule with `overlap_fraction`. The union counts shared pixels once. Small edge overlap alone is allowed. World taps use the current protected regions, including verified or historical tap alternatives. Intentional back and inventory interactions still use their UI and slot coordinates.
+
+Both inference paths mask current HUD zones before grounding and check proposals again before publishing them. Cache hits refresh the HUD and revalidate cached boxes. A layout change forces fresh inference. The existing matching interface screens world history against the current regions before it can supply an ID or reinspection target. On-demand inspection also checks request boxes, history, fresh detections, and proposed tap points against the current frame.
+
+Run records and remote responses include `inference.hud_filter` with region geometry and spatial rejections. The corresponding `generic_hud_filter`, `cache_hud_filter`, and `hud_history` fields track discarded generic attempts, blocked cached boxes, and rejected history when applicable. A cache hit marks copied detection decisions with `reused: true`. Targeted inspection exposes `hud_rejections`, and callers of the standalone tap-candidate function can pass a list to collect its spatial decisions. [CPU replay and fixture results](experiments/positioned-hud-evaluation.md)
+
 ## Manually enrolled evaluation
 
 Set `identity_mode: manual`, or continue using a legacy configuration with `scene_registry` or `inventory_templates`. This mode uses `SceneIdentifier` references and the existing RGB template or `phash` recognizer. In this mode, an unresolved scene, hidden strip, unknown item, or duplicate ID still causes abstention. The historical Observation smoke script explicitly selects manual mode. The standalone model predictions and frozen November evaluation retain their original format and scores.

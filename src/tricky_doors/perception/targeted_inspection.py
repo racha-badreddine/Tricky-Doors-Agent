@@ -10,15 +10,15 @@ from PIL.Image import Image
 from tricky_doors.core.geometry import PixelBox, ScreenGeometry
 
 from .grounding_labels import grounding_subject, label_status, normalize_label
-from .hotspot_history import HotspotFrame, HotspotHistory, HotspotSample, match_hotspots
+from .hotspot_history import HotspotFrame, HotspotHistory, HotspotSample, history_hud_rejection, match_hotspots
 from .hud import inspect_hud, is_hud_label
+from .hud_guard import hud_box_rejection
 from .small_objects import tile_regions, visible_phrase
 from .tap_candidates import TapCandidate, TapPointEvidence, generate_tap_candidates, world_hud_regions
 from .two_stage import (
     GroundedObject,
     TwoStagePerceiver,
     _deduplicate,
-    _hud_clearance,
     _iou,
     _masked_world,
     _non_hud_label,
@@ -81,6 +81,7 @@ class InspectionResult:
     reasons: tuple[str, ...] = ()
     attempts: tuple[InspectionAttempt, ...] = ()
     candidates: tuple[InspectionCandidate, ...] = ()
+    hud_rejections: tuple[dict, ...] = ()
 
 
 def inspect_target(pipeline: TwoStagePerceiver, image: Image, request: InspectionRequest) -> InspectionResult:
@@ -100,6 +101,20 @@ def inspect_target(pipeline: TwoStagePerceiver, image: Image, request: Inspectio
     scope = ScreenGeometry(image.size, request.search_region or geometry.viewport)
     if request.current_bbox is not None and not scope.contains_bbox(request.current_bbox):
         return InspectionResult("invalid_request", ("current_box_outside_search_region",))
+    if image.mode != "RGB":
+        image = image.convert("RGB")
+    hud_rejections: list[dict] = []
+    if pipeline.hud_filter.enabled:
+        if not all(ScreenGeometry(image.size).contains_bbox(box) for box in pipeline.fixed_ui_regions):
+            return InspectionResult("invalid_request", ("invalid_fixed_ui_region",))
+        _, _, _, current_masks = pipeline._inspect_hud(image)
+        masks = list(dict.fromkeys((*current_masks, *frame.excluded_regions)))
+        limit = pipeline.hud_filter.overlap_fraction
+        frame = replace(frame, excluded_regions=tuple(masks), hud_overlap_fraction=limit)
+        if request.current_bbox is not None:
+            if blocked := hud_box_rejection(request.current_bbox, frame.excluded_regions, limit,
+                                            source="inspection_current_box"):
+                return InspectionResult("invalid_request", ("current_box_in_hud",), hud_rejections=(blocked,))
 
     compatible = []
     rejected = []
@@ -112,6 +127,9 @@ def inspect_target(pipeline: TwoStagePerceiver, image: Image, request: Inspectio
             rejected.append("history_not_earlier")
         elif not frame.accepts(row.frame):
             rejected.append("history_viewport_mismatch")
+        elif blocked := history_hud_rejection(row, frame):
+            rejected.append("history_box_in_hud")
+            hud_rejections.append(blocked)
         else:
             compatible.append(row)
     compatible.sort(key=lambda row: -row.frame.step)
@@ -121,7 +139,7 @@ def inspect_target(pipeline: TwoStagePerceiver, image: Image, request: Inspectio
         if scope.contains_bbox(box):
             historical.append((row, box))
     if len({row.frame.step for row, _ in historical}) != len(historical):
-        return InspectionResult("invalid_request", ("duplicate_history_step",))
+        return InspectionResult("invalid_request", ("duplicate_history_step",), hud_rejections=tuple(hud_rejections))
     reasons = []
     if rejected:
         reasons.extend(("incompatible_history", *dict.fromkeys(rejected)))
@@ -129,7 +147,7 @@ def inspect_target(pipeline: TwoStagePerceiver, image: Image, request: Inspectio
         reasons.append("history_outside_search_region")
     if not historical and request.current_bbox is None and request.target is None and request.search_region is None:
         status: InspectionStatus = "incompatible_history" if request.history else "invalid_request"
-        return InspectionResult(status, (*reasons, "no_usable_target_or_region"))
+        return InspectionResult(status, (*reasons, "no_usable_target_or_region"), hud_rejections=tuple(hud_rejections))
 
     hint = request.target
     if hint is None and historical:
@@ -139,25 +157,25 @@ def inspect_target(pipeline: TwoStagePerceiver, image: Image, request: Inspectio
     if hint is not None:
         prompts = _phrases([hint])
         if not prompts or not visible_phrase(prompts[0]) or is_hud_label(grounding_subject(prompts[0])):
-            return InspectionResult("invalid_request", (*reasons, "target_requires_a_world_object_description"))
+            return InspectionResult("invalid_request", (*reasons, "target_requires_a_world_object_description"),
+                                    hud_rejections=tuple(hud_rejections))
     else:
         prompts = _GENERIC_PROMPTS
     if request.budget.max_calls == 0:
-        return InspectionResult("budget_exhausted", (*reasons, "grounding_call_limit"))
-    if not all(ScreenGeometry(image.size).contains_bbox(box) for box in pipeline.fixed_ui_regions):
-        return InspectionResult("invalid_request", (*reasons, "invalid_fixed_ui_region"))
-
-    if image.mode != "RGB":
-        image = image.convert("RGB")
-    with pipeline.stage("hud_inventory"):
-        ui, inventory, _ = inspect_hud(image)
-    masks = list(dict.fromkeys((
-        *pipeline.fixed_ui_regions, *frame.excluded_regions, *world_hud_regions(geometry),
-        *(row.bbox for row in ui), *(row.bbox for row in inventory),
-    )))
+        return InspectionResult("budget_exhausted", (*reasons, "grounding_call_limit"),
+                                hud_rejections=tuple(hud_rejections))
+    if not pipeline.hud_filter.enabled:
+        if not all(ScreenGeometry(image.size).contains_bbox(box) for box in pipeline.fixed_ui_regions):
+            return InspectionResult("invalid_request", (*reasons, "invalid_fixed_ui_region"))
+        with pipeline.stage("hud_inventory"):
+            ui, inventory, _ = inspect_hud(image)
+        masks = list(dict.fromkeys((
+            *pipeline.fixed_ui_regions, *frame.excluded_regions, *world_hud_regions(geometry),
+            *(row.bbox for row in ui), *(row.bbox for row in inventory),
+        )))
     with pipeline.stage("image_preprocessing"):
         world = _masked_world(image, masks)
-    clear_of_hud = _hud_clearance(image.size, masks)
+    clear_of_hud = pipeline._world_clearance(image.size, masks, hud_rejections, "inspection_grounding")
     frame = replace(frame, excluded_regions=tuple(masks))
     neighbors = tuple(replace(row, frame=frame) for row in request.neighbors)
     regions: list[tuple[PixelBox, SearchSource, int | None]] = []
@@ -186,7 +204,7 @@ def inspect_target(pipeline: TwoStagePerceiver, image: Image, request: Inspectio
                 decoded = found.model_label or found.proposed_label or found.label
                 if (scope.contains_point(found.tap_point) and geometry.contains_bbox(found.bbox)
                         and (local.contains_point(found.tap_point) or _iou(found.bbox, box) >= 0.35)
-                        and _non_hud_label(found) and clear_of_hud(found)
+                        and clear_of_hud(found) and _non_hud_label(found)
                         and (hint is None or label_status(prompts[0], decoded, prompts) == "supported")):
                     detections.append(found)
             if stop_on_detection and detections:
@@ -218,7 +236,8 @@ def inspect_target(pipeline: TwoStagePerceiver, image: Image, request: Inspectio
     else:
         status = "not_found"
     if not detections:
-        return InspectionResult(status, (*reasons, "no_fresh_detection"), tuple(attempts))
+        return InspectionResult(status, (*reasons, "no_fresh_detection"), tuple(attempts),
+                                hud_rejections=tuple(hud_rejections))
     if hint is None:
         reasons.append("generic_region_proposal")
 
@@ -247,7 +266,9 @@ def inspect_target(pipeline: TwoStagePerceiver, image: Image, request: Inspectio
                             and label_status(prior_label, decoded, (prior_label,)) != "supported"):
                         reasons.append("historical_label_conflict")
                     else:
-                        [association] = match_hotspots(frame, [sample], [history]).associations
+                        matching = match_hotspots(frame, [sample], [history])
+                        hud_rejections.extend(matching.hud_rejections)
+                        [association] = matching.associations
                         identity = association.hotspot_id
                 elif not request.history and request.current_bbox and _iou(found.bbox, request.current_bbox) >= 0.55:
                     identity = request.hotspot_id
@@ -255,9 +276,9 @@ def inspect_target(pipeline: TwoStagePerceiver, image: Image, request: Inspectio
             reasons.append("unconfirmed_hotspot_identity")
         taps = generate_tap_candidates(
             sample, history if identity else None, neighbors=neighbors, verified=request.verified if identity else (),
-            attempted=request.attempted, action_context=request.action_context,
+            attempted=request.attempted, action_context=request.action_context, hud_rejections=hud_rejections,
         )
         candidates.append(InspectionCandidate(sample, found, "target_supported" if hint else "region_only", identity, taps))
     if len(detections) > len(candidates):
         reasons.append("candidate_limit")
-    return InspectionResult(status, tuple(reasons), tuple(attempts), tuple(candidates))
+    return InspectionResult(status, tuple(reasons), tuple(attempts), tuple(candidates), tuple(hud_rejections))

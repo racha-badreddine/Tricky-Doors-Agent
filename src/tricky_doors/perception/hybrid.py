@@ -60,8 +60,10 @@ class RoomReference:
 
         geometry = ScreenGeometry(image.size)
         context = HotspotContext(scene_id, "room", "reference_comparison")
-        earlier = HotspotFrame(context, geometry, 0)
-        current = HotspotFrame(context, geometry, 1)
+        hud_overlap = prediction.records.get("hud_filter", {}).get("overlap_fraction")
+        exclusions = tuple(masks) if hud_overlap is not None else ()
+        earlier = HotspotFrame(context, geometry, 0, exclusions, hud_overlap)
+        current = HotspotFrame(context, geometry, 1, exclusions, hud_overlap)
         historical = {str(i): obj for i, obj in enumerate(self.prediction.world) if obj.label_status != "unknown"}
         history = [HotspotHistory(key, HotspotSample(earlier, obj.bbox, label=obj.label)) for key, obj in historical.items()]
         samples = [

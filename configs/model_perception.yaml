@@ -30,3 +30,6 @@ perception:
       supported_small_edge_fraction: 0.001
       max_area_fraction: 0.40
       duplicate_iou: 0.80
+    hud_filter:  # Position-based protection for the landscape phone HUD.
+      enabled: false
+      overlap_fraction: 0.50

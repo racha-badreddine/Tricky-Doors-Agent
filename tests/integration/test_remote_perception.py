@@ -145,6 +145,35 @@ def test_wrong_token_and_unreachable_server(server):
         RemotePerceiver(url="http://127.0.0.1:9", token=TOKEN, timeout=2).observe(b"x", 0)
 
 
+def test_remote_hud_geometry_and_cache_audit_round_trip(server, monkeypatch):
+    pytest.importorskip("cv2")
+    pytest.importorskip("numpy")
+    from PIL import Image
+
+    from tricky_doors.perception.model_backend import Detection
+    from tricky_doors.perception.model_observe import ModelPerceiver
+    from tricky_doors.perception.scene_analysis import SceneAnalysis
+
+    service, url = server(factory=lambda: ModelPerceiver(prediction_reuse="exact", hud_filter={"enabled": True}))
+    pipeline = service.perceiver.pipeline
+    switch = (1987, 967, 2087, 1045)
+    monkeypatch.setattr(pipeline.analyzer, "analyze", Mock(return_value=SceneAnalysis(
+        scene_description="A room", view_type="room", foreground_objects=["switch"],
+    )))
+    monkeypatch.setattr(pipeline.grounder, "ground", Mock(return_value=(Detection("switch", switch, 0.9, "switch"),)))
+    path = Path(__file__).resolve().parents[2] / "fixtures/screenshots/world01/kitchen/overview/fridge_closed.jpg"
+    with Image.open(path) as source:
+        frame = source.convert("RGB").resize((2340, 1080))
+    client = RemotePerceiver(url=url, token=TOKEN)
+    first = client.observe(frame, 0)
+    assert any(h.kind == "ui" and h.label == "hint_counter" for h in first.hotspots)
+    assert all(h.kind == "ui" or h.bbox != switch for h in first.hotspots)
+    assert len(first.inventory) == 2
+    assert client.last_inference["hud_filter"]["rejections"][0]["bbox"] == list(switch)
+    assert client.observe(frame, 1) == first.model_copy(update={"step": 1})
+    assert client.last_inference["hud_filter"]["reused"] and pipeline.grounder.ground.call_count == 1
+
+
 def test_server_side_failure_reaches_the_client(server):
     _, url = server(fail=True)
     with pytest.raises(RemotePerceptionError, match="422: RuntimeError: Scene identification abstained"):

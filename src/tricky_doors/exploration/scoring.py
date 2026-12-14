@@ -51,7 +51,9 @@ def _text(h: Hotspot) -> str:
 def is_blocked(h: Hotspot, opts: Mapping[str, Any]) -> bool:
     """Menu / hint / currency / shop controls: exploration must never tap them."""
     text = _text(h)
-    return any(str(word).casefold() in text for word in opts["blocked_keywords"])
+    return (h.kind == "ui" and h.state == "passive") or any(
+        str(word).casefold() in text for word in opts["blocked_keywords"]
+    )
 
 
 def is_back(h: Hotspot) -> bool:
