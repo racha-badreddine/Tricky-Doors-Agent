@@ -60,6 +60,17 @@ Known puzzle views, close-ups, missing references, geometry changes, insufficien
 
 The `inference` record in run JSON and remote responses contains the selected path (`qwen_dino`, `generic_dino`, or `cache_hit`), the selection reason, any fallback reason, and wall-clock backend timings in seconds. `dino_seconds` includes all DINO calls, and `generic_dino_seconds` isolates the generic attempt. Direct callers can read `last_inference`. Cache hits record zero model time.
 
+## World bounding box filtering
+
+Set `perception.options.box_filter.enabled` to `true` on the model host. The default is off for baseline runs. The filter works with either inference mode and any prediction reuse setting.
+
+- The minimum width and height are each 0.3% of the corresponding screenshot dimension, rounded up. A strongly decoded collectible localized through a refinement or tile crop can use the 0.1% minimum. The screen-area cap is 40%. Strongly grounded structural objects can occupy up to 85%, and corroborated puzzle panels and regions can qualify through grid, panel, or close-up evidence.
+- World duplicate suppression starts at IoU 0.80. It collapses same-label or alias duplicates, identical boxes with different labels, and overlapping cross-label boxes with weak evidence. Distinct decoded subjects with different boxes can survive high overlap. When directly supported labels disagree on identical boxes, the retained location becomes an unknown candidate.
+- The filter requires decoded subject agreement to retain a name. An item kind additionally requires a grounding score of at least 0.45 and a structured small-object hint or localized crop. Candidates with weaker evidence stay available as unknowns. A fresh Generic DINO whole-frame label alone does not confer item kind.
+- `inference.box_filter` records input and output counts, rejection and exception reasons, duplicate winners and IoUs, and label or kind downgrades. `reused: true` identifies a cache hit reporting earlier decisions. If hybrid tries Generic DINO and falls back, its filter decisions appear under `inference.generic_box_filter`.
+
+Filtering precedes world hotspot association. Puzzle extraction continues to use the existing panel, cell, and piece evidence. HUD and inventory detection and on-demand targeted inspection follow their existing paths. [CPU archive replay](experiments/live-box-filter-evaluation.md)
+
 ## Manually enrolled evaluation
 
 Set `identity_mode: manual`, or continue using a legacy configuration with `scene_registry` or `inventory_templates`. This mode uses `SceneIdentifier` references and the existing RGB template or `phash` recognizer. In this mode, an unresolved scene, hidden strip, unknown item, or duplicate ID still causes abstention. The historical Observation smoke script explicitly selects manual mode. The standalone model predictions and frozen November evaluation retain their original format and scores.

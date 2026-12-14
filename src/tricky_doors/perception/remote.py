@@ -171,7 +171,7 @@ class RemotePerceiver:
         self._started = False
         self.last_seconds: float | None = None      # model time on the server for the last frame
         self.last_prediction_reuse: dict[str, str | float] | None = None
-        self.last_inference: dict[str, str | float] | None = None
+        self.last_inference: dict[str, Any] | None = None
 
     def _request(self, method: str, path: str, body: bytes | None = None) -> dict[str, Any]:
         headers = {"X-Token": self.token, "Content-Type": "application/octet-stream"}

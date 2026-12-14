@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass, replace
 
 from PIL import Image, ImageChops, ImageDraw
@@ -18,7 +19,7 @@ from .two_stage import GroundedObject, TwoStagePrediction
 _PUZZLE_CUE = re.compile(r"\b(?:puzzle|keypad|panel|board|grid|button|chess|chessboard|slot|dial|clue)\b")
 
 
-def _puzzle_cue(objects: list[GroundedObject]) -> bool:
+def _puzzle_cue(objects: Sequence[GroundedObject]) -> bool:
     return any(
         _PUZZLE_CUE.search(label_text(label))
         for obj in objects for label in (obj.label, obj.model_label, obj.proposed_label) if label
@@ -37,7 +38,8 @@ class RoomReference:
         if self.image.size != geometry.size:
             return "geometry_changed"
         if (records["view_type"] != "room" or records["puzzle_hints"] or records["puzzle"]["type_evidence"]
-                or records["grid_geometry"]["status"] != "not_requested" or _puzzle_cue(self.prediction.world)
+                or records["grid_geometry"]["status"] != "not_requested"
+                or _puzzle_cue(self.prediction.puzzle_world or self.prediction.world)
                 or any(_PUZZLE_CUE.search(label_text(label)) for label in records["foreground_objects"])):
             return "reference_needs_scene_analysis"
         if not any(obj.label_status != "unknown" for obj in self.prediction.world):
@@ -51,7 +53,7 @@ class RoomReference:
         masks = prediction.records["excluded_ui_regions"]
         if masks != self.prediction.records["excluded_ui_regions"]:
             return None, "hud_layout_changed"
-        if _puzzle_cue(prediction.world):
+        if _puzzle_cue(prediction.puzzle_world or prediction.world):
             return None, "possible_puzzle"
         if not any(obj.label_status != "unknown" for obj in prediction.world):
             return None, "missing_generic_hotspot_semantics"

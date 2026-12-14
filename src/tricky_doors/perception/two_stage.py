@@ -28,6 +28,8 @@ from .refinement import RefinementConfig
 from .scene_analysis import GridHint, SceneAnalysis, SceneAnalyzer
 from .small_objects import SmallCandidate, class_key, collect_candidates, tile_regions, visible_phrase
 
+SMALL_GROUNDING_CONFIDENCE = 0.45
+
 
 @dataclass(frozen=True)
 class GroundedObject:
@@ -60,6 +62,8 @@ class TwoStagePrediction:
     ui: list[HudDetection]
     inventory: list[HudDetection]
     grid_marks: list[GroundedObject]
+    world_kinds: tuple[str, ...] | None = None
+    puzzle_world: tuple[GroundedObject, ...] | None = None
 
 
 def _phrases(values: list[str]) -> tuple[str, ...]:
@@ -103,7 +107,7 @@ def _same_instance(a: GroundedObject, b: GroundedObject) -> bool:
 
 
 def generic_objects(
-    guesses: Iterable[Detection], geometry: ScreenGeometry, prompts: tuple[str, ...],
+    guesses: Iterable[Detection], geometry: ScreenGeometry, prompts: tuple[str, ...], *, deduplicate: bool = True,
 ) -> list[GroundedObject]:
     """Convert generic prompt detections using the World 01 v1 label and box rules."""
     rows = []
@@ -117,7 +121,7 @@ def generic_objects(
             stage="generic_prompts", model_label=guess.model_label, label_status=status,
             proposed_label=guess.label if status == "unknown" else None,
         ))
-    return _deduplicate(rows)
+    return _deduplicate(rows) if deduplicate else rows
 
 
 def _masked_world(image: Image.Image, masks: list[PixelBox]) -> Image.Image:
@@ -218,6 +222,7 @@ class TwoStagePerceiver:
     def _ground_small(
         self, image: Image.Image, candidates: list[SmallCandidate], detections: list[GroundedObject],
         focus: PixelBox | None, allowed: Callable[[GroundedObject], bool], background_only: set[str],
+        *, deduplicate_world: bool = True,
     ) -> tuple[list[GroundedObject], list[dict]]:
         size = image.size
         frame = (0, 0, *size)
@@ -244,19 +249,20 @@ class TwoStagePerceiver:
                 whole = region == frame
                 crop_bbox = frame if whole else self.refinement.crop_bounds(size, region)
                 boxes = [replace(obj, stage=stage) for obj in self._ground(
-                    image, (prompt,), None if whole else region,
+                    image, (prompt,), None if whole else region, suppress=deduplicate_world,
                 ) if allowed(obj) and scope.contains_point(obj.tap_point) and _area(obj.bbox) <= 0.16 * _area(scope.bounds)]
                 attempts.append({"stage": stage, "prompt": prompt, "input_bbox": crop_bbox, "accepted_boxes": len(boxes)})
                 return boxes
 
             matches = search(anchor, "small_parent" if parent else "small_first_pass", candidate.label)
-            supported = [obj for obj in matches if obj.label_status != "unknown"]
-            if remaining_retries and (len(supported) != 1 or (supported[0].confidence or 0.0) < 0.45):
+            retry_evidence = matches if deduplicate_world else _deduplicate(matches)
+            supported = [obj for obj in retry_evidence if obj.label_status != "unknown"]
+            if remaining_retries and (len(supported) != 1 or (supported[0].confidence or 0.0) < SMALL_GROUNDING_CONFIDENCE):
                 remaining_retries -= 1
                 prompt = f"small {candidate.label}" if candidate.label == class_key(candidate.label) else candidate.label
                 for region in tile_regions(anchor):
                     matches.extend(search(region, "small_crop", prompt))
-            localized = _deduplicate(matches)
+            localized = _deduplicate(matches) if deduplicate_world else matches
             found.extend(localized)
             confirmed = any(obj.label_status != "unknown" for obj in localized)
             status = "localized" if confirmed else "label_unresolved" if localized else "unlocalized"
@@ -329,7 +335,7 @@ class TwoStagePerceiver:
         records = {**prediction.records, **self._hud_records(image, ui, inventory, visibility, masks)}
         return replace(prediction, records=records, ui=ui, inventory=inventory)
 
-    def predict_generic(self, image: Image.Image) -> TwoStagePrediction:
+    def predict_generic(self, image: Image.Image, *, deduplicate_world: bool = True) -> TwoStagePrediction:
         """Run the frozen v1 detector with the live pipeline's HUD exclusions."""
         geometry = ScreenGeometry(image.size)
         ui, inventory, visibility, masks = self._inspect_hud(image)
@@ -341,7 +347,7 @@ class TwoStagePerceiver:
                 box_threshold=GENERIC_V1_BOX_THRESHOLD, text_threshold=GENERIC_V1_TEXT_THRESHOLD,
             )
         clear_of_ui = _hud_clearance(image.size, masks)
-        world = [obj for obj in generic_objects(guesses, geometry, GENERIC_V1_PROMPTS)
+        world = [obj for obj in generic_objects(guesses, geometry, GENERIC_V1_PROMPTS, deduplicate=deduplicate_world)
                  if _non_hud_label(obj) and clear_of_ui(obj)]
         records = {
             "analyzer": {"model": None, "revision": None},
@@ -354,7 +360,7 @@ class TwoStagePerceiver:
         }
         return TwoStagePrediction(records, world, ui, inventory, [])
 
-    def predict(self, image: Image.Image) -> TwoStagePrediction:
+    def predict(self, image: Image.Image, *, deduplicate_world: bool = True) -> TwoStagePrediction:
         """Analyze an RGB screenshot in memory, using its original pixel coordinates."""
         geometry = ScreenGeometry(image.size)
         ui, inventory, ui_visibility, masks = self._inspect_hud(image)
@@ -410,7 +416,7 @@ class TwoStagePerceiver:
         if world_prompts:
             raw_detections = [obj for obj in self._ground(world, world_prompts, scope, suppress=False) if allowed(obj)]
             with self.stage("combination_deduplication"):
-                detections = _deduplicate(raw_detections)
+                detections = _deduplicate(raw_detections) if deduplicate_world else raw_detections
             removed = len(raw_detections) - len(detections)
             seeds = sorted((index for index, obj in enumerate(detections) if obj.label_status != "unknown"),
                            key=lambda index: _area(detections[index].bbox))
@@ -424,19 +430,22 @@ class TwoStagePerceiver:
         foreground_classes = {class_key(phrase) for phrase in scene.foreground_objects}
         background_only = {class_key(phrase) for phrase in scene.background_objects} - foreground_classes if scope else set()
         small_detections, candidate_audit = self._ground_small(
-            world, small_candidates, detections, focus, allowed if focus is not None else clear_of_ui, background_only,
+            world, small_candidates, detections if deduplicate_world else _deduplicate(detections), focus,
+            allowed if focus is not None else clear_of_ui, background_only, deduplicate_world=deduplicate_world,
         )
         prior_count = len(detections) + len(small_detections)
         refinement_attempted = min(self.max_refinements, len(seeds))
         with self.stage("combination_deduplication"):
-            detections = _deduplicate(detections + small_detections)
+            combined = detections + small_detections
+            puzzle_world = _deduplicate(combined)
+            detections = puzzle_world if deduplicate_world else combined
 
         if scene.grid is None and grid_hint is not None:
             grid["prompt_source"] = "panel_probe"
 
         evidence_keys = {class_key(phrase) for phrase in puzzle_evidence if class_key(phrase) != "chess pieces"}
         if not panels:
-            panels = [obj for obj in detections if obj.label_status != "unknown" and class_key(obj.label) in evidence_keys]
+            panels = [obj for obj in puzzle_world if obj.label_status != "unknown" and class_key(obj.label) in evidence_keys]
         panel = grid.get("panel") or (panels[0].record() if len(panels) == 1 else None)
         grounding_scope = "foreground_crop" if scope else "full_frame"
         if focus is None:
@@ -473,7 +482,8 @@ class TwoStagePerceiver:
             result["qwen_scene_attempts"] = scene.qwen_scene_attempts
         if focus_from_grid:
             result["foreground_source"] = "grid_panel"
-        return TwoStagePrediction(result, detections, ui, inventory, marks)
+        return TwoStagePrediction(result, detections, ui, inventory, marks,
+                                  puzzle_world=None if deduplicate_world else tuple(puzzle_world))
 
     def run(self, image_path: Path, output_dir: Path) -> tuple[Path, Path]:
         image = read_screenshot(image_path, output_dir)

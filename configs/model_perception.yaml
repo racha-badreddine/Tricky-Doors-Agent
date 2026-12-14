@@ -24,3 +24,9 @@ perception:
     visual_tokens: 640
     prediction_reuse: "off"  # "off", "exact", or "near". Set on the model host.
     inference_mode: qwen_dino  # qwen_dino or hybrid. Independent of prediction_reuse.
+    box_filter:  # Independent of inference mode and prediction reuse.
+      enabled: false
+      min_edge_fraction: 0.003
+      supported_small_edge_fraction: 0.001
+      max_area_fraction: 0.40
+      duplicate_iou: 0.80

@@ -17,6 +17,7 @@ from tricky_doors.contracts.observation import Hotspot, InventoryItem, Observati
 from tricky_doors.core.geometry import PixelBox, ScreenGeometry
 from tricky_doors.core.registries import PERCEIVERS
 
+from .box_filter import BoxFilterConfig, filter_world
 from .grounding_dino import GroundingDinoBackend
 from .grounding_labels import WORLD_HOTSPOT_KINDS
 from .hotspot_diff import probe_image
@@ -46,6 +47,7 @@ _MAX_NOISE_PER_CHANNEL = 2
 _MAX_ROOM_REFERENCES = 16
 PredictionReuseMode = Literal["off", "exact", "near"]
 InferenceMode = Literal["qwen_dino", "hybrid"]
+InferenceStats = dict[str, str | float | dict]
 
 
 @dataclass(frozen=True)
@@ -123,7 +125,9 @@ def _online_inventory(
 
 
 def _hotspots(prediction: TwoStagePrediction, geometry: ScreenGeometry) -> list[tuple[Hotspot, str, float | None]]:
-    world = ((*_world_hotspot(obj), obj.provenance, obj.confidence) for obj in prediction.world)
+    kinds = prediction.world_kinds if prediction.world_kinds is not None else (None,) * len(prediction.world)
+    world = ((*_world_hotspot(obj, kind), obj.provenance, obj.confidence)
+             for obj, kind in zip(prediction.world, kinds, strict=True))
     controls = ((obj.bbox, obj.label, "ui", obj.provenance, None) for obj in prediction.ui if obj.label in _UI_CONTROLS)
     result: dict[str, tuple[Hotspot, str, float | None]] = {}
     for bbox, label, kind, source, score in chain(world, controls):
@@ -136,9 +140,10 @@ def _hotspots(prediction: TwoStagePrediction, geometry: ScreenGeometry) -> list[
     return list(result.values())
 
 
-def _world_hotspot(obj: GroundedObject) -> tuple[PixelBox, str | None, str]:
+def _world_hotspot(obj: GroundedObject, kind: str | None = None) -> tuple[PixelBox, str | None, str]:
     label = obj.label if obj.label_status != "unknown" and obj.label != "unknown" else None
-    kind = WORLD_HOTSPOT_KINDS.get(class_key(label), "unknown") if label else "unknown"
+    if kind is None:
+        kind = WORLD_HOTSPOT_KINDS.get(class_key(label), "unknown") if label else "unknown"
     return obj.bbox, label, kind
 
 
@@ -170,6 +175,7 @@ class ModelPerceiver:
         hotspot_match_config: HotspotMatchConfig | None = None,
         prediction_reuse: PredictionReuseMode = "off",
         inference_mode: InferenceMode = "qwen_dino",
+        box_filter: dict | None = None,
     ) -> None:
         if prediction_reuse not in ("off", "exact", "near"):
             raise ValueError("prediction_reuse must be 'off', 'exact' or 'near'.")
@@ -197,7 +203,8 @@ class ModelPerceiver:
         self.last_prediction_reuse: dict[str, str | float] | None = None
         self._inferred_frame: _InferredFrame | None = None
         self.inference_mode = inference_mode
-        self.last_inference: dict[str, str | float] | None = None
+        self.box_filter = BoxFilterConfig(**(box_filter or {}))
+        self.last_inference: InferenceStats | None = None
         self._room_references: dict[str, RoomReference] = {}
         self.stage = nullcontext
         self.pipeline = TwoStagePerceiver(
@@ -323,6 +330,8 @@ class ModelPerceiver:
                                 "path": "cache_hit", "reason": reason,
                                 "qwen_seconds": 0.0, "dino_seconds": 0.0, "generic_dino_seconds": 0.0,
                             }
+                            if audit := refreshed.records.get("box_filter"):
+                                self.last_inference["box_filter"] = {**audit, "reused": True}
                             self.last_prediction_reuse = {
                                 "outcome": "hit", "reason": reason, "check_seconds": perf_counter() - started,
                                 "pipeline_seconds": 0.0,
@@ -345,7 +354,7 @@ class ModelPerceiver:
     def _run_models(
         self, image: Image.Image, geometry: ScreenGeometry, scene_id: str, scene_status: str,
     ) -> TwoStagePrediction:
-        stats: dict[str, str | float] = {
+        stats: InferenceStats = {
             "path": "qwen_dino", "qwen_seconds": 0.0, "dino_seconds": 0.0, "generic_dino_seconds": 0.0,
         }
         self.last_inference = stats
@@ -362,17 +371,31 @@ class ModelPerceiver:
                 fallback = reference.fallback_reason(geometry) if reference else "missing_scene_semantics"
                 if reference is not None and fallback is None:
                     stats["path"] = "generic_dino"
-                    generic = self.pipeline.predict_generic(image)
+                    generic = self._model_prediction(image, geometry, stats, generic=True)
                     prediction, fallback = reference.corroborate(image, generic, scene_id, self.hotspot_match_config)
                     if prediction is not None:
                         return prediction
+                    if "box_filter" in stats:
+                        stats["generic_box_filter"] = stats.pop("box_filter")
                     stats["path"] = "qwen_dino"
                 if fallback is not None:
                     stats["fallback_reason"] = fallback
-            return self.pipeline.predict(image)
+            return self._model_prediction(image, geometry, stats)
+
+    def _model_prediction(
+        self, image: Image.Image, geometry: ScreenGeometry, stats: InferenceStats, *, generic: bool = False,
+    ) -> TwoStagePrediction:
+        predict = self.pipeline.predict_generic if generic else self.pipeline.predict
+        if not self.box_filter.enabled:
+            return predict(image)
+        prediction = predict(image, deduplicate_world=False)
+        with self.stage("box_filter"):
+            prediction = filter_world(prediction, geometry, self.box_filter)
+        stats["box_filter"] = {**prediction.records["box_filter"], "reused": False}
+        return prediction
 
     @contextmanager
-    def _time_model_stages(self, stats: dict[str, str | float]) -> Iterator[None]:
+    def _time_model_stages(self, stats: InferenceStats) -> Iterator[None]:
         stage = self.pipeline.stage
 
         @contextmanager
@@ -386,7 +409,7 @@ class ModelPerceiver:
                         stats["qwen_seconds"] = perf_counter() - started
                     elif name in {"dino", "generic_dino"}:
                         elapsed = perf_counter() - started
-                        stats["dino_seconds"] = float(stats["dino_seconds"]) + elapsed
+                        stats["dino_seconds"] += elapsed
                         if name == "generic_dino":
                             stats["generic_dino_seconds"] = elapsed
 
@@ -459,7 +482,8 @@ def _puzzle_from_prediction(image: Image.Image, prediction: TwoStagePrediction) 
         region = None
     boxes = ()
     if kind in {"queens", "chessboard"}:
-        boxes = tuple(obj.bbox for obj in prediction.world if obj.label_status != "unknown"
+        puzzle_world = prediction.puzzle_world if prediction.puzzle_world is not None else prediction.world
+        boxes = tuple(obj.bbox for obj in puzzle_world if obj.label_status != "unknown"
                       and class_key(obj.label) in {"queen", "chess queen", "chess piece"})
     evidence = PuzzleEvidence(kind, region, tuple(row["bbox"] for row in grid["cells"]), boxes)
     return extract_puzzle(image, evidence)
