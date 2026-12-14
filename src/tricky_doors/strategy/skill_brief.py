@@ -30,9 +30,13 @@ def explain(name: str, skill: Any, world: WorldModel, goal: Goal) -> str:
             text = ""
         if text:
             return str(text)
-    if name == "explore":
-        here = len(world.untried_hotspots())
-        others = [s for s in world.state.scenes if s != world.scene_id and world.untried_hotspots(s)]
+    if name == "explore":                         # what explore itself sees (HUD out, re-ids matched)
+        from tricky_doors.exploration.frontier import frontier_scenes  # noqa: PLC0415
+        from tricky_doors.exploration.scoring import explore_options, untried  # noqa: PLC0415
+
+        opts = explore_options(getattr(skill, "options", None))
+        here = len(untried(world, world.scene_id or "", opts))
+        others = [s for s in frontier_scenes(world, opts) if s != world.scene_id]
         return f"{here} untried object(s) here; {len(others)} other known room(s) with untried objects"
     if name == "solve_puzzle":
         return f"a '{world.puzzle_kind}' puzzle is open and a solver for it exists"
