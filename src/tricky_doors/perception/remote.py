@@ -26,12 +26,24 @@ TOKEN_ENV = "TD_PERCEPTION_TOKEN"
 MAX_BODY = 30 * 1024 * 1024          # a phone screenshot is a few MB at most
 
 
-class RemotePerceptionError(RuntimeError):
-    """The perception server could not be reached or could not produce an Observation."""
+# Answers that mean "the server is not there right now", not "perception failed on this frame":
+# gateway errors, and Cloudflare's 52x codes when the quick tunnel or the Colab runtime is down.
+UNREACHABLE_STATUS = {502, 503, 504, 520, 521, 522, 523, 524, 525, 526, 527, 530}
 
-    def __init__(self, message: str, status: int | None = None) -> None:
+
+class RemotePerceptionError(RuntimeError):
+    """The perception server could not be reached or could not produce an Observation.
+
+    ``unreachable``: no server answered (network, tunnel, Colab disconnect); waiting may help.
+    ``fatal``: retrying cannot help (no token, wrong token); the agent stops at once.
+    Neither: the server answered that perception failed on this frame; another screenshot may work.
+    """
+
+    def __init__(self, message: str, status: int | None = None, unreachable: bool = False,
+                 fatal: bool = False) -> None:
         super().__init__(message)
         self.status = status                       # HTTP status when the server answered, else None
+        self.unreachable, self.fatal = unreachable, fatal
 
 
 # ----------------------------------------------------------------------------------------- server
@@ -190,11 +202,15 @@ class RemotePerceiver:
 
     def __init__(
         self, url: str = "http://127.0.0.1:8765", token: str = "", token_env: str = TOKEN_ENV,
-        timeout: float = 300.0, reset_on_start: bool = True, **_: Any,
+        timeout: float = 300.0, reset_on_start: bool = True, reconnect_s: float = 120.0,
+        reconnect_wait_s: float = 5.0, **_: Any,
     ) -> None:
         self.url = url.rstrip("/")
         self.token = token or os.environ.get(token_env, "")
         self.timeout, self.reset_on_start = timeout, reset_on_start
+        # When the server is unreachable, keep checking /health for up to reconnect_s seconds (waits
+        # double from reconnect_wait_s, at most 30 s) before giving the frame up. 0 = fail at once.
+        self.reconnect_s, self.reconnect_wait_s = reconnect_s, reconnect_wait_s
         self._started = False
         self.last_seconds: float | None = None      # model time on the server for the last frame
         self.last_prediction_reuse: dict[str, str | float] | None = None
@@ -205,11 +221,12 @@ class RemotePerceiver:
         self._history_sent: str | None = None
         self._history_supported = True
 
-    def _request(self, method: str, path: str, body: bytes | None = None) -> dict[str, Any]:
+    def _request(self, method: str, path: str, body: bytes | None = None,
+                 timeout: float | None = None) -> dict[str, Any]:
         headers = {"X-Token": self.token, "Content-Type": "application/octet-stream"}
         req = urllib.request.Request(f"{self.url}{path}", data=body, headers=headers, method=method)
         try:
-            with urllib.request.urlopen(req, timeout=self.timeout) as resp:  # noqa: S310 (url from our config)
+            with urllib.request.urlopen(req, timeout=timeout or self.timeout) as resp:  # noqa: S310 (our config)
                 return json.loads(resp.read().decode("utf-8"))
         except urllib.error.HTTPError as e:
             try:
@@ -219,9 +236,46 @@ class RemotePerceiver:
                     self.last_inference = error.get("inference")
             except (ValueError, OSError):
                 detail = ""
-            raise RemotePerceptionError(f"server answered {e.code}: {detail or e.reason}", e.code) from e
+            if e.code in UNREACHABLE_STATUS:
+                raise RemotePerceptionError(
+                    f"cannot reach perception server at {self.url}: answered {e.code} (tunnel or Colab down?)",
+                    e.code, unreachable=True) from e
+            raise RemotePerceptionError(f"server answered {e.code}: {detail or e.reason}", e.code,
+                                        fatal=e.code in (401, 403)) from e
         except (urllib.error.URLError, TimeoutError, OSError) as e:
-            raise RemotePerceptionError(f"cannot reach perception server at {self.url}: {e}") from e
+            raise RemotePerceptionError(f"cannot reach perception server at {self.url}: {e}",
+                                        unreachable=True) from e
+
+    def _wait_until_back(self, error: RemotePerceptionError, deadline: float) -> None:
+        """Poll /health until the server answers again; re-raise ``error`` once ``deadline`` passes."""
+        wait = max(0.05, self.reconnect_wait_s)
+        log.warning("%s; waiting up to %.0f s for it to come back", error, max(0.0, deadline - time.monotonic()))
+        while time.monotonic() < deadline:
+            time.sleep(min(wait, max(0.0, deadline - time.monotonic())))
+            wait = min(wait * 2, 30.0)
+            try:
+                self._request("GET", "/health", timeout=min(self.timeout, 15.0))
+            except RemotePerceptionError as e:
+                if not e.unreachable:
+                    raise
+                continue
+            log.warning("perception server at %s is back", self.url)
+            return
+        raise RemotePerceptionError(f"{error} (still unreachable after {self.reconnect_s:.0f} s)",
+                                    error.status, unreachable=True) from error
+
+    def _with_reconnect(self, call: Callable[[], Any]) -> Any:
+        deadline: float | None = None
+        while True:
+            try:
+                return call()
+            except RemotePerceptionError as e:
+                if not e.unreachable or self.reconnect_s <= 0:
+                    raise
+                if deadline is None:
+                    deadline = time.monotonic() + self.reconnect_s
+                self._wait_until_back(e, deadline)
+                self._history_sent = None        # a restarted server has lost the ids: send them again
 
     def _send_history(self) -> None:
         if self.hotspot_history_source is None or not self._history_supported:
@@ -242,17 +296,30 @@ class RemotePerceiver:
     def health(self) -> dict[str, Any]:
         return self._request("GET", "/health")
 
+    def preflight(self) -> str:
+        """Checked before a run (``tricky-doors --run``): token set and server answering. Fails fast."""
+        if not self.token:
+            raise RemotePerceptionError(f"no token: set the {TOKEN_ENV} environment variable (printed by the server)",
+                                        fatal=True)
+        info = self._request("GET", "/health", timeout=min(self.timeout, 15.0))
+        return (f"perception server {self.url}: {info.get('perceiver', '?')}, up {info.get('uptime_s', '?')} s, "
+                f"{info.get('requests', 0)} frames so far")
+
+    def _observe_once(self, frame: Any, step: int) -> dict[str, Any]:
+        if self.reset_on_start and not self._started:
+            self._request("POST", "/reset", b"")
+            self._history_sent = None
+            self._started = True
+        self._send_history()
+        return self._request("POST", f"/observe?step={step}", _frame_bytes(frame))
+
     def observe(self, frame: Any, step: int) -> Observation:
         self.last_prediction_reuse = None
         self.last_inference = None
         if not self.token:
-            raise RemotePerceptionError(f"no token: set the {TOKEN_ENV} environment variable (printed by the server)")
-        if self.reset_on_start and not self._started:
-            self._request("POST", "/reset", b"")
-            self._history_sent = None
-        self._started = True
-        self._send_history()
-        data = self._request("POST", f"/observe?step={step}", _frame_bytes(frame))
+            raise RemotePerceptionError(f"no token: set the {TOKEN_ENV} environment variable (printed by the server)",
+                                        fatal=True)
+        data = self._with_reconnect(lambda: self._observe_once(frame, step))
         self.last_seconds = data.get("seconds")
         self.last_prediction_reuse = data.get("prediction_reuse")
         self.last_inference = data.get("inference")

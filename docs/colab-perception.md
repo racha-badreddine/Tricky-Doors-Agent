@@ -20,7 +20,9 @@ PC: phone <-adb-> agent --screenshot--> HTTPS tunnel --> Colab T4: perception se
    ```
 3. In `configs/colab_perception.yaml` set `url:` to the URL and `device.options.package:` to the game's package
    (`adb shell pm list packages | findstr /i door`). Do not put the token in the file.
-4. Run the agent as usual, e.g. `tricky-doors --config configs/colab_perception.yaml --run --step --judge`.
+4. Run the agent as usual, e.g. `tricky-doors --config configs/colab_perception.yaml --run --step --judge --note "level 1"`.
+   At the end it writes `runs/<run>/report.md` (outcome, where the time went, perception failures by cause, skills,
+   loops, progress, step-by-step timeline). To compare runs: `python -m tricky_doors.eval.run_report runs/<a> runs/<b>`.
 
 The local PC only needs `pip install -e ".[dev,vision]"` and adb; no PyTorch or models.
 The notebook defaults to `main`. Set its `BRANCH` to the branch you intend to run on the GPU, then start the server
@@ -45,8 +47,15 @@ from that checkout. Use matching client and server revisions to get both hotspot
   plus Qwen and DINO timings for the run recorder. [Hybrid inference settings](perception/model-observation.md#hybrid-inference)
 * **Box and HUD filtering** are independently configurable on the server. Filtering decisions are included in the
   inference telemetry, including when the observation uses the prediction cache.
-* **Failures**: if the server is unreachable or perception fails, the agent retries (`run.perception_retries`), then ends
-  the run cleanly with `end_reason: "perception_failed: ..."`. Nothing crashes.
+* **Before the run**: `--run` first checks that adb finds one ready phone and that the server answers `/health` with a
+  token set. If not, it prints `preflight : FAILED ...` and exits with code 2 before touching the phone.
+* **Disconnects**: if the server is unreachable (network error, Cloudflare 52x such as 530 when Colab or the tunnel
+  drops), the agent keeps checking `/health` for up to `reconnect_s` seconds (default 120) and then sends the same
+  screenshot again; the hotspot history is re-sent, so ids survive a server restart. If cell 5 was re-run, the tunnel
+  URL changed: the old URL never comes back, so stop the run and update the config.
+* **Failures**: if perception fails on a frame (the server answers 422, e.g. the scene was not recognised), the agent
+  takes a new screenshot and retries (`run.perception_retries`), then ends the run cleanly with
+  `end_reason: "perception_failed: ..."`. A missing or wrong token stops the run at once. Nothing crashes.
 * **Colab limits**: free sessions stop after inactivity or about 12 hours, a GPU is not always available, and the tunnel
   URL changes every time cell 5 runs (update the config). Fine for testing; for the final evaluation prefer one fixed
   machine.

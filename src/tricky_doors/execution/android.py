@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import shutil
 import subprocess
 from collections.abc import Callable
 from typing import Any
@@ -39,6 +40,22 @@ class AdbDevice:
 
     def _adb(self, *args: str) -> list[str]:
         return ["adb", *(["-s", self.serial] if self.serial else []), *args]
+
+    def preflight(self) -> str:
+        """Checked before a run (``tricky-doors --run``): adb installed and one phone ready. Fails fast."""
+        if self._run is _run and shutil.which("adb") is None:
+            raise RuntimeError("adb not found on PATH: install Android platform-tools or add them to PATH")
+        try:
+            state = self._run(self._adb("get-state")).decode(errors="ignore").strip()
+        except subprocess.CalledProcessError as e:
+            why = (e.stderr or b"").decode(errors="ignore").strip() or "adb get-state failed"
+            raise RuntimeError(f"no phone ready over adb ({why}): plug it in, allow USB debugging, "
+                               "check `adb devices` (set device.options.serial if several are listed)") from e
+        except subprocess.TimeoutExpired as e:
+            raise RuntimeError("adb did not answer within 30 s: try `adb kill-server` and replug the phone") from e
+        if state != "device":
+            raise RuntimeError(f"phone is '{state}' over adb, not ready: unlock it and allow USB debugging")
+        return f"adb phone {self.serial or '(only one connected)'}: ready"
 
     def size(self) -> tuple[int, int]:
         if self._frame_size is not None:

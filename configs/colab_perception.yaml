@@ -19,3 +19,5 @@ perception:
     token_env: TD_PERCEPTION_TOKEN
     timeout: 300               # the first frame can be slow while the server is busy
     reset_on_start: true       # each run starts with fresh room/item identities; models stay loaded
+    reconnect_s: 120           # tunnel/Colab down: keep checking /health this long before giving the frame up
+    reconnect_wait_s: 5        # first wait between checks (doubles, at most 30 s)

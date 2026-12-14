@@ -106,6 +106,7 @@ def test_history_of_skill_outcomes_reaches_the_prompt(cfg_path):
     parts.router.select(parts.world, GOAL, Event.START)
     parts.router.select(parts.world, GOAL, Event.SKILL_FAILED)
     assert "explore -> skill_failed" in fake.prompts[-1]
+    assert "repeating what had no effect wastes a step" in fake.prompts[-1]
 
 
 @pytest.mark.parametrize("cfg_name", ["eval_b2_ollama", "eval_b2_ollama_reason", "eval_b2_ollama_vote",

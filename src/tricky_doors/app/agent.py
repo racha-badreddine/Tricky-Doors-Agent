@@ -51,18 +51,44 @@ class Agent:
         self.obs_ref: str | None = None          # recorder id of the latest observation
         self.supervisor = supervisor              # None = autonomous; otherwise a person approves each action
         self.judge = judge                        # asked "was the level solved?" when a run ends unsolved
+        self._t0 = time.monotonic()
+
+    def _elapsed(self) -> float:
+        return round(time.monotonic() - self._t0, 2)
+
+    @staticmethod
+    def _target(obs, action) -> dict | None:
+        """What the action aims at, as perception described it (id, label, kind, box) - for the logs."""
+        if not action.target:
+            return None
+        h = next((h for h in obs.hotspots if h.id == action.target), None)
+        if h is None:
+            return {"id": action.target, "on_screen": False}
+        return {"id": h.id, "label": h.label, "kind": h.kind, "bbox": list(h.bbox), "state": h.state}
+
+    def _explain(self, skill, world, goal) -> str | None:
+        explain = getattr(skill, "explain", None)
+        if explain is None:
+            return None
+        try:
+            return explain(world, goal) or None
+        except Exception:  # noqa: BLE001 (an explanation must never break a run)
+            return None
 
     def _observe(self, step: int):
         """Screenshot + perception, retried on failure (ads, animations, adb hiccups, model abstentions).
 
         Each failure is logged with its error (and its screenshot when the recorder keeps frames).
-        ``NotImplementedError`` is not retried: a stub perceiver will never succeed.
+        ``NotImplementedError`` and errors marked ``fatal`` (e.g. a wrong perception token) are not
+        retried: they will never succeed. A perceiver that waits for its server itself (remote) only
+        raises once that wait is over, so the retries here are for bad frames, not for disconnects.
         """
         retries = max(1, self.cfg.run.perception_retries)
         for attempt in range(1, retries + 1):
-            frame, t0 = None, time.monotonic()
+            frame, t0, capture_s = None, time.monotonic(), 0.0
             try:
                 frame = stable_frame(self.p.device)
+                capture_s = time.monotonic() - t0
                 t0 = time.monotonic()
                 obs = self.p.perceiver.observe(frame, step)
             except NotImplementedError as e:
@@ -73,16 +99,23 @@ class Agent:
                 inference = getattr(self.p.perceiver, "last_inference", None) if frame is not None else None
                 metadata = {"inference": inference} if inference is not None else {}
                 self.log.failure(frame, error, time.monotonic() - t0, step, attempt, **metadata)
+                if getattr(e, "fatal", False):
+                    raise PerceptionGaveUp(f"cannot continue: {error}") from e
                 if attempt == retries:
                     raise PerceptionGaveUp(f"{retries} failed observations in a row; last: {error}") from e
                 if self.cfg.run.perception_retry_wait_s > 0:
                     time.sleep(self.cfg.run.perception_retry_wait_s)
                 continue
-            reuse = getattr(self.p.perceiver, "last_prediction_reuse", None)
-            metadata = {"prediction_reuse": reuse} if reuse is not None else {}
+            server_s = getattr(self.p.perceiver, "last_seconds", None)
+            metadata = {}
+            if (reuse := getattr(self.p.perceiver, "last_prediction_reuse", None)) is not None:
+                metadata["prediction_reuse"] = reuse
             if (inference := getattr(self.p.perceiver, "last_inference", None)) is not None:
                 metadata["inference"] = inference
-            self.obs_ref = self.log.observation(frame, obs, time.monotonic() - t0, **metadata)
+            self.obs_ref = self.log.observation(frame, obs, time.monotonic() - t0, extra={
+                "step": step, "t": self._elapsed(), "attempt": attempt, "capture_seconds": round(capture_s, 3),
+                **({"server_seconds": server_s} if server_s is not None else {}),
+            }, **metadata)
             return obs, frame_size(frame)
         raise AssertionError("unreachable")
 
@@ -93,12 +126,15 @@ class Agent:
         step = 0
         quit_requested, failure, human_done, interrupted = False, "", False, False
         idle = 0                                  # screens in a row where no skill could act
+        self._t0 = time.monotonic()
         try:
             world.start_episode()
             obs, observed_size = self._observe(step)
             world.update(observation=obs)
             while step < self.cfg.run.max_steps and not p.device.is_done() and not quit_requested:
                 goal = self.goals.current(world)
+                trigger = event.value if event is not None else None    # why the router is asked now
+                t_decide = time.monotonic()
                 try:
                     sel = p.router.select(world, goal, event)
                 except NoEligibleSkill as e:      # e.g. loading / black / win screen: wait and look again
@@ -115,6 +151,8 @@ class Agent:
                     continue
                 idle = 0
                 proposal = sel.skill.propose(world, goal)
+                decide_s = round(time.monotonic() - t_decide, 3)        # router (incl. LLM) + skill
+                explanation = self._explain(sel.skill, world, goal)
                 proposal_size = observed_size
                 counts[sel.skill.name] = counts.get(sel.skill.name, 0) + 1
                 event, term = None, Termination.CONTINUE
@@ -138,6 +176,11 @@ class Agent:
                                 event = Event.SKILL_FAILED
                             break
                     step += 1
+                    scene_before, puzzle_before = world.scene_id, world.puzzle_kind
+                    target = self._target(obs, action)
+                    tapped_before = len(world.attempts_on(scene_before, action.target)) \
+                        if action.target and scene_before else None
+                    t_act = time.monotonic()
                     try:
                         self.executor.run(action, obs, observed_size=proposal_size,
                                           target_box=world.object_box(action.target) if action.target else None)
@@ -153,7 +196,10 @@ class Agent:
                                        obs_before=self.obs_ref)
                         event = Event.SKILL_FAILED
                         break
+                    act_s = round(time.monotonic() - t_act, 3)
+                    t_see = time.monotonic()
                     after, observed_size = self._observe(step)
+                    perceive_s = round(time.monotonic() - t_see, 3)
                     fb = build_feedback(step, action, obs, after)
                     world.update(observation=after, feedback=fb)
                     contradiction = world.contradiction()
@@ -168,6 +214,12 @@ class Agent:
                         feedback=fb.model_dump(mode="json", exclude={"action"}),
                         obs_before=obs_before, obs_after=self.obs_ref,
                         **({"contradiction": contradiction.model_dump(mode="json")} if contradiction else {}),
+                        # for analysing runs (python -m tricky_doors.eval.run_report runs/<run>)
+                        t=self._elapsed(), trigger=trigger, goal_target=goal.target, goal_reason=goal.reason or None,
+                        skill_explain=explanation, scene_before=scene_before, puzzle=puzzle_before,
+                        target=target, tapped_before=tapped_before, sent=self.executor.sent,
+                        inventory=world.inventory, stuck_for=self.stuck._since,
+                        timing={"decide_s": decide_s, "act_s": act_s, "perceive_s": perceive_s},
                     )
                     if fb.scene_after != fb.scene_before or fb.gained_items:
                         event = Event.NEW_INFO
