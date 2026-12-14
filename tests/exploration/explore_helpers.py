@@ -16,7 +16,7 @@ def box_for(id_: str) -> tuple[int, int, int, int]:
     The same id always gets the same box, so frames of one scene stay consistent.
     """
     i = _SLOTS.setdefault(id_, len(_SLOTS))
-    return (20 * i, 20 * i, 20 * i + 10, 20 * i + 10)
+    return (50 * i, 50 * i, 50 * i + 40, 50 * i + 40)
 
 
 def hs(id_, kind="unknown", label=None, bbox=None):
