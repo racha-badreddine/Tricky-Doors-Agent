@@ -2,6 +2,8 @@
 
 Options (``skills.explore`` in the config) are the scoring weights in ``scoring.DEFAULTS``.
 Hotspots matching ``blocked_keywords`` (menu, hint, currency, shop...) are never tapped.
+A hotspot that overlaps an earlier, no longer shown id (IoU >= ``iou_threshold``) is the same object
+(``spatial``), so unstable perception ids do not make a tried object look new.
 """
 
 from __future__ import annotations
@@ -17,6 +19,7 @@ from tricky_doors.memory.world_model import WorldModel
 from .frontier import frontier_scenes
 from .navigation import first_hop
 from .scoring import candidates, explore_options, hotspot_score, untried
+from .spatial import remember
 
 
 @SKILLS.register("explore")
@@ -39,6 +42,7 @@ class ExploreSkill(SolverSkill):
 
     def propose(self, world: WorldModel, goal: Goal) -> Proposal:
         here = world.scene_id or ""
+        remember(world, here)                  # box record for re-id'd hotspots (until M2's box history)
         fresh = untried(world, here, self.opts)
         if fresh:
             h = self._best(world, here, fresh)
@@ -47,7 +51,7 @@ class ExploreSkill(SolverSkill):
                 rationale=f"untried hotspot '{h.id}' in {here}",
             )
         for scene in frontier_scenes(world, self.opts):
-            hop = first_hop(world, here, scene)
+            hop = first_hop(world, here, scene, threshold=float(self.opts["iou_threshold"]))
             if hop:
                 return Proposal(
                     actions=[Action(kind=ActionKind.TAP, target=hop)],

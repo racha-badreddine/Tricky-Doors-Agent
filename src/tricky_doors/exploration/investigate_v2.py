@@ -18,6 +18,7 @@ from tricky_doors.memory.world_model import WorldModel
 
 from .candidates import Candidate, candidate_options, candidate_pairs
 from .navigation import first_hop
+from .spatial import remember
 
 
 @SKILLS.register("investigate_v2")
@@ -34,7 +35,8 @@ class InvestigateV2Skill(SolverSkill):
         for c in candidate_pairs(world, limit=10, options=self.opts):
             if c.scene_id == here:
                 return c, None
-            hop = first_hop(world, here, c.scene_id, infer_back=bool(self.opts["infer_back"]))
+            hop = first_hop(world, here, c.scene_id, infer_back=bool(self.opts["infer_back"]),
+                            threshold=float(self.opts["iou_threshold"]))
             if hop:
                 return c, hop
         return None
@@ -51,6 +53,7 @@ class InvestigateV2Skill(SolverSkill):
         return f"best: {c.item} on {c.target_id} {where} (score {c.score:.2f}: {c.reason})"
 
     def propose(self, world: WorldModel, goal: Goal) -> Proposal:
+        remember(world)                        # box record for re-id'd hotspots (until M2's box history)
         best = self._best(world)
         if best is None:                       # can_run was checked by the router; stay safe anyway
             return Proposal(actions=[Action(kind=ActionKind.WAIT)], rationale="no candidate pair")
