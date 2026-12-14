@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from explore_helpers import hs, see, tap
+from explore_helpers import box_for, hs, see, tap
 
 from tricky_doors.contracts.observation import Hotspot, InventoryItem, Observation
 from tricky_doors.exploration.candidates import (
@@ -24,7 +24,7 @@ def see_inv(w: WorldModel, scene: str, *spots: Hotspot, items=(), step: int = 0)
 
 
 def locked(id_, kind="unknown", label=None):
-    return Hotspot(id=id_, bbox=(0, 0, 10, 10), kind=kind, label=label, state="locked")
+    return Hotspot(id=id_, bbox=box_for(id_), kind=kind, label=label, state="locked")
 
 
 def _chain() -> WorldModel:

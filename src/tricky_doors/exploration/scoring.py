@@ -17,6 +17,7 @@ from tricky_doors.contracts.facts import FactStatus
 from tricky_doors.contracts.observation import Hotspot
 from tricky_doors.memory.world_model import WorldModel
 
+from .hud import HUD_DEFAULTS, hud_hits, is_back, is_blocked
 from .spatial import DEFAULT_IOU, attempts_for, transition_of
 
 # Defaults for ExploreSkill options; configs/default.yaml (skills.explore) mirrors them.
@@ -36,6 +37,9 @@ DEFAULTS: dict[str, Any] = {
     "ui_penalty": 3.0,          # non-back ui: always last
     "retry_changed_once": True, # a hotspot whose last tap "changed" counts as untried once more
     "iou_threshold": DEFAULT_IOU,   # a re-id'd hotspot overlapping an earlier one this much is the same object
+    # HUD by position (exploration.hud): hud_labels, hud_overlap, hud_strip_labels,
+    # hud_strip_min_controls, hud_strip_margin.
+    **HUD_DEFAULTS,
 }
 
 
@@ -45,21 +49,6 @@ def explore_options(options: Mapping[str, Any] | None = None) -> dict[str, Any]:
     for k, v in (options or {}).items():
         out[k] = {**out[k], **v} if isinstance(v, dict) and isinstance(out.get(k), dict) else v
     return out
-
-
-def _text(h: Hotspot) -> str:
-    return f"{h.id} {h.label or ''}".casefold()
-
-
-def is_blocked(h: Hotspot, opts: Mapping[str, Any]) -> bool:
-    """Menu / hint / currency / shop controls: exploration must never tap them."""
-    text = _text(h)
-    return any(str(word).casefold() in text for word in opts["blocked_keywords"])
-
-
-def is_back(h: Hotspot) -> bool:
-    names = {(h.label or "").casefold().strip(), h.id.casefold()}
-    return bool(names & {"back", "back button"}) or h.id.casefold().startswith("back_")
 
 
 def leaves_scene(world: WorldModel, scene_id: str, h: Hotspot, threshold: float = DEFAULT_IOU) -> bool:
@@ -90,9 +79,20 @@ def retry_once(world: WorldModel, scene_id: str, h: Hotspot, threshold: float = 
     return not (prev.item is None and prev.outcome == "changed")
 
 
+def is_hud(world: WorldModel, scene_id: str, h: Hotspot, opts: Mapping[str, Any]) -> bool:
+    """``h`` is a HUD control by text (``is_blocked``) or by position (``hud.hud_hits``)."""
+    return is_blocked(h, opts) or h.id in hud_hits(world.hotspots(scene_id), opts)
+
+
 def candidates(world: WorldModel, scene_id: str, opts: Mapping[str, Any]) -> list[Hotspot]:
-    """Every hotspot exploration may tap here (blocked controls removed)."""
-    return [h for h in world.hotspots(scene_id) if not is_blocked(h, opts)]
+    """Every hotspot exploration may tap here.
+
+    Removed: blocked controls (by text) and HUD by position: hotspots covered by a HUD control or in
+    the bottom HUD strip (``exploration.hud``). Back controls stay.
+    """
+    spots = world.hotspots(scene_id)
+    hud = hud_hits(spots, opts)
+    return [h for h in spots if not is_blocked(h, opts) and h.id not in hud]
 
 
 def untried(world: WorldModel, scene_id: str, opts: Mapping[str, Any]) -> list[Hotspot]:
@@ -138,10 +138,10 @@ def label_bonus(h: Hotspot, opts: Mapping[str, Any]) -> float:
 def hotspot_score(
     world: WorldModel, h: Hotspot, options: Mapping[str, Any] | None = None, scene_id: str | None = None,
 ) -> float:
-    """Higher = try sooner. Blocked hotspots score ``-inf`` (callers filter them out anyway)."""
+    """Higher = try sooner. Blocked and HUD hotspots score ``-inf`` (callers filter them out anyway)."""
     opts = explore_options(options)
     sid = scene_id or world.scene_id or ""
-    if is_blocked(h, opts):
+    if is_hud(world, sid, h, opts):
         return float("-inf")
     back = is_back(h)
     score = 0.0

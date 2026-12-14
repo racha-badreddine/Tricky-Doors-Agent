@@ -7,9 +7,20 @@ from tricky_doors.contracts.feedback import Feedback
 from tricky_doors.contracts.observation import Hotspot, Observation
 from tricky_doors.memory.world_model import WorldModel
 
+_SLOTS: dict[str, int] = {}
 
-def hs(id_, kind="unknown", label=None, bbox=(0, 0, 10, 10)):
-    return Hotspot(id=id_, bbox=bbox, kind=kind, label=label)
+
+def box_for(id_: str) -> tuple[int, int, int, int]:
+    """A small box of its own for every id, on a diagonal: no two ids overlap or share a row.
+
+    The same id always gets the same box, so frames of one scene stay consistent.
+    """
+    i = _SLOTS.setdefault(id_, len(_SLOTS))
+    return (20 * i, 20 * i, 20 * i + 10, 20 * i + 10)
+
+
+def hs(id_, kind="unknown", label=None, bbox=None):
+    return Hotspot(id=id_, bbox=bbox or box_for(id_), kind=kind, label=label)
 
 
 def see(w: WorldModel, scene: str, *spots: Hotspot, step: int = 0) -> None:
