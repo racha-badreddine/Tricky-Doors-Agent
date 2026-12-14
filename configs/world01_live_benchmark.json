@@ -1,0 +1,109 @@
+{
+  "runtime_commit": "e8fee3f1965807f4013e5e9015a9d8f53d24e24e",
+  "median_target_seconds": 10,
+  "configurations": {
+    "B0": ["qwen_dino", "off", false, false],
+    "B1": ["qwen_dino", "exact", false, false],
+    "B2": ["qwen_dino", "near", false, false],
+    "B3": ["hybrid", "off", false, false],
+    "B4": ["hybrid", "exact", false, false],
+    "B5": ["hybrid", "exact", true, false],
+    "B6": ["hybrid", "exact", true, true],
+    "B7": ["hybrid", "near", true, true]
+  },
+  "stage_configurations": {
+    "development": ["B0", "B7"],
+    "compact": ["B0", "B1", "B3", "B6", "B7"],
+    "retrospective": ["B0", "B7"]
+  },
+  "warmup_images": ["kitchen/overview/fridge_closed.jpg", "living_room/aquarium/three_chips_in_inventory.jpg"],
+  "development": {
+    "smoke": [
+      "kitchen/overview/fridge_closed.jpg",
+      {"image": "kitchen/overview/fridge_closed.jpg", "kind": "exact_repeat"},
+      {"image": "kitchen/overview/fridge_closed.jpg", "kind": "synthetic_near"},
+      "kitchen/microwave_keypad/nine_button_panel.jpg",
+      "living_room/aquarium/three_chips_in_inventory.jpg"
+    ]
+  },
+  "compact": {
+    "kitchen_revisit": [
+      "kitchen/overview/fridge_open_bin_visible.jpg",
+      {"image": "kitchen/overview/fridge_open_bin_visible.jpg", "kind": "exact_repeat"},
+      "kitchen/refrigerator/freezer_closed.jpg",
+      "kitchen/refrigerator/freezer_open_empty_tray.jpg",
+      {"image": "kitchen/overview/fridge_open_bin_visible.jpg", "kind": "revisit"},
+      "kitchen/microwave/door_closed.jpg"
+    ],
+    "living_room_puzzle_transition": [
+      "living_room/overview/dark_empty_inventory.jpg",
+      "living_room/overview/lit_bottle_and_chair_leg.jpg",
+      "living_room/chessboard/active.jpg",
+      "living_room/chessboard/board_with_side_compartment.jpg",
+      {"image": "living_room/overview/lit_bottle_and_chair_leg.jpg", "kind": "revisit"}
+    ]
+  },
+  "retrospective": {
+    "kitchen_appliances": [
+      "kitchen/overview/fridge_open_bin_visible.jpg",
+      "kitchen/refrigerator/freezer_closed.jpg",
+      "kitchen/refrigerator/freezer_open_red_contents_on_tray.jpg",
+      "kitchen/refrigerator/freezer_open_empty_tray.jpg",
+      "kitchen/microwave/door_closed.jpg",
+      "kitchen/microwave_dial_clue/four_dial_diagram.jpg",
+      "kitchen/microwave/door_open_turntable_visible.jpg"
+    ],
+    "kitchen_sink_and_table": [
+      "kitchen/table_cups/cups_glued_message.jpg",
+      "kitchen/under_sink/bin_upright.jpg",
+      "kitchen/under_sink/bin_tipped_contents_visible.jpg",
+      "kitchen/under_sink/fuse_pickup.jpg",
+      "kitchen/under_sink/water_supply/pipes_and_valves.jpg"
+    ],
+    "living_room_overview": [
+      "living_room/overview/dark_empty_inventory.jpg",
+      "living_room/overview/lit_bottle_and_chair_leg.jpg",
+      "living_room/overview/chair_leg_pickup.jpg",
+      "living_room/overview/lit_with_rope.jpg",
+      "living_room/rug_corner/rug_lifted.jpg",
+      "living_room/overview/magnet_preview.jpg",
+      "living_room/overview/magnet_on_rope_pickup.jpg",
+      "living_room/overview/four_chips_and_pry_tool.jpg"
+    ],
+    "living_room_lock_and_sofa": [
+      "living_room/aquarium/key_in_inventory.jpg",
+      "living_room/door_lock/key_in_inventory.jpg",
+      "living_room/door_lock/key_not_in_inventory.jpg",
+      "living_room/sofa_pillows/pillow_message.jpg",
+      "living_room/sofa_pillows/purple_chip_visible.jpg",
+      "living_room/sofa_box/open_chess_box.jpg",
+      "living_room/wall_picture/rope_use_message.jpg"
+    ],
+    "living_room_puzzles": [
+      "living_room/fuse_panel/cover_closed.jpg",
+      "living_room/fuse_panel/cover_open_empty_inventory.jpg",
+      "living_room/fuse_panel/cover_open_one_chip.jpg",
+      "living_room/fuse_panel/cover_open_unknown_item.jpg",
+      "living_room/colored_chip_board/active.jpg",
+      "living_room/colored_chip_board/instructions.jpg",
+      "living_room/chessboard/active.jpg",
+      "living_room/chessboard/instructions.jpg",
+      "living_room/chessboard/board_with_side_compartment.jpg"
+    ],
+    "living_room_fireplace": [
+      "living_room/fireplace/dark_grate_chair_leg_in_inventory.jpg",
+      "living_room/fireplace/paper_in_grate_match_selected.jpg",
+      "living_room/fireplace/match_use_message.jpg",
+      "living_room/fireplace/chess_piece_visible_in_ashes.jpg",
+      "living_room/fireplace/dark_grate_pry_tool_in_inventory.jpg"
+    ],
+    "living_room_window": [
+      "living_room/window/three_chips_and_pry_tool.jpg",
+      "living_room/window_box/closed_five_chips.jpg",
+      "living_room/window_box/closed_chess_piece_in_inventory.jpg",
+      "living_room/window_box/open_recess_covered.jpg",
+      "living_room/window_box/open_magnet_visible.jpg",
+      "living_room/window_box/magnet_pickup.jpg"
+    ]
+  }
+}
