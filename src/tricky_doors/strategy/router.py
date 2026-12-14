@@ -114,7 +114,8 @@ class LLMRouter(_Base):
         view = memory_view.render(world, goal, self.view_chars)
         if style == "basic":
             return view + "\nWhich skill should run next?"
-        lines = ["You decide the next step of an agent playing an escape-room game.", "", view]
+        lines = ["You decide the next step of an agent playing an escape-room game.",
+                 "Prefer a skill that does something new; repeating what had no effect wastes a step.", "", view]
         if self.history:
             lines += ["", "How the last skills ended (oldest first): "
                       + "; ".join(f"{s} -> {e}" for s, e in self.history)]

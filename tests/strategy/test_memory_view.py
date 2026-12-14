@@ -56,3 +56,33 @@ def test_tried_objects_drop_out_and_view_stays_bounded():
     line = next(x for x in memory_view.render(w, GOAL).splitlines() if x.startswith("Untried here"))
     assert "window" not in line and "chest" in line
     assert len(memory_view.render(w, GOAL, max_chars=80)) <= 80
+
+
+def _tap(w, step, target, after="scene_9f8e7d_0001", changed=False, gained=()):
+    w.update(feedback=Feedback(step=step, action=Action(kind=ActionKind.TAP, target=target),
+                               scene_before="scene_9f8e7d_0001", scene_after=after, changed=changed,
+                               gained_items=list(gained)))
+    w.update(observation=Observation(step=step, scene_id=after, hotspots=ROOM))
+
+
+def test_what_had_no_effect_is_spelled_out():
+    w = _world()
+    for step in (1, 2, 3):
+        _tap(w, step, "hotspot_c3d4")                                   # window: nothing, three times
+    _tap(w, 4, "hotspot_a1b2", changed=True, gained=["coin"])           # chest: an item
+    _tap(w, 5, "hotspot_a1b2")                                          # chest: now empty
+    _tap(w, 6, "hotspot_a1b2")
+    assert memory_view.no_effect(w) == [("window", 3), ("chest", 2)]
+    assert memory_view.actions_without_progress(w) == 2
+    view = memory_view.render(w, GOAL)
+    assert "Tapped here with no effect: window (3x), chest (2x)" in view
+    assert "Actions in a row without a new room or item: 2" in view
+
+
+def test_an_object_that_just_worked_is_not_listed():
+    w = _world()
+    _tap(w, 1, "hotspot_c3d4")
+    _tap(w, 2, "hotspot_c3d4", changed=True, gained=["note"])
+    assert memory_view.no_effect(w) == []
+    assert memory_view.actions_without_progress(w) == 0
+    assert "no effect" not in memory_view.render(w, GOAL)

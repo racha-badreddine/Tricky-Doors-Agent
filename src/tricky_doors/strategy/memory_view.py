@@ -5,10 +5,14 @@ It shows what the skills see, in words a model can use:
 * untried objects come from exploration (``exploration.scoring.untried``): HUD controls and blocked
   words (menu, hint, shop) are left out, and an object re-detected under a new id counts as tried;
 * objects are named by label (and kind), never by hash id; facts and recent actions are translated;
-* recent actions, the open puzzle and memory's latest contradictions are included.
+* recent actions, the open puzzle and memory's latest contradictions are included;
+* what did not work is spelled out: objects tapped here with no effect (and how often, counted since
+  they last did something), and how many actions in a row brought no new room or item.
 """
 
 from __future__ import annotations
+
+from collections import Counter
 
 from tricky_doors.contracts.goals import Goal
 from tricky_doors.exploration.frontier import frontier_scenes
@@ -16,6 +20,8 @@ from tricky_doors.exploration.scoring import explore_options, untried
 from tricky_doors.memory.world_model import WorldModel
 
 MAX_OBJECTS = 10
+MAX_NO_EFFECT = 6
+PROGRESS = ("moved:", "gained:")       # outcomes that are real progress (a new room, an item)
 
 
 def object_name(world: WorldModel, scene_id: str, hotspot_id: str) -> str:
@@ -45,6 +51,34 @@ def _outcome(outcome: str) -> str:
     return outcome.replace("_", " ")
 
 
+def no_effect(world: WorldModel, scene_id: str | None = None) -> list[tuple[str, int]]:
+    """Objects in a scene whose taps changed nothing, as (words, times), most repeated first.
+
+    Counted since the object last had an effect, so a drawer that opened once and then did nothing
+    three times shows ``3``; an object whose last tap worked is not listed.
+    """
+    scene_id = scene_id or world.scene_id
+    counts: Counter = Counter()
+    for a in world.state.attempts:
+        if a.scene_id != scene_id or a.target == "-":
+            continue
+        key = (a.target, a.item)
+        counts[key] = counts[key] + 1 if a.outcome == "no_change" else 0
+    named = [(object_name(world, scene_id, t) + (f" with {item}" if item else ""), n)
+             for (t, item), n in counts.items() if n > 0]
+    return sorted(named, key=lambda x: -x[1])
+
+
+def actions_without_progress(world: WorldModel) -> int:
+    """Actions in a row (most recent last) that led to no new room and no new item."""
+    n = 0
+    for a in reversed(world.state.attempts):
+        if a.outcome.startswith(PROGRESS):
+            break
+        n += 1
+    return n
+
+
 def render(world: WorldModel, goal: Goal, max_chars: int = 1500) -> str:
     here = world.scene_id or "?"
     opts = explore_options()
@@ -59,6 +93,13 @@ def render(world: WorldModel, goal: Goal, max_chars: int = 1500) -> str:
         f"inventory: {', '.join(world.inventory) or 'empty'}",
         f"Untried here ({len(fresh)}): " + (", ".join(names) + more if names else "none"),
     ]
+    dead = no_effect(world, here)
+    if dead:
+        lines.append("Tapped here with no effect: "
+                     + ", ".join(f"{name} ({n}x)" for name, n in dead[:MAX_NO_EFFECT]))
+    stalled = actions_without_progress(world)
+    if stalled >= 2:
+        lines.append(f"Actions in a row without a new room or item: {stalled}")
     if world.puzzle_kind:
         lines.append(f"Open puzzle: {world.puzzle_kind}")
     facts = [f"{_target(world, f.subject)} {f.predicate.replace('_', ' ')} {f.value} [{f.status.value}]"
