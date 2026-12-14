@@ -73,7 +73,7 @@ def test_long_term_enabled_learns_puzzle_family_across_episodes(cfg_path, scenar
     lt = LongTermMemory.load(lt_path)
     st = lt.puzzle_stats(kind)
     assert lt.episodes == 2 and st.success == 2 and st.fail == 0 and st.solver == kind
-    assert lt.template("back") is not None
+    assert any(t.kind == "ui" for t in lt.templates().values())
 
 
 def test_cancelled_long_term_write_is_logged_and_the_run_still_ends(cfg_path, tmp_path, monkeypatch):

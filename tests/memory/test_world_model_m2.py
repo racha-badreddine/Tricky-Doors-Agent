@@ -142,15 +142,35 @@ def test_hypotheses_never_raise_contradictions():
     assert w.contradiction() is None
 
 
-def test_transition_changed_is_a_contradiction():
+def _walk(w, step, dst):
+    """hall --door--> dst, then back to the hall."""
+    w.update(observation=obs(dst, step=step), feedback=fb(step, "door", after=dst, changed=True))
+    w.update(observation=obs(step=step + 1), feedback=fb(step + 1, "back", before=dst, after="hall", changed=True))
+
+
+def test_changed_confirmed_transition_is_a_contradiction():
     w = WorldModel()
     w.update(observation=obs())
-    w.update(observation=obs("study", step=1), feedback=fb(1, "door", after="study", changed=True))
-    w.update(observation=obs(step=2), feedback=fb(2, "back", before="study", after="hall", changed=True))
-    w.update(observation=obs("cellar", step=3), feedback=fb(3, "door", after="cellar", changed=True))
+    _walk(w, 1, "study")
+    _walk(w, 3, "study")                                             # confirmed: seen twice
+    w.update(observation=obs("cellar", step=5), feedback=fb(5, "door", after="cellar", changed=True))
     c = w.contradiction()
     assert c.kind == "transition_changed" and c.expected == "study" and c.observed == "cellar"
     assert w.transition("hall", "door") == "cellar"
+
+
+def test_unconfirmed_transition_change_is_noise_not_a_contradiction():
+    """Noisy scene ids: a destination seen once may change without re-routing the agent."""
+    w = WorldModel()
+    w.update(observation=obs())
+    _walk(w, 1, "study")
+    w.update(observation=obs("study_2", step=3), feedback=fb(3, "door", after="study_2", changed=True))
+    assert w.contradiction() is None and w.contradictions() == []
+    assert w.transition("hall", "door") == "study_2"                 # latest sighting still wins the map
+    w.update(observation=obs(step=4), feedback=fb(4, "back", before="study_2", after="hall", changed=True))
+    _walk(w, 5, "study_2")                                           # now study_2 is confirmed
+    w.update(observation=obs("study", step=7), feedback=fb(7, "door", after="study", changed=True))
+    assert w.contradiction().expected == "study_2"
 
 
 def test_untargeted_moves_never_contradict():
@@ -297,16 +317,61 @@ def move(step, scene, kind=ActionKind.TAP):
     return fb(step, None, before=scene, after=scene, changed=True, kind=kind)
 
 
-def test_puzzle_solved_in_place():
+def test_puzzle_solved_after_several_frames_without_it():
     w = WorldModel()
     w.update(observation=obs("board", puzzle="queens"))
     w.update(observation=obs("board", step=1, puzzle="queens"), feedback=move(1, "board"))
-    w.update(observation=obs("board", step=2), feedback=move(2, "board"))      # board closed in place
+    w.update(observation=obs("board", step=2), feedback=move(2, "board"))      # gone once: not enough yet
+    assert w.state.puzzle_outcomes == [] and w.state.open_puzzle.missing == 1
+    w.update(observation=obs("board", step=3))                                  # gone twice: solved
     assert [(o.kind, o.solved, o.moves) for o in w.state.puzzle_outcomes] == [("queens", True, 2)]
     assert w.state.solved_puzzles == ["board/queens"]
     assert w.to_planning_state().solved_puzzles == ("board/queens",)
     w.start_episode()
-    assert w.state.puzzle_outcomes == [] and w.state.solved_puzzles == [] and w.state.puzzle_moves == 0
+    assert w.state.puzzle_outcomes == [] and w.state.solved_puzzles == [] and w.state.open_puzzle is None
+
+
+def test_one_missed_frame_is_a_flicker_not_a_solve():
+    w = WorldModel()
+    w.update(observation=obs("board", puzzle="sliding"))
+    w.update(observation=obs("board", step=1), feedback=move(1, "board"))       # perception missed it once
+    w.update(observation=obs("board", step=2, puzzle="sliding"), feedback=move(2, "board"))
+    assert w.state.puzzle_outcomes == [] and w.state.solved_puzzles == []
+    op = w.state.open_puzzle
+    assert (op.kind, op.moves, op.missing) == ("sliding", 2, 0)               # the same attempt goes on
+
+
+def test_reward_right_when_it_vanishes_is_enough():
+    w = WorldModel()
+    w.update(observation=obs("board", puzzle="sliding"))
+    w.update(observation=obs("board", step=1, inv=["key"]),
+             feedback=fb(1, None, before="board", after="board", changed=True, gained=["key"]))
+    assert [(o.kind, o.solved) for o in w.state.puzzle_outcomes] == [("sliding", True)]
+
+
+def test_leaving_while_it_is_gone_but_unconfirmed_is_neutral():
+    w = WorldModel()
+    w.update(observation=obs("board", puzzle="sliding"))
+    w.update(observation=obs("board", step=1), feedback=move(1, "board"))
+    w.update(observation=obs("hall", step=2), feedback=fb(2, "back", before="board", after="hall", changed=True))
+    assert w.state.puzzle_outcomes == [] and w.state.open_puzzle is None
+
+
+def test_puzzle_that_vanishes_untouched_is_neutral():
+    w = WorldModel()
+    w.update(observation=obs("board", puzzle="queens"))
+    w.update(observation=obs("board", step=1))
+    w.update(observation=obs("board", step=2))
+    assert w.state.puzzle_outcomes == [] and w.state.solved_puzzles == [] and w.state.open_puzzle is None
+
+
+def test_solved_frames_is_configurable():
+    with pytest.raises(ValueError):
+        WorldModel(puzzle_solved_frames=0)
+    w = WorldModel(puzzle_solved_frames=1)
+    w.update(observation=obs("board", puzzle="queens"))
+    w.update(observation=obs("board", step=1), feedback=move(1, "board"))
+    assert [o.solved for o in w.state.puzzle_outcomes] == [True]
 
 
 def test_leaving_an_untouched_puzzle_is_neutral():
@@ -331,7 +396,8 @@ def test_hotspot_taps_on_a_puzzle_screen_are_not_board_moves():
     w = WorldModel()
     w.update(observation=obs("board", puzzle="queens"))
     w.update(observation=obs("board", step=1, puzzle="queens"), feedback=fb(1, "box", before="board", after="board"))
-    assert w.state.puzzle_moves == 0
+    op = w.state.open_puzzle
+    assert (op.moves, op.actions) == (0, 1)        # an action on it (counts as evidence), not a board move
 
 
 # ------------------------------------------------------------------ save / load
@@ -342,7 +408,8 @@ def _rich_world() -> WorldModel:
     w.update(facts=[known("hall/box", "gives", "gem")])
     w.update(observation=obs("exit", step=1), feedback=fb(1, "door", item="key", after="exit", changed=True))
     w.update(observation=obs("board", step=2, puzzle="queens", puzzle_state={"n": 4}))
-    w.update(observation=obs("board", step=3))
+    w.update(observation=obs("board", step=3), feedback=move(3, "board"))
+    w.update(observation=obs("board", step=4))
     w.update(facts=[known("hall/box", "gives", "coin", step=4)])
     return w
 
