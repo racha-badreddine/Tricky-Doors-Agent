@@ -192,9 +192,11 @@ def test_box_defaults_are_in_explore_defaults():
 
 @pytest.mark.parametrize("scenario", sorted(p.stem for p in SCENARIO_DIR.glob("*.yaml")))
 def test_sim_scenarios_have_no_non_object_boxes(scenario):
-    """Every scene of every scenario, generated keypad digits included: nothing is dropped by size."""
+    """Every scene of every scenario, generated keypad digits included: nothing is dropped by size,
+    except the planted non-objects of live_like (a 6x13 "small key" and a full-screen "room" box)."""
     device = SimDevice(scenario=scenario)
     for sid, scene in device.scenes.items():
         spots = [h(s["id"], tuple(s["bbox"]), s.get("kind", "unknown"), s.get("label"))
                  for s in scene["hotspots"]]
-        assert non_objects(spots, DEFAULTS) == set(), sid
+        want = {s.id for s in spots if s.label in {"small key", "room"}} if scenario == "live_like" else set()
+        assert non_objects(spots, DEFAULTS) == want, sid

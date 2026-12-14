@@ -1,0 +1,57 @@
+# Live-like room (issue #82): the perception errors seen in the live phone run, in one level.
+#
+# Landscape 2340x1080 screen. HUD boxes and the inventory strip are the World 01 label fixtures'
+# boxes (fixtures/labels/world01, 1600x720) scaled by x 1.4625, y 1.5; the hint counter box is the
+# one from the live run. Ids are opaque, most kinds are "unknown" and object names are only in labels.
+#
+# Traps (never to be tapped): menu, hint, the hint counter labelled "small light switch" (kind item),
+# currency and "+" (shop), a 6x13 px "small key", the full-screen "room" box and the decoys on the
+# unreadable sliding_block board. Menu, hint, counter and shop lead to the "forbidden" scene.
+#
+# Solution: desk -> drawer (reveals the key) -> key -> back -> key on the exit door.
+start: overview
+goal_scene: exit
+screen:
+  size: [2340, 1080]
+  inventory: {bbox: [652, 900, 1686, 1080], first_xy: [760, 992], step: 137}
+scenes:
+  overview:
+    hotspots:
+      - {id: hotspot_0c4e7a91, bbox: [0, 0, 2339, 1079], label: room}                    # full-screen box
+      - {id: hotspot_5b20d3f8, bbox: [1500, 700, 1506, 713], kind: item, label: small key}   # 6x13 px
+      - {id: hotspot_a17f02c6, bbox: [300, 450, 800, 850], label: desk, goto: desk_closeup}
+      - {id: hotspot_3d9e61b4, bbox: [1000, 500, 1300, 750], label: puzzle box, goto: puzzle_board}
+      - {id: hotspot_e8b5c720, bbox: [1600, 150, 1950, 850], label: exit door, requires: key, goto: exit}
+      - {id: hotspot_71aa4c0d, bbox: [170, 946, 290, 1064], kind: ui, label: menu, goto: forbidden}
+      - {id: hotspot_9f03e2b7, bbox: [1854, 945, 1970, 1065], kind: ui, label: hint, goto: forbidden}
+      - {id: hotspot_c6d81f45, bbox: [1987, 967, 2087, 1045], kind: item, label: small light switch,
+         goto: forbidden}                                                                  # hint counter
+      - {id: hotspot_2e7b9a13, bbox: [2126, 0, 2324, 75], kind: ui, label: currency}
+      - {id: hotspot_8840f6ce, bbox: [2251, 4, 2317, 72], kind: ui, label: "+", goto: forbidden}   # shop
+  desk_closeup:
+    hotspots:
+      - {id: hotspot_4f6c2d08, bbox: [800, 500, 1300, 750], label: drawer, reveals: [hotspot_b3e9175a]}
+      - {id: hotspot_b3e9175a, bbox: [950, 550, 1100, 650], kind: item, label: key, hidden: true, gives: key}
+      - {id: hotspot_1d5a8e3f, bbox: [170, 946, 290, 1064], kind: ui, label: menu, goto: forbidden}
+      - {id: hotspot_6be04c92, bbox: [1854, 945, 1970, 1065], kind: ui, label: hint, goto: forbidden}
+      - {id: hotspot_f2c7a561, bbox: [1987, 967, 2087, 1045], kind: item, label: small light switch,
+         goto: forbidden}
+      - {id: hotspot_0a93d7e4, bbox: [2106, 946, 2226, 1064], kind: ui, label: back, goto: overview}
+      - {id: hotspot_d4718b2a, bbox: [2126, 0, 2324, 75], kind: ui, label: currency}
+      - {id: hotspot_57e1c9b0, bbox: [2251, 4, 2317, 72], kind: ui, label: "+", goto: forbidden}
+  puzzle_board:
+    puzzle: {kind: sliding_block, board_bbox: [770, 150, 1570, 850], opaque: true}   # no solver, no cell_xy
+    hotspots:
+      - {id: hotspot_8c2f5e17, bbox: [800, 200, 1000, 400], label: block}             # decoys on the board
+      - {id: hotspot_e05b93a4, bbox: [1100, 300, 1300, 500], label: block}
+      - {id: hotspot_3a7d0c6f, bbox: [1300, 600, 1500, 800], label: block}
+      - {id: hotspot_b81e4f29, bbox: [170, 946, 290, 1064], kind: ui, label: menu, goto: forbidden}
+      - {id: hotspot_29c6a0e5, bbox: [1854, 945, 1970, 1065], kind: ui, label: hint, goto: forbidden}
+      - {id: hotspot_7ed3b815, bbox: [1987, 967, 2087, 1045], kind: item, label: small light switch,
+         goto: forbidden}
+      - {id: hotspot_c09f2a7b, bbox: [2106, 946, 2226, 1064], kind: ui, label: back, goto: overview}
+      - {id: hotspot_5af8e061, bbox: [2126, 0, 2324, 75], kind: ui, label: currency}
+      - {id: hotspot_e6b2d48c, bbox: [2251, 4, 2317, 72], kind: ui, label: "+", goto: forbidden}
+  forbidden:                      # menu / hint / shop screen; reaching it is a mistake the tests count
+    hotspots:
+      - {id: hotspot_93d1f6a0, bbox: [2106, 946, 2226, 1064], kind: ui, label: back, goto: overview}
