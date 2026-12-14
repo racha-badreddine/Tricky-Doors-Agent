@@ -13,3 +13,5 @@ llm:
     temperature: 0.0
 router: {kind: llm}
 run: {max_steps: 200}
+skills:
+  investigate: {level_affinity: false}   # evaluation: generic item/target pairs only, no World 01 pairs

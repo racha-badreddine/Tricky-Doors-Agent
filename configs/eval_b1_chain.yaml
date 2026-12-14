@@ -5,3 +5,5 @@ device:
   kind: sim
   options: {scenario: three_rooms_chain}
 run: {max_steps: 200}
+skills:
+  investigate: {level_affinity: false}   # evaluation: generic item/target pairs only, no World 01 pairs

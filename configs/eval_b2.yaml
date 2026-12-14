@@ -3,3 +3,5 @@ extends: default.yaml
 name: eval_b2
 llm: {kind: mock, call_budget: 200}
 router: {kind: llm}
+skills:
+  investigate: {level_affinity: false}   # evaluation: generic item/target pairs only, no World 01 pairs

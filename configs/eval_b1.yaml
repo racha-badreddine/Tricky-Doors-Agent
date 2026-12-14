@@ -1,3 +1,5 @@
 # B1: rule-based hybrid (the default behaviour), recorded as a named experiment.
 extends: default.yaml
 name: eval_b1
+skills:
+  investigate: {level_affinity: false}   # evaluation: generic item/target pairs only, no World 01 pairs

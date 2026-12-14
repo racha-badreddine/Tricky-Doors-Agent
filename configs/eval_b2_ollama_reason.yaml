@@ -8,3 +8,5 @@ llm:
 router:
   kind: llm
   options: {prompt: rich, reasoning: true}
+skills:
+  investigate: {level_affinity: false}   # evaluation: generic item/target pairs only, no World 01 pairs
