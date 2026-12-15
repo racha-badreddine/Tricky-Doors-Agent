@@ -1,0 +1,35 @@
+# Variant of unproductive.yaml (issue #87): the key is in the desk close-up, 7th of its 8 objects.
+# The first visit leaves the close-up after four empty taps, the board is left too, and then the
+# close-up is the only frontier left: the agent must come back to it and find the key.
+start: overview
+goal_scene: exit
+scenes:
+  overview:
+    hotspots:
+      - {id: exit_door, bbox: [700, 150, 1000, 800], kind: door, label: exit door, requires: key, state: locked,
+         state_after: open, goto: exit}
+      - {id: desk, bbox: [80, 900, 500, 1300], label: desk, goto: desk_closeup}
+      - {id: board, bbox: [80, 150, 500, 700], label: wooden board, goto: block_board}
+  desk_closeup:
+    hotspots:
+      - {id: pen, bbox: [60, 200, 300, 400], label: pen}
+      - {id: lamp, bbox: [340, 200, 600, 500], label: lamp}
+      - {id: mug, bbox: [640, 200, 900, 450], label: mug}
+      - {id: papers, bbox: [60, 600, 400, 850], label: papers}
+      - {id: stapler, bbox: [440, 600, 700, 800], label: stapler}
+      - {id: clock, bbox: [740, 600, 1000, 900], label: clock}
+      - {id: book, bbox: [60, 1000, 450, 1300], label: book, gives: key}
+      - {id: photo, bbox: [500, 1000, 900, 1350], label: photo}
+      - {id: back, bbox: [880, 1560, 1040, 1680], kind: ui, label: back, goto: overview}
+  block_board:
+    hotspots:                                    # 3x3 blocks; nothing reports a puzzle here
+      - {id: block_1, bbox: [140, 300, 380, 540], label: block}
+      - {id: block_2, bbox: [420, 300, 660, 540], label: block}
+      - {id: block_3, bbox: [700, 300, 940, 540], label: block}
+      - {id: block_4, bbox: [140, 580, 380, 820], label: block}
+      - {id: block_5, bbox: [420, 580, 660, 820], label: block}
+      - {id: block_6, bbox: [700, 580, 940, 820], label: block}
+      - {id: block_7, bbox: [140, 860, 380, 1100], label: block}
+      - {id: block_8, bbox: [420, 860, 660, 1100], label: block}
+      - {id: block_9, bbox: [700, 860, 940, 1100], label: block}
+      - {id: back, bbox: [880, 1560, 1040, 1680], kind: ui, label: back, goto: overview}

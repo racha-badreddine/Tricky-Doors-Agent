@@ -37,6 +37,11 @@ DEFAULTS: dict[str, Any] = {
     "leave_penalty": 1.5,       # back / scene-changing while the scene still has untried hotspots
     "ui_penalty": 3.0,          # non-back ui: always last
     "retry_changed_once": True, # a hotspot whose last tap "changed" counts as untried once more
+    # Leave a screen that gives nothing (exploration.unproductive): after this many plain taps in the
+    # current visit with no new scene or item, tap the back control (0 = off).
+    "unproductive_taps": 4,
+    "unproductive_changed_is_progress": False,  # true = a "changed" tap also counts as progress
+    "unproductive_wait_untried": False,  # true = leave only once no detected object is untried (sweep skill)
     "iou_threshold": DEFAULT_IOU,   # a re-id'd hotspot overlapping an earlier one this much is the same object
     # HUD by position (exploration.hud): hud_labels, hud_overlap, hud_strip_labels,
     # hud_strip_min_controls, hud_strip_margin.
