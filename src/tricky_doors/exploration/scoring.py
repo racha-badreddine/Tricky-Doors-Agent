@@ -41,6 +41,9 @@ DEFAULTS: dict[str, Any] = {
     # current visit with no new scene or item, tap the back control (0 = off).
     "unproductive_taps": 4,
     "unproductive_changed_is_progress": False,  # true = a "changed" tap also counts as progress
+    # The exceptions "a revealed object is untried" and "one object was never tapped" may delay the exit
+    # by this many taps at most (perception invents new boxes in every frame, so they were always true).
+    "unproductive_grace": 2,
     "unproductive_wait_untried": False,  # true = leave only once no detected object is untried (sweep skill)
     "iou_threshold": DEFAULT_IOU,   # a re-id'd hotspot overlapping an earlier one this much is the same object
     # HUD by position (exploration.hud): hud_labels, hud_overlap, hud_strip_labels,

@@ -31,6 +31,7 @@ skills:                      # only listed skills are enabled; options go to the
     retry_changed_once: true   # last tap "changed" (drawer opened) -> try once more
     unproductive_taps: 4       # plain taps in a visit without a new scene or item -> tap back (0 = off)
     unproductive_changed_is_progress: false   # true = a "changed" tap also counts as progress
+    unproductive_grace: 2      # the "novel / last untried object" exceptions delay the exit by this many taps at most
     unproductive_wait_untried: false          # true = leave only once every detected object was tried (sweep)
   investigate:                # ranking options: exploration/candidates.py (walk: false = this room only)
     min_score: 0.5

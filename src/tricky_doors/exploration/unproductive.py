@@ -70,20 +70,30 @@ def leave_target(world: WorldModel, options: Mapping[str, Any]) -> Hotspot | Non
     leaving, and it may be the way on (a door among a room's objects). Objects that only earn a
     retry (``retry_changed_once``) do not count. With none left the rule applies, so retries
     cannot keep the agent on the screen.
+
+    These two exceptions may delay the exit by ``unproductive_grace`` taps at most: on a live run
+    perception invented new boxes in every frame, so a never-tapped or "novel" object was always
+    there and the agent never left. From ``unproductive_taps + unproductive_grace`` taps on, they
+    are not looked at; ``unproductive_wait_untried`` (sweep) is not affected by the grace.
     """
     limit = int(options["unproductive_taps"])
     here = world.scene_id or ""
-    if limit <= 0 or unproductive_taps(world, here, options) < limit:
+    taps = unproductive_taps(world, here, options)
+    if limit <= 0 or taps < limit:
         return None
     back = next((h for h in world.hotspots() if is_back(h)), None)
     if back is None:
         return None
     fresh = [h for h in untried(world, here, options) if not is_back(h)]
+    if options["unproductive_wait_untried"] and fresh:
+        return None
+    if taps >= limit + max(0, int(options["unproductive_grace"])):
+        return back                 # the exceptions below delayed the exit long enough
     thr = float(options["iou_threshold"])
     if any(is_novel(world, here, h, thr) for h in fresh):
         return None
     never_tapped = [h for h in fresh if not [a for a in attempts_for(world, here, h, thr) if a.item is None]]
-    if len(never_tapped) == 1 or (options["unproductive_wait_untried"] and fresh):
+    if len(never_tapped) == 1:
         return None
     return back
 

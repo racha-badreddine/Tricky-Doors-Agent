@@ -43,10 +43,10 @@ def back_out(w: WorldModel, step: int) -> None:
 def test_defaults_and_config(cfg_path):
     from tricky_doors.core.config import load_config
     assert (DEFAULTS["unproductive_taps"], DEFAULTS["unproductive_changed_is_progress"],
-            DEFAULTS["unproductive_wait_untried"]) == (4, False, False)
+            DEFAULTS["unproductive_wait_untried"], DEFAULTS["unproductive_grace"]) == (4, False, False, 2)
     explore = load_config(cfg_path()).skills["explore"]
     assert (explore["unproductive_taps"], explore["unproductive_changed_is_progress"],
-            explore["unproductive_wait_untried"]) == (4, False, False)
+            explore["unproductive_wait_untried"], explore["unproductive_grace"]) == (4, False, False, 2)
 
 
 def test_counts_plain_taps_of_the_current_visit_only():
@@ -133,6 +133,78 @@ def test_wait_untried_leaves_only_after_every_detected_object():
     for i in range(4, 8):
         tap(w, 10 + i, OBJECTS[i], "closeup")
     assert leave_target(w, opts(unproductive_wait_untried=True)).id == "back"
+
+
+# ------------------------------------------------------------------ grace (real-run finding)
+def test_exceptions_hold_between_the_limit_and_limit_plus_grace_only():
+    w = closeup(4, objects=OBJECTS[:5])                           # one never-tapped object left
+    assert leave_target(w, opts()) is None
+    w = closeup(5, objects=OBJECTS[:5] + ["extra"])               # still one never tapped: 5 < 4 + 2
+    assert leave_target(w, opts()) is None
+    w = closeup(6, objects=OBJECTS[:6] + ["extra"])               # 6 = 4 + 2: leave, the exception is ignored
+    assert leave_target(w, opts()).id == "back"
+
+
+def test_novel_exception_is_also_limited_by_the_grace():
+    w = WorldModel()
+    see(w, "overview", hs("desk"))
+    tap(w, 1, "desk", "overview", after="closeup")
+    drawer = hs("drawer", bbox=(100, 100, 500, 400))
+    coin = hs("coin", bbox=(200, 200, 260, 260))
+    objs = [hs(o) for o in OBJECTS[:5]]
+    see(w, "closeup", drawer, coin, *objs, BACK, step=1)
+    tap(w, 2, "drawer", "closeup", changed=True)
+    for i in range(3):
+        tap(w, 3 + i, OBJECTS[i], "closeup")
+    assert unproductive_taps(w, "closeup", opts()) == 4
+    assert leave_target(w, opts()) is None                        # the coin in the open drawer first
+    tap(w, 7, "obj3", "closeup")
+    assert leave_target(w, opts()) is None                        # 5 < 6
+    tap(w, 8, "obj4", "closeup")
+    assert leave_target(w, opts()).id == "back"                   # 6: the coin is never tapped, leave anyway
+
+
+def test_grace_is_an_option_and_zero_means_the_old_exceptions_do_not_wait():
+    w = closeup(4, objects=OBJECTS[:5])
+    assert leave_target(w, opts(unproductive_grace=0)).id == "back"
+    assert leave_target(w, opts(unproductive_grace=5)) is None
+    assert leave_target(w, opts(unproductive_grace=-3)).id == "back"      # negative counts as 0
+
+
+def test_grace_does_not_touch_wait_untried():
+    w = closeup(6)                                                # 8 objects, 6 tapped, 2 left
+    assert leave_target(w, opts()).id == "back"
+    assert leave_target(w, opts(unproductive_wait_untried=True)) is None
+    w = closeup(7)
+    assert leave_target(w, opts(unproductive_wait_untried=True)) is None    # one left, still waits
+    tap(w, 30, "obj7", "closeup")
+    assert leave_target(w, opts(unproductive_wait_untried=True)).id == "back"
+
+
+@pytest.mark.parametrize("novel", [False, True])
+def test_a_closeup_with_new_boxes_in_every_frame_is_left_after_4_plus_2_taps(novel):
+    """Real run: perception invents a new, never-tapped box in each frame, so an untried object is always there."""
+    w = WorldModel()
+    see(w, "overview", hs("desk"), hs("plant"))
+    tap(w, 1, "desk", "overview", after="closeup")
+    drawer = hs("drawer", bbox=(100, 100, 500, 400))
+    skill = ExploreSkill()
+    wasted = 0
+    for step in range(2, 20):
+        fresh = hs(f"fresh_{step}", bbox=(200, 200, 260, 260) if novel else None)
+        spots = ([drawer, fresh] if novel else [fresh]) + [BACK]
+        see(w, "closeup", *spots, step=step)
+        if novel and step == 2:
+            tap(w, step, "drawer", "closeup", changed=True)          # the drawer opened: everything in it is novel
+            wasted += 1
+            continue
+        target = skill.propose(w, GOAL).actions[0].target
+        if target == "back":
+            break
+        tap(w, step, target, "closeup")
+        wasted += 1
+    assert target == "back"
+    assert wasted <= 4 + 2
 
 
 # ------------------------------------------------------------------ frontier
