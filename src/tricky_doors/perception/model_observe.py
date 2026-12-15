@@ -18,7 +18,8 @@ from tricky_doors.core.geometry import PixelBox, ScreenGeometry
 from tricky_doors.core.registries import PERCEIVERS
 
 from .box_filter import BoxFilterConfig, filter_world
-from .grounding_dino import GroundingDinoBackend
+from .collectibles import CONFIRMED_COLLECTIBLE_PROVENANCE, CollectibleRecoveryConfig, InferenceBudget
+from .grounding_dino import DINO_BATCH_SIZE, GENERIC_V1_PROMPTS, GroundingDinoBackend
 from .grounding_labels import WORLD_HOTSPOT_KINDS
 from .hotspot_diff import probe_image
 from .hotspot_history import (
@@ -41,7 +42,7 @@ from .refinement import RefinementConfig
 from .scene_identifier import Frame, SceneIdentifier
 from .small_objects import class_key
 from .targeted_inspection import InspectionRequest, InspectionResult, inspect_target
-from .two_stage import GroundedObject, TwoStagePerceiver, TwoStagePrediction
+from .two_stage import GroundedObject, TwoStagePerceiver, TwoStagePrediction, collectible_object_key
 from .validator import validate
 
 _UI_CONTROLS = {"menu", "hint", "back", "currency_plus"}
@@ -73,7 +74,8 @@ class _InferredFrame:
         records = self.prediction.records
         if (not allow_near or records["view_type"] != "room"
                 or records["puzzle"]["type_evidence"] or records["puzzle_hints"]
-                or records["grid_geometry"]["status"] != "not_requested"):
+                or records["grid_geometry"]["status"] != "not_requested"
+                or records.get("collectible_recovery", {}).get("accepted")):
             return False, "exact_required"
         return True, "minor_noise"
 
@@ -150,6 +152,8 @@ def _world_hotspot(obj: GroundedObject, kind: str | None = None) -> tuple[PixelB
     label = obj.label if obj.label_status != "unknown" and obj.label != "unknown" else None
     if kind is None:
         kind = WORLD_HOTSPOT_KINDS.get(class_key(label), "unknown") if label else "unknown"
+        if label and obj.provenance == CONFIRMED_COLLECTIBLE_PROVENANCE:
+            kind = "item"
     return obj.bbox, label, kind
 
 
@@ -183,6 +187,8 @@ class ModelPerceiver:
         inference_mode: InferenceMode = "qwen_dino",
         box_filter: dict | None = None,
         hud_filter: dict | None = None,
+        direct_grounding: bool = False,
+        collectible_recovery: dict | None = None,
     ) -> None:
         if prediction_reuse not in ("off", "exact", "near"):
             raise ValueError("prediction_reuse must be 'off', 'exact' or 'near'.")
@@ -215,9 +221,11 @@ class ModelPerceiver:
         self._room_references: dict[str, RoomReference] = {}
         self.stage = nullcontext
         self.pipeline = TwoStagePerceiver(
-            QwenSceneAnalyzer(device, visual_tokens), GroundingDinoBackend(device), RefinementConfig(24),
+            QwenSceneAnalyzer(device, visual_tokens, direct_grounding=direct_grounding),
+            GroundingDinoBackend(device), RefinementConfig(24),
             retry_missed=2, inventory_recognizer=_recognizer(inventory_templates, inventory_method),
             hud_filter=HudFilterConfig(**(hud_filter or {})),
+            collectible_recovery=CollectibleRecoveryConfig(**(collectible_recovery or {})),
         )
 
     def _load_session(self, resume: bool) -> OnlineIdentitySession:
@@ -346,6 +354,14 @@ class ModelPerceiver:
                                 self.last_inference["box_filter"] = {**audit, "reused": True}
                             if audit := refreshed.records.get("hud_filter"):
                                 self.last_inference["hud_filter"] = {**audit, "reused": True}
+                            for name in ("direct_grounding", "collectible_recovery"):
+                                if audit := refreshed.records.get(name):
+                                    self.last_inference[name] = {**audit, "reused": True}
+                            config = self.pipeline.collectible_recovery
+                            if config.enabled:
+                                self.last_inference["model_calls"] = InferenceBudget(
+                                    config.max_model_calls, config.max_recovery_calls,
+                                ).record()
                             self.last_prediction_reuse = {
                                 "outcome": "hit", "reason": reason, "check_seconds": perf_counter() - started,
                                 "pipeline_seconds": 0.0,
@@ -374,7 +390,10 @@ class ModelPerceiver:
             "path": "qwen_dino", "qwen_seconds": 0.0, "dino_seconds": 0.0, "generic_dino_seconds": 0.0,
         }
         self.last_inference = stats
-        with self._time_model_stages(stats):
+        config = self.pipeline.collectible_recovery
+        budget = InferenceBudget(config.max_model_calls, config.max_recovery_calls) if config.enabled else None
+        collectible_hints: tuple[str, ...] = ()
+        with self._time_model_stages(stats, budget):
             if self.inference_mode == "qwen_dino":
                 stats["reason"] = "baseline_mode"
             elif scene_status == "registered":
@@ -385,12 +404,29 @@ class ModelPerceiver:
                 stats["reason"] = "known_scene"
                 reference = self._room_references.get(scene_id)
                 fallback = reference.fallback_reason(geometry) if reference else "missing_scene_semantics"
+                if budget is not None and reference is not None:
+                    collectible_hints = tuple(dict.fromkeys(
+                        key for obj in reference.prediction.world
+                        if obj.label_status == "supported" and (key := collectible_object_key(obj))
+                    ))
+                    generic_batches = (len(GENERIC_V1_PROMPTS) + DINO_BATCH_SIZE - 1) // DINO_BATCH_SIZE
+                    if collectible_hints:
+                        fallback = "collectibles_need_fresh_check"
+                    elif budget.remaining < generic_batches + 4:
+                        fallback = fallback or "collectible_budget_reserved"
                 if reference is not None and fallback is None:
                     stats["path"] = "generic_dino"
-                    generic = self._model_prediction(image, geometry, stats, generic=True)
-                    prediction, fallback = reference.corroborate(image, generic, scene_id, self.hotspot_match_config)
-                    if prediction is not None:
-                        return prediction
+                    generic = self._model_prediction(image, geometry, stats, generic=True, budget=budget)
+                    if budget is not None:
+                        collectible_hints = tuple(dict.fromkeys(
+                            key for obj in generic.puzzle_world or generic.world if (key := collectible_object_key(obj))
+                        ))
+                    if collectible_hints:
+                        fallback = "generic_collectibles_need_confirmation"
+                    else:
+                        prediction, fallback = reference.corroborate(image, generic, scene_id, self.hotspot_match_config)
+                        if prediction is not None:
+                            return prediction
                     if "box_filter" in stats:
                         stats["generic_box_filter"] = stats.pop("box_filter")
                     if "hud_filter" in stats:
@@ -398,14 +434,22 @@ class ModelPerceiver:
                     stats["path"] = "qwen_dino"
                 if fallback is not None:
                     stats["fallback_reason"] = fallback
-            return self._model_prediction(image, geometry, stats)
+            return self._model_prediction(image, geometry, stats, budget=budget, collectible_hints=collectible_hints)
 
     def _model_prediction(
         self, image: Image.Image, geometry: ScreenGeometry, stats: InferenceStats, *, generic: bool = False,
+        budget: InferenceBudget | None = None, collectible_hints: tuple[str, ...] = (),
     ) -> TwoStagePrediction:
         predict = self.pipeline.predict_generic if generic else self.pipeline.predict
         options = {"deduplicate_world": False} if self.box_filter.enabled else {}
+        if budget is not None:
+            options["budget"] = budget
+        if collectible_hints:
+            options["collectible_hints"] = collectible_hints
         prediction = predict(image, **options)
+        for name in ("direct_grounding", "collectible_recovery"):
+            if audit := prediction.records.get(name):
+                stats[name] = {**audit, "reused": False}
         if audit := prediction.records.get("hud_filter"):
             stats["hud_filter"] = {**audit, "reused": False}
         if not self.box_filter.enabled:
@@ -416,7 +460,7 @@ class ModelPerceiver:
         return prediction
 
     @contextmanager
-    def _time_model_stages(self, stats: InferenceStats) -> Iterator[None]:
+    def _time_model_stages(self, stats: InferenceStats, budget: InferenceBudget | None = None) -> Iterator[None]:
         stage = self.pipeline.stage
 
         @contextmanager
@@ -439,6 +483,8 @@ class ModelPerceiver:
             yield
         finally:
             self.pipeline.stage = stage
+            if budget is not None:
+                stats["model_calls"] = budget.record()
 
     def _associate_hotspots(
         self, prediction: TwoStagePrediction, geometry: ScreenGeometry, scene_id: str, step: int,

@@ -7,6 +7,7 @@ from math import ceil
 
 from tricky_doors.core.geometry import ScreenGeometry
 
+from .collectibles import COLLECTIBLE_CLASSES, CONFIRMED_COLLECTIBLE_PROVENANCE, collectible_key
 from .grounding_labels import WORLD_HOTSPOT_KINDS, grounding_subject
 from .small_objects import class_key
 from .two_stage import SMALL_GROUNDING_CONFIDENCE, GroundedObject, TwoStagePrediction, _area, _iou
@@ -32,6 +33,8 @@ class BoxFilterConfig:
 
 
 def _direct_name(obj: GroundedObject) -> bool:
+    if obj.provenance == CONFIRMED_COLLECTIBLE_PROVENANCE:
+        return obj.label_status == "supported" and collectible_key(obj.model_label) == obj.label
     return (obj.label_status == "supported" and bool(obj.model_label)
             and grounding_subject(obj.label) == grounding_subject(obj.model_label))
 
@@ -105,7 +108,10 @@ def filter_world(prediction: TwoStagePrediction, geometry: ScreenGeometry, confi
         left, top, right, bottom = obj.bbox
         w, h = right - left, bottom - top
         if w < minimum[0] or h < minimum[1]:
-            if (class_key(obj.label) in _COLLECTIBLES and _strong_name(obj)
+            tiny_collectible = class_key(obj.label) in _COLLECTIBLES or (
+                obj.provenance == CONFIRMED_COLLECTIBLE_PROVENANCE and class_key(obj.label) in COLLECTIBLE_CLASSES
+            )
+            if (tiny_collectible and _strong_name(obj)
                     and obj.stage in {"small_crop", "crop"} and _cropped(obj, geometry)
                     and w >= small_minimum[0] and h >= small_minimum[1]):
                 note("keep_exception", "supported_small_collectible", obj)
@@ -140,7 +146,8 @@ def filter_world(prediction: TwoStagePrediction, geometry: ScreenGeometry, confi
     world, kinds = [], []
     for index, obj in sorted(kept.items()):
         key = class_key(obj.label)
-        kind = WORLD_HOTSPOT_KINDS.get(key, "unknown")
+        recovered = obj.provenance == CONFIRMED_COLLECTIBLE_PROVENANCE
+        kind = "item" if recovered else WORLD_HOTSPOT_KINDS.get(key, "unknown")
         if obj.label != "unknown" and (index in disputed or not _direct_name(obj)):
             reason = "conflicting_duplicate_labels" if index in disputed else "unconfirmed_decoded_label"
             note("downgrade_label", reason, obj)
@@ -148,7 +155,7 @@ def filter_world(prediction: TwoStagePrediction, geometry: ScreenGeometry, confi
                 note("downgrade_kind", reason, obj, previous_kind="item", kind="unknown")
             obj = replace(obj, label="unknown", label_status="unknown", proposed_label=obj.proposed_label or obj.label)
             kind = "unknown"
-        elif kind == "item" and not (_strong_name(obj) and (key in explicit_small or _cropped(obj, geometry))):
+        elif kind == "item" and not (_strong_name(obj) and (recovered or key in explicit_small or _cropped(obj, geometry))):
             note("downgrade_kind", "insufficient_collectible_evidence", obj, previous_kind="item", kind="unknown")
             kind = "unknown"
         world.append(obj)

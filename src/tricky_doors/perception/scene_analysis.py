@@ -9,6 +9,8 @@ from typing import Literal, Protocol
 from PIL.Image import Image
 from pydantic import BaseModel, Field, ValidationError, field_validator, model_validator
 
+from .model_backend import Detection
+
 
 class GridHint(BaseModel):
     rows: Literal[3]
@@ -35,6 +37,9 @@ class SceneAnalysis(BaseModel):
     grid: GridHint | None = None
     foreground_region_invalid: bool = False
     qwen_scene_attempts: list[dict] = Field(default_factory=list, exclude=True)
+    collectible_boxes: object = Field(default=None, exclude=True)
+    direct_groundings: tuple[Detection, ...] = Field(default=(), exclude=True)
+    direct_grounding_audit: dict = Field(default_factory=dict, exclude=True)
 
     @field_validator("foreground_objects", "background_objects", "ui_objects", "puzzle_hints",
                      "possible_interaction_targets", mode="before")
@@ -117,7 +122,7 @@ def _reject_constant(value: str) -> None:
     raise SceneJSONError("malformed_json", f"{value} is not a JSON value")
 
 
-def parse_analysis(text: str) -> SceneAnalysis:
+def parse_analysis(text: str, *, direct_grounding: bool = False) -> SceneAnalysis:
     """Decode one scene object, without repairing it or searching inside invalid JSON."""
     fences = list(_CODE_FENCE.finditer(text))
     if fences:
@@ -156,6 +161,10 @@ def parse_analysis(text: str) -> SceneAnalysis:
     try:
         # Only the adapter can attach generation diagnostics.
         value.pop("qwen_scene_attempts", None)
+        value.pop("direct_groundings", None)
+        value.pop("direct_grounding_audit", None)
+        if not direct_grounding:
+            value.pop("collectible_boxes", None)
         # Reject lone surrogate escapes before writing predictions as UTF-8.
         json.dumps(value, ensure_ascii=False).encode("utf-8")
         return SceneAnalysis.model_validate(value)

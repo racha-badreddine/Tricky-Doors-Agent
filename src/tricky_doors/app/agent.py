@@ -66,6 +66,19 @@ class Agent:
             return {"id": action.target, "on_screen": False}
         return {"id": h.id, "label": h.label, "kind": h.kind, "bbox": list(h.bbox), "state": h.state}
 
+    def _target_box(self, world, target):
+        if target is None:
+            return None
+        inference = getattr(self.p.perceiver, "last_inference", None) or {}
+        recovery = inference.get("collectible_recovery", {})
+        if target.get("kind") == "item" and any(
+            tuple(entry["proposal"]["bbox"]) == tuple(target["bbox"]) and entry["proposal"]["label"] == target["label"]
+            for entry in recovery.get("accepted", ())
+        ):
+            # History can keep the ID, but a verified historical box can move the tap off the current item.
+            return None
+        return world.object_box(target["id"])
+
     def _explain(self, skill, world, goal) -> str | None:
         explain = getattr(skill, "explain", None)
         if explain is None:
@@ -183,7 +196,7 @@ class Agent:
                     t_act = time.monotonic()
                     try:
                         self.executor.run(action, obs, observed_size=proposal_size,
-                                          target_box=world.object_box(action.target) if action.target else None)
+                                          target_box=self._target_box(world, target))
                     except FrameGeometryError as e:
                         self.log.write(step=step, skill=sel.skill.name, action=action.describe(), error=str(e),
                                        obs_before=self.obs_ref)

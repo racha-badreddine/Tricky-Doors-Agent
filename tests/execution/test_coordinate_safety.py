@@ -71,6 +71,27 @@ def test_valid_pixel_coordinates_are_sent_unchanged():
     ]
 
 
+def test_recovered_collectible_taps_current_center_even_with_previously_verified_box():
+    from tricky_doors.app.agent import Agent
+    from tricky_doors.core.config import AppConfig
+
+    device = RecordingDevice(SimpleNamespace(size=(1600, 720)))
+    current = (250, 210, 270, 230)
+    historical = (245, 205, 261, 221)
+    perceiver = SimpleNamespace(last_inference={"collectible_recovery": {
+        "accepted": [{"proposal": {"label": "key", "bbox": list(current)}}],
+    }})
+    agent = Agent(AppConfig(), SimpleNamespace(perceiver=perceiver, device=device))
+    world = SimpleNamespace(object_box=lambda _: historical)
+    obs = Observation(step=0, scene_id="test", hotspots=[Hotspot(id="tracked", kind="item", label="key", bbox=current)])
+    action = Action(kind=ActionKind.TAP, target="tracked")
+    target = agent._target(obs, action)
+    agent.executor.run(action, obs, target_box=agent._target_box(world, target))
+    perceiver.last_inference = {}
+    agent.executor.run(action, obs, target_box=agent._target_box(world, target))
+    assert device.inputs == [("tap", 260, 220), ("tap", 253, 213)]
+
+
 @pytest.mark.parametrize("action", [
     Action(kind=ActionKind.TAP, xy=(4, 5)),
     Action(kind=ActionKind.SWIPE, xy=(4, 5), xy2=(5, 6)),
