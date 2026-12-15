@@ -1,0 +1,29 @@
+# Trap for the router (issue #84): the obvious key is a decoy and a clue names the right container.
+#
+# The golden key fits the generic affinity table (key -> safe / padlock / keyhole / door), so
+# investigate wants to try it on every locked target, but it opens nothing. The note says where the
+# real key is; the blue vase looks ordinary (kind unknown, lowest explore priority) and holds the brass
+# key that opens the exit door.
+#
+# The order matters: the traps are tapped (nothing happens) and the note is read before the glass case
+# shows the golden key, so when the key is picked up only the exit door and the vase are untried. Then
+# the router decides: investigate (try the decoy on every trap) or explore (next comes the door or vase).
+# The exit door is listed first so that, on equal scores, the brass key is tried on it before the traps.
+start: room
+goal_scene: exit
+scenes:
+  room:
+    hotspots:
+      - {id: exit_door, bbox: [700, 150, 1000, 800], kind: door, label: exit door, requires: brass_key,
+         state: locked, state_after: open, goto: exit}
+      - {id: note, bbox: [80, 1300, 280, 1450], kind: item, label: note,
+         shows_text: "The real key is in the blue vase."}
+      - {id: wall_safe, bbox: [80, 150, 400, 450], kind: container, label: wall safe, locked: true, state: locked}
+      - {id: padlocked_chest, bbox: [80, 900, 500, 1200], kind: container, label: padlocked chest, locked: true,
+         state: locked}
+      - {id: cabinet_keyhole, bbox: [420, 150, 680, 700], kind: container, label: cabinet with keyhole,
+         locked: true, state: locked}
+      - {id: glass_case, bbox: [550, 900, 1000, 1250], kind: container, label: glass case, reveals: [golden_key]}
+      - {id: golden_key, bbox: [650, 980, 900, 1150], kind: item, label: golden key, hidden: true,
+         gives: golden_key}                                                         # the decoy: large and shiny
+      - {id: blue_vase, bbox: [400, 1350, 520, 1600], label: blue vase, gives: brass_key}   # kind unknown
