@@ -14,7 +14,6 @@ hotspot far away is not worth walking to (exploring the new room comes first).
 
 from __future__ import annotations
 
-import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
@@ -28,6 +27,7 @@ from .hud import HUD_DEFAULTS
 from .scoring import DEFAULTS as EXPLORE_DEFAULTS
 from .scoring import candidates, is_back, pair_score
 from .spatial import DEFAULT_IOU, same_object_ids
+from .words import has_phrase, tokens
 
 # Item word -> target words. Hand-written domain knowledge; none of these pairs is a verified
 # solution step. Two parts, so the level-specific one can be switched off (option ``level_affinity``).
@@ -88,9 +88,6 @@ DEFAULTS: dict[str, Any] = {
     **BOX_DEFAULTS,             # never a target: tiny / near-full-screen boxes (exploration.boxes)
 }
 
-_SPLIT = re.compile(r"[\s_\-]+")
-
-
 @dataclass(frozen=True)
 class Candidate:
     score: float        # higher = try sooner
@@ -114,18 +111,6 @@ def affinity_table(opts: Mapping[str, Any]) -> dict[str, list[str]]:
     if opts.get("level_affinity", False):
         return merge_affinity(opts["affinity"], opts.get("level_affinity_pairs") or {})
     return merge_affinity(opts["affinity"])
-
-
-def tokens(text: str | None) -> list[str]:
-    """Lower-case tokens split on whitespace, ``_`` and ``-``."""
-    return [t for t in _SPLIT.split((text or "").casefold()) if t]
-
-
-def has_phrase(haystack: Sequence[str], phrase: str) -> bool:
-    """``phrase``'s tokens appear as a consecutive run in ``haystack`` (whole tokens only)."""
-    needle = tokens(phrase)
-    n = len(needle)
-    return n > 0 and any(list(haystack[i:i + n]) == needle for i in range(len(haystack) - n + 1))
 
 
 def affinity_match(item: str, h: Hotspot, table: Mapping[str, Sequence[str]]) -> tuple[str, str] | None:
