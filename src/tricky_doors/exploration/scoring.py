@@ -37,6 +37,12 @@ DEFAULTS: dict[str, Any] = {
     # "monkey" do not match "key"; a multi-word phrase matches as consecutive tokens). Matched on the
     # label, else the id. No level-specific objects belong here.
     "pickup_bonus": 0.5,
+    # A box whose short side is below this many pixels gets no pickup bonus (it stays a candidate): on a
+    # live run perception put "key" on 15-25 px rivets of a barrel while the real key was not detected.
+    "pickup_min_side": 30,
+    # The same small boxes also lose the "item" kind prior (perception labelled barrel rivets kind=item)
+    # and get this small penalty instead; other kinds keep their prior.
+    "tiny_box_penalty": 0.2,
     "pickup_words": [
         "key", "keys", "keycard", "coin", "coins", "note", "notes", "letter", "letters", "paper",
         "map", "maps", "photo", "photos", "tool", "tools", "screwdriver", "hammer", "knife",
@@ -163,8 +169,19 @@ def _name(h: Hotspot) -> str:
     return h.label or h.id
 
 
+def is_tiny_box(h: Hotspot, opts: Mapping[str, Any]) -> bool:
+    """Short side under ``pickup_min_side`` px: too small to be a believable pickup."""
+    x1, y1, x2, y2 = h.bbox
+    return min(x2 - x1, y2 - y1) < int(opts["pickup_min_side"])
+
+
 def pickup_bonus(h: Hotspot, opts: Mapping[str, Any]) -> float:
-    """``pickup_bonus`` when the label (else id) holds a pickup word as whole tokens, else 0."""
+    """``pickup_bonus`` when the label (else id) holds a pickup word as whole tokens, else 0.
+
+    Boxes whose short side is under ``pickup_min_side`` px are too small to be a believable pickup: no bonus.
+    """
+    if is_tiny_box(h, opts):
+        return 0.0
     return float(opts["pickup_bonus"]) if has_any_phrase(_name(h), opts["pickup_words"]) else 0.0
 
 
@@ -186,7 +203,13 @@ def hotspot_score(
     if h.kind == "ui" and not back:
         score -= float(opts["ui_penalty"])
     else:
-        score += float(opts["kind_prior"].get("door" if back else h.kind, 0.0))
+        kind = "door" if back else h.kind
+        tiny = not back and is_tiny_box(h, opts)
+        if tiny and kind == "item":
+            kind = "unknown"        # a tiny "item" box is most likely a detail (a rivet), not a pickup
+        score += float(opts["kind_prior"].get(kind, 0.0))
+        if tiny:
+            score -= float(opts["tiny_box_penalty"])
     score += label_bonus(h, opts) + pickup_bonus(h, opts) - decor_penalty(h, opts)
     thr = float(opts["iou_threshold"])
     if is_novel(world, sid, h, thr):

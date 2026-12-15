@@ -18,6 +18,8 @@ skills:                      # only listed skills are enabled; options go to the
     label_bonus: {drawer: 0.4, cabinet: 0.4, box: 0.4, chest: 0.4, safe: 0.4, compartment: 0.4,
                   trunk: 0.3, cupboard: 0.3}
     pickup_bonus: 0.5          # label/id holds a generic pickup word (whole tokens; exploration/words.py)
+    pickup_min_side: 30        # px: boxes with a shorter side get no pickup bonus (rivets labelled "key")
+    tiny_box_penalty: 0.2      # boxes under pickup_min_side also lose the item kind prior and pay this
     pickup_words: [key, keys, keycard, coin, coins, note, notes, letter, letters, paper, map, maps, photo,
                    photos, tool, tools, screwdriver, hammer, knife, scissors, battery, batteries, match,
                    matches, lighter, fuse, card, cards, "playing card"]
