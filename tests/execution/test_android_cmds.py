@@ -67,3 +67,18 @@ def test_preflight_fails_fast_without_adb(monkeypatch):
     monkeypatch.setattr("tricky_doors.execution.android.shutil.which", lambda name: None)
     with pytest.raises(RuntimeError, match="adb not found"):
         AdbDevice().preflight()
+
+
+def test_back_key_command_line():
+    calls = []
+    d = AdbDevice(serial="emulator-5554", runner=lambda cmd: calls.append(cmd) or b"")
+    d.key(4)
+    assert " ".join(calls[-1]) == "adb -s emulator-5554 shell input keyevent 4"
+
+
+def test_replay_records_back_without_moving_on(tmp_path):
+    from tricky_doors.execution.replay import ReplayDevice
+
+    d = ReplayDevice(folder=str(tmp_path))
+    d.key(4)
+    assert d.keys == [4] and d.taps == [] and d.i == 0
