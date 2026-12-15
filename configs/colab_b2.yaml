@@ -1,0 +1,33 @@
+# Run C: real phone + Colab perception + LLM router (B2, Ollama on this laptop's GPU).
+# Same as colab_perception.yaml, plus llm + router. Token: TD_PERCEPTION_TOKEN env var, never in this file.
+extends: default.yaml
+name: colab_b2
+device:
+  kind: android
+  options:
+    _replace: true
+    serial: null
+    package: null
+    reset_mode: manual
+run: {max_steps: 120, perception_retries: 3, perception_retry_wait_s: 2.0,
+      fast_no_change: true}   # no model call when a tap changed nothing (execution/frame_diff.py)
+plugins: [tricky_doors.perception.remote]
+perception:
+  kind: remote
+  options:
+    url: https://sessions-nam-males-requiring.trycloudflare.com   # paste the CURRENT URL from Colab cell 5
+    token_env: TD_PERCEPTION_TOKEN
+    timeout: 300
+    reset_on_start: true
+    reconnect_s: 120
+    reconnect_wait_s: 5
+llm:
+  kind: openai_compat
+  call_budget: 200
+  options: {base_url: "http://localhost:11434/v1", model: "qwen2.5:7b-instruct", temperature: 0.0, max_tokens: 300}
+router:
+  kind: llm
+  skill_priority: [solve_puzzle, leave_puzzle, enter_code, plan_dependency, investigate, sweep, explore]
+  options: {prompt: rich, reasoning: true}
+skills:
+  sweep: {}                    # grid taps once detected objects are tried (strategy/sweep_skill.py)

@@ -11,6 +11,7 @@ from tricky_doors.contracts.skill import Event, Termination
 from tricky_doors.core.config import AppConfig
 from tricky_doors.core.frame import frame_size
 from tricky_doors.core.registries import SOLVERS
+from tricky_doors.execution import frame_diff
 from tricky_doors.execution.capture import stable_frame
 from tricky_doors.execution.executor import ExecutionError, Executor, FrameGeometryError
 from tricky_doors.execution.verifier import build_feedback
@@ -52,6 +53,36 @@ class Agent:
         self.supervisor = supervisor              # None = autonomous; otherwise a person approves each action
         self.judge = judge                        # asked "was the level solved?" when a run ends unsolved
         self._t0 = time.monotonic()
+        self.last_frame = None                    # screenshot of the latest perceived observation
+
+    def _share_frame(self, frame) -> tuple[int, int] | None:
+        """Remember the perceived frame (fast path) and give it and its size to skills (e.g. sweep)."""
+        self.last_frame = frame
+        size = frame_size(frame)
+        for skill in self.p.skills.values():
+            skill.ctx.extras["frame_size"] = size
+            skill.ctx.extras["frame"] = frame
+        return size
+
+    def _quick_check(self):
+        """Fast path (``run.fast_no_change``): two quick screenshots compared with the last perceived one.
+
+        Returns a ``frame_diff.FrameChange``, or None when the check is off or cannot be made (then the
+        caller perceives as usual). Costs two screenshots (~2-3 s on a phone) instead of a model call.
+        """
+        run = self.cfg.run
+        if not run.fast_no_change or self.last_frame is None:
+            return None
+        try:
+            if run.fast_wait_s > 0:
+                time.sleep(run.fast_wait_s)            # let the game react to the tap
+            first = self.p.device.screenshot()
+            if run.fast_animation_gap_s > 0:
+                time.sleep(run.fast_animation_gap_s)
+            second = self.p.device.screenshot()
+        except Exception:  # noqa: BLE001 (a failed quick check just means: perceive normally)
+            return None
+        return frame_diff.compare(self.last_frame, first, second)
 
     def _elapsed(self) -> float:
         return round(time.monotonic() - self._t0, 2)
@@ -116,7 +147,7 @@ class Agent:
                 "step": step, "t": self._elapsed(), "attempt": attempt, "capture_seconds": round(capture_s, 3),
                 **({"server_seconds": server_s} if server_s is not None else {}),
             }, **metadata)
-            return obs, frame_size(frame)
+            return obs, self._share_frame(frame)
         raise AssertionError("unreachable")
 
     def run(self) -> EpisodeResult:
@@ -198,7 +229,11 @@ class Agent:
                         break
                     act_s = round(time.monotonic() - t_act, 3)
                     t_see = time.monotonic()
-                    after, observed_size = self._observe(step)
+                    quick = self._quick_check()
+                    if quick is not None and not quick.changed:     # nothing moved: no model call
+                        after = obs.model_copy(update={"step": step})
+                    else:
+                        after, observed_size = self._observe(step)
                     perceive_s = round(time.monotonic() - t_see, 3)
                     fb = build_feedback(step, action, obs, after)
                     world.update(observation=after, feedback=fb)
@@ -220,6 +255,7 @@ class Agent:
                         target=target, tapped_before=tapped_before, sent=self.executor.sent,
                         inventory=world.inventory, stuck_for=self.stuck._since,
                         timing={"decide_s": decide_s, "act_s": act_s, "perceive_s": perceive_s},
+                        **({"quick_check": quick.as_log()} if quick is not None else {}),
                     )
                     if fb.scene_after != fb.scene_before or fb.gained_items:
                         event = Event.NEW_INFO

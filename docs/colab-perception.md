@@ -49,6 +49,12 @@ from that checkout. Use matching client and server revisions to get both hotspot
   inference telemetry, including when the observation uses the prediction cache.
 * **Before the run**: `--run` first checks that adb finds one ready phone and that the server answers `/health` with a
   token set. If not, it prints `preflight : FAILED ...` and exits with code 2 before touching the phone.
+* **Fast path and sweep** (`run.fast_no_change`, skill `sweep`, both on in `colab_perception.yaml` and `colab_b2.yaml`):
+  after each action the agent takes two quick screenshots and compares them with the last perceived one
+  (`execution/frame_diff.py`). If nothing changed, perception is skipped (a few seconds instead of ~50) and the
+  tap is recorded as "no change". Once every detected object on a screen was tried, `sweep` taps the spots with
+  the most detail (edges) in the screenshot, to find objects perception missed, then leaves the screen. The
+  report shows how often perception was skipped.
 * **Disconnects**: if the server is unreachable (network error, Cloudflare 52x such as 530 when Colab or the tunnel
   drops), the agent keeps checking `/health` for up to `reconnect_s` seconds (default 120) and then sends the same
   screenshot again; the hotspot history is re-sent, so ids survive a server restart. If cell 5 was re-run, the tunnel

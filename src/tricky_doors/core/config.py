@@ -71,6 +71,11 @@ class RunCfg(_Cfg):
     log_dir: str = "runs"
     perception_retries: int = 3             # failed screenshots/perceptions in a row before the run ends
     perception_retry_wait_s: float = 1.0    # pause before each retry (animations, popups, adb hiccups)
+    # Fast path: after an action, compare two quick screenshots with the last perceived one
+    # (execution/frame_diff.py); if nothing changed, skip perception and record "no change".
+    fast_no_change: bool = False
+    fast_wait_s: float = 0.8                # wait after the action before the first screenshot
+    fast_animation_gap_s: float = 0.3       # gap between the two screenshots (finds animated areas)
 
 
 class AppConfig(_Cfg):
