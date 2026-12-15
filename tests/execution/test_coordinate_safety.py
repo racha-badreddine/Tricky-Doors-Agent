@@ -26,6 +26,9 @@ class RecordingDevice:
     def swipe(self, x1, y1, x2, y2):
         self.inputs.append(("swipe", x1, y1, x2, y2))
 
+    def key(self, keycode):
+        self.inputs.append(("key", keycode))
+
 
 def _observation():
     return Observation(
@@ -91,3 +94,19 @@ def test_stale_observation_is_rejected_even_if_point_fits_in_both_frames():
     with pytest.raises(FrameGeometryError, match="frame size changed"):
         Executor(device).run(Action(kind=ActionKind.TAP, xy=(4, 5)), _observation(), observed_size=(1600, 720))
     assert device.inputs == []
+
+
+def test_back_sends_the_android_back_key():
+    device = RecordingDevice(frame=None)         # BACK must not need a frame
+    executor = Executor(device)
+    executor.run(Action(kind=ActionKind.BACK), _observation())
+    assert device.inputs == [("key", 4)]
+    assert executor.sent == [{"key": 4}]
+
+
+def test_back_on_a_device_without_keys_is_an_execution_error():
+    class NoKeys:
+        def tap(self, x, y): ...
+
+    with pytest.raises(ExecutionError, match="BACK"):
+        Executor(NoKeys()).run(Action(kind=ActionKind.BACK), _observation())

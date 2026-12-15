@@ -16,6 +16,7 @@ class ReplayDevice:
         self.advance_on_tap = advance_on_tap
         self.i = 0
         self.taps: list[tuple[int, int]] = []
+        self.keys: list[int] = []                 # Android key events (e.g. 4 = BACK)
 
     def size(self) -> tuple[int, int]:
         size = frame_size(self.screenshot())
@@ -33,6 +34,9 @@ class ReplayDevice:
 
     def swipe(self, x1: int, y1: int, x2: int, y2: int, duration_ms: int = 300) -> None:
         self.taps.append((x1, y1))
+
+    def key(self, keycode: int) -> None:
+        self.keys.append(keycode)                 # recorded only; the replay does not move on
 
     def reset(self) -> None:
         self.i = 0

@@ -11,6 +11,8 @@ from tricky_doors.core.frame import frame_size
 from tricky_doors.core.geometry import PixelBox, PixelPoint, ScreenGeometry
 from tricky_doors.core.protocols import Device
 
+ANDROID_BACK = 4          # Android KEYCODE_BACK
+
 
 class ExecutionError(RuntimeError):
     pass
@@ -50,8 +52,13 @@ class Executor:
         self.sent = []
         if k == ActionKind.WAIT:
             return
-        if k == ActionKind.BACK:
-            raise NotImplementedError("Member 5: map BACK to the game's back control / adb keyevent 4")
+        if k == ActionKind.BACK:              # no coordinates, so no frame-geometry check
+            key = getattr(self.device, "key", None)
+            if key is None:
+                raise ExecutionError("this device cannot send the BACK key")
+            self.sent.append({"key": ANDROID_BACK})      # shows up in the run log
+            key(ANDROID_BACK)
+            return
 
         geometry = self._geometry(observed_size)
         if k == ActionKind.TAP:
