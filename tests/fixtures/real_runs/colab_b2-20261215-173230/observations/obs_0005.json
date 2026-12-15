@@ -1,0 +1,246 @@
+{
+  "id": "obs_0005",
+  "perception_seconds": 48.61,
+  "step": 5,
+  "t": 440.24,
+  "attempt": 1,
+  "capture_seconds": 22.125,
+  "server_seconds": 47.149,
+  "prediction_reuse": {
+    "outcome": "disabled",
+    "reason": "disabled",
+    "check_seconds": 1.8109999473381322e-06,
+    "pipeline_seconds": 46.93005488500012,
+    "observation_seconds": 47.14885526900025
+  },
+  "inference": {
+    "path": "qwen_dino",
+    "qwen_seconds": 42.43093313899999,
+    "dino_seconds": 4.444007491999855,
+    "generic_dino_seconds": 0.0,
+    "reason": "baseline_mode"
+  },
+  "frame": "frames/obs_0005.png",
+  "id_stability": {
+    "objects": 13,
+    "same_id": 1,
+    "renamed": 1,
+    "unmatched": 11
+  },
+  "observation": {
+    "step": 5,
+    "scene_id": "scene_b5b86a3dad284673a6af819dae39bf73_0003",
+    "hotspots": [
+      {
+        "id": "hotspot_80165b4394ccf474fa9f4cd9",
+        "bbox": [
+          804,
+          301,
+          953,
+          378
+        ],
+        "kind": "unknown",
+        "label": "small green block",
+        "state": null
+      },
+      {
+        "id": "hotspot_c9fd179463cda73b51966fba",
+        "bbox": [
+          1389,
+          301,
+          1539,
+          378
+        ],
+        "kind": "unknown",
+        "label": "small green block",
+        "state": null
+      },
+      {
+        "id": "hotspot_67f6f00c4aec29de75c09870",
+        "bbox": [
+          512,
+          301,
+          661,
+          378
+        ],
+        "kind": "unknown",
+        "label": "small green block",
+        "state": null
+      },
+      {
+        "id": "hotspot_dcadef73e79f236b81c2b102",
+        "bbox": [
+          1099,
+          120,
+          1243,
+          296
+        ],
+        "kind": "unknown",
+        "label": "interconnected panels",
+        "state": null
+      },
+      {
+        "id": "hotspot_96b2a3ff37ecbf209da2a434",
+        "bbox": [
+          1681,
+          301,
+          1830,
+          378
+        ],
+        "kind": "unknown",
+        "label": "small green block",
+        "state": null
+      },
+      {
+        "id": "hotspot_ad93919c7cfc11aa42c4d7fa",
+        "bbox": [
+          1098,
+          193,
+          1243,
+          299
+        ],
+        "kind": "unknown",
+        "label": "small green block",
+        "state": null
+      },
+      {
+        "id": "hotspot_fa92fc164a27895e6bc6fd86",
+        "bbox": [
+          804,
+          300,
+          952,
+          378
+        ],
+        "kind": "unknown",
+        "label": "interconnected panels",
+        "state": null
+      },
+      {
+        "id": "hotspot_d72b98b8ccad0699d95d1863",
+        "bbox": [
+          1143,
+          200,
+          1195,
+          251
+        ],
+        "kind": "unknown",
+        "label": "small green block",
+        "state": null
+      },
+      {
+        "id": "hotspot_99894f8bdfd5fccc34744549",
+        "bbox": [
+          1173,
+          120,
+          1241,
+          298
+        ],
+        "kind": "unknown",
+        "label": "small green block",
+        "state": null
+      },
+      {
+        "id": "hotspot_5492c39c1136bfa32eeabf98",
+        "bbox": [
+          1680,
+          301,
+          1829,
+          377
+        ],
+        "kind": "unknown",
+        "label": "interconnected panels",
+        "state": null
+      },
+      {
+        "id": "hotspot_62be4436f79ffed881ac5afc",
+        "bbox": [
+          1389,
+          300,
+          1538,
+          378
+        ],
+        "kind": "unknown",
+        "label": "interconnected panels",
+        "state": null
+      },
+      {
+        "id": "hotspot_cf8563151d3c7149f8614e44",
+        "bbox": [
+          510,
+          300,
+          661,
+          378
+        ],
+        "kind": "unknown",
+        "label": "interconnected panels",
+        "state": null
+      },
+      {
+        "id": "hotspot_3c998a175da14b3360ab6c6f",
+        "bbox": [
+          1099,
+          120,
+          1221,
+          299
+        ],
+        "kind": "unknown",
+        "label": "small green block",
+        "state": null
+      },
+      {
+        "id": "hotspot_ffdc396f23bb7f65b0870431",
+        "bbox": [
+          163,
+          939,
+          305,
+          1070
+        ],
+        "kind": "ui",
+        "label": "menu",
+        "state": null
+      },
+      {
+        "id": "hotspot_c31d3580019177aae1e84bd4",
+        "bbox": [
+          1848,
+          939,
+          1989,
+          1070
+        ],
+        "kind": "ui",
+        "label": "hint",
+        "state": null
+      },
+      {
+        "id": "hotspot_82000f0e4ed4a6f242e72f97",
+        "bbox": [
+          2098,
+          939,
+          2235,
+          1070
+        ],
+        "kind": "ui",
+        "label": "back",
+        "state": null
+      },
+      {
+        "id": "hotspot_c8ac44fedf7140ad0afd22e3",
+        "bbox": [
+          2248,
+          0,
+          2322,
+          74
+        ],
+        "kind": "ui",
+        "label": "currency_plus",
+        "state": null
+      }
+    ],
+    "inventory": [],
+    "texts": [],
+    "puzzle_kind": null,
+    "puzzle_state": null,
+    "source": "Qwen/Qwen2.5-VL-3B-Instruct + IDEA-Research/grounding-dino-tiny",
+    "confidence": 0.0
+  }
+}

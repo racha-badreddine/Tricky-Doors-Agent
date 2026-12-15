@@ -1,0 +1,150 @@
+{
+  "id": "obs_0006",
+  "perception_seconds": 50.4969,
+  "step": 6,
+  "t": 500.99,
+  "attempt": 1,
+  "capture_seconds": 15.021,
+  "server_seconds": 36.646,
+  "prediction_reuse": {
+    "outcome": "disabled",
+    "reason": "disabled",
+    "check_seconds": 1.8400000953988638e-06,
+    "pipeline_seconds": 36.49179452299995,
+    "observation_seconds": 36.64565494699991
+  },
+  "inference": {
+    "path": "qwen_dino",
+    "qwen_seconds": 32.23324130899982,
+    "dino_seconds": 4.222491885000636,
+    "generic_dino_seconds": 0.0,
+    "reason": "baseline_mode"
+  },
+  "frame": "frames/obs_0006.png",
+  "id_stability": {
+    "objects": 5,
+    "same_id": 0,
+    "renamed": 0,
+    "unmatched": 5
+  },
+  "observation": {
+    "step": 6,
+    "scene_id": "scene_11b5d6e8f50648609d9593bd0f9e7f91_0001",
+    "hotspots": [
+      {
+        "id": "hotspot_a723ff0f7cd5d3daf21b0c67",
+        "bbox": [
+          1105,
+          266,
+          1210,
+          350
+        ],
+        "kind": "unknown",
+        "label": "small leaves",
+        "state": null
+      },
+      {
+        "id": "hotspot_e94c9768eb539ea303b4ba7c",
+        "bbox": [
+          1307,
+          259,
+          1582,
+          450
+        ],
+        "kind": "unknown",
+        "label": "heart diagram",
+        "state": null
+      },
+      {
+        "id": "hotspot_0ba006c17a870fd3c6fb0de0",
+        "bbox": [
+          663,
+          385,
+          713,
+          450
+        ],
+        "kind": "unknown",
+        "label": "leaves",
+        "state": null
+      },
+      {
+        "id": "hotspot_be1df4a46b8ab11b0a70999a",
+        "bbox": [
+          1195,
+          263,
+          1210,
+          308
+        ],
+        "kind": "unknown",
+        "label": "small leaves",
+        "state": null
+      },
+      {
+        "id": "hotspot_fad9c586e3cc90b1b5e43159",
+        "bbox": [
+          1358,
+          210,
+          1410,
+          253
+        ],
+        "kind": "unknown",
+        "label": "small leaves",
+        "state": null
+      },
+      {
+        "id": "hotspot_ffdc396f23bb7f65b0870431",
+        "bbox": [
+          163,
+          939,
+          305,
+          1070
+        ],
+        "kind": "ui",
+        "label": "menu",
+        "state": null
+      },
+      {
+        "id": "hotspot_c31d3580019177aae1e84bd4",
+        "bbox": [
+          1848,
+          939,
+          1989,
+          1070
+        ],
+        "kind": "ui",
+        "label": "hint",
+        "state": null
+      },
+      {
+        "id": "hotspot_82000f0e4ed4a6f242e72f97",
+        "bbox": [
+          2098,
+          939,
+          2235,
+          1070
+        ],
+        "kind": "ui",
+        "label": "back",
+        "state": null
+      },
+      {
+        "id": "hotspot_c8ac44fedf7140ad0afd22e3",
+        "bbox": [
+          2248,
+          0,
+          2322,
+          74
+        ],
+        "kind": "ui",
+        "label": "currency_plus",
+        "state": null
+      }
+    ],
+    "inventory": [],
+    "texts": [],
+    "puzzle_kind": null,
+    "puzzle_state": null,
+    "source": "Qwen/Qwen2.5-VL-3B-Instruct + IDEA-Research/grounding-dino-tiny",
+    "confidence": 0.0
+  }
+}

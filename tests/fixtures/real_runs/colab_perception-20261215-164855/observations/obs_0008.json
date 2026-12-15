@@ -1,0 +1,180 @@
+{
+  "id": "obs_0008",
+  "perception_seconds": 59.9608,
+  "step": 8,
+  "t": 696.11,
+  "attempt": 1,
+  "capture_seconds": 21.83,
+  "server_seconds": 44.27,
+  "prediction_reuse": {
+    "outcome": "disabled",
+    "reason": "disabled",
+    "check_seconds": 2.8659997042268515e-06,
+    "pipeline_seconds": 44.059773663000215,
+    "observation_seconds": 44.26983442699975
+  },
+  "inference": {
+    "path": "qwen_dino",
+    "qwen_seconds": 36.09227119700017,
+    "dino_seconds": 7.898710370999197,
+    "generic_dino_seconds": 0.0,
+    "reason": "baseline_mode"
+  },
+  "frame": "frames/obs_0008.png",
+  "observation": {
+    "step": 8,
+    "scene_id": "scene_11b5d6e8f50648609d9593bd0f9e7f91_0003",
+    "hotspots": [
+      {
+        "id": "hotspot_031375f9dd9ff6be2f844a22",
+        "bbox": [
+          705,
+          129,
+          1618,
+          430
+        ],
+        "kind": "unknown",
+        "label": "wooden barrel",
+        "state": null
+      },
+      {
+        "id": "hotspot_cdd47554ae1cb2810b48e697",
+        "bbox": [
+          1137,
+          302,
+          1143,
+          315
+        ],
+        "kind": "item",
+        "label": "small key",
+        "state": null
+      },
+      {
+        "id": "hotspot_d23613cb60fc3c5b5db5b90e",
+        "bbox": [
+          935,
+          266,
+          950,
+          281
+        ],
+        "kind": "item",
+        "label": "key",
+        "state": null
+      },
+      {
+        "id": "hotspot_fce635cd3bb8e0d18261516f",
+        "bbox": [
+          1330,
+          373,
+          1350,
+          393
+        ],
+        "kind": "item",
+        "label": "key",
+        "state": null
+      },
+      {
+        "id": "hotspot_25ba45e871855ee82805cd0a",
+        "bbox": [
+          907,
+          298,
+          930,
+          319
+        ],
+        "kind": "item",
+        "label": "key",
+        "state": null
+      },
+      {
+        "id": "hotspot_a194dd4f4dbf8be3e4c68f12",
+        "bbox": [
+          880,
+          351,
+          902,
+          372
+        ],
+        "kind": "item",
+        "label": "key",
+        "state": null
+      },
+      {
+        "id": "hotspot_478cd38bb161181390bfdc76",
+        "bbox": [
+          884,
+          354,
+          899,
+          369
+        ],
+        "kind": "item",
+        "label": "key",
+        "state": null
+      },
+      {
+        "id": "hotspot_89a0ac718747f3d981c10b2a",
+        "bbox": [
+          930,
+          263,
+          954,
+          285
+        ],
+        "kind": "item",
+        "label": "key",
+        "state": null
+      },
+      {
+        "id": "hotspot_ffdc396f23bb7f65b0870431",
+        "bbox": [
+          163,
+          939,
+          305,
+          1070
+        ],
+        "kind": "ui",
+        "label": "menu",
+        "state": null
+      },
+      {
+        "id": "hotspot_c31d3580019177aae1e84bd4",
+        "bbox": [
+          1848,
+          939,
+          1989,
+          1070
+        ],
+        "kind": "ui",
+        "label": "hint",
+        "state": null
+      },
+      {
+        "id": "hotspot_82000f0e4ed4a6f242e72f97",
+        "bbox": [
+          2098,
+          939,
+          2235,
+          1070
+        ],
+        "kind": "ui",
+        "label": "back",
+        "state": null
+      },
+      {
+        "id": "hotspot_c8ac44fedf7140ad0afd22e3",
+        "bbox": [
+          2248,
+          0,
+          2322,
+          74
+        ],
+        "kind": "ui",
+        "label": "currency_plus",
+        "state": null
+      }
+    ],
+    "inventory": [],
+    "texts": [],
+    "puzzle_kind": null,
+    "puzzle_state": null,
+    "source": "Qwen/Qwen2.5-VL-3B-Instruct + IDEA-Research/grounding-dino-tiny",
+    "confidence": 0.0
+  }
+}

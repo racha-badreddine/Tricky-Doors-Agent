@@ -1,0 +1,120 @@
+{
+  "id": "obs_0008",
+  "perception_seconds": 47.031,
+  "step": 8,
+  "t": 674.25,
+  "attempt": 1,
+  "capture_seconds": 25.578,
+  "server_seconds": 45.481,
+  "prediction_reuse": {
+    "outcome": "disabled",
+    "reason": "disabled",
+    "check_seconds": 2.401000074314652e-06,
+    "pipeline_seconds": 45.30603750599994,
+    "observation_seconds": 45.4806826869999
+  },
+  "inference": {
+    "path": "qwen_dino",
+    "qwen_seconds": 44.337369141999716,
+    "dino_seconds": 0.9298046520002572,
+    "generic_dino_seconds": 0.0,
+    "reason": "baseline_mode"
+  },
+  "frame": "frames/obs_0008.png",
+  "observation": {
+    "step": 8,
+    "scene_id": "scene_b5b86a3dad284673a6af819dae39bf73_0004",
+    "hotspots": [
+      {
+        "id": "hotspot_9c7916e8d2b4ee82e25bc8cc",
+        "bbox": [
+          1308,
+          257,
+          1583,
+          443
+        ],
+        "kind": "unknown",
+        "label": "book with wolf emblem",
+        "state": null
+      },
+      {
+        "id": "hotspot_43e6d6086eb47e18c7921ee2",
+        "bbox": [
+          1762,
+          38,
+          1949,
+          311
+        ],
+        "kind": "unknown",
+        "label": "jar with blue liquid",
+        "state": null
+      },
+      {
+        "id": "hotspot_f8eccfaf7803dcc0d9a2e31d",
+        "bbox": [
+          1762,
+          38,
+          1949,
+          312
+        ],
+        "kind": "unknown",
+        "label": "broom with green cloth",
+        "state": null
+      },
+      {
+        "id": "hotspot_ffdc396f23bb7f65b0870431",
+        "bbox": [
+          163,
+          939,
+          305,
+          1070
+        ],
+        "kind": "ui",
+        "label": "menu",
+        "state": null
+      },
+      {
+        "id": "hotspot_c31d3580019177aae1e84bd4",
+        "bbox": [
+          1848,
+          939,
+          1989,
+          1070
+        ],
+        "kind": "ui",
+        "label": "hint",
+        "state": null
+      },
+      {
+        "id": "hotspot_82000f0e4ed4a6f242e72f97",
+        "bbox": [
+          2098,
+          939,
+          2235,
+          1070
+        ],
+        "kind": "ui",
+        "label": "back",
+        "state": null
+      },
+      {
+        "id": "hotspot_c8ac44fedf7140ad0afd22e3",
+        "bbox": [
+          2248,
+          0,
+          2322,
+          74
+        ],
+        "kind": "ui",
+        "label": "currency_plus",
+        "state": null
+      }
+    ],
+    "inventory": [],
+    "texts": [],
+    "puzzle_kind": null,
+    "puzzle_state": null,
+    "source": "Qwen/Qwen2.5-VL-3B-Instruct + IDEA-Research/grounding-dino-tiny",
+    "confidence": 0.0
+  }
+}

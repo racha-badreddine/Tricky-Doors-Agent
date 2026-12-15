@@ -16,6 +16,7 @@ Start with the [architecture](architecture.md); read the rest when you work on t
 | Read this | When |
 |---|---|
 | [exploration/candidate-pairs.md](exploration/candidate-pairs.md) | Which item to try on which target, the generic / World 01 affinity tables and `level_affinity` |
+| [exploration/replay.md](exploration/replay.md) | Replaying a real phone run through exploration and reading the decision viewer (`sim.replay`) |
 
 ## Perception (Member 1)
 
