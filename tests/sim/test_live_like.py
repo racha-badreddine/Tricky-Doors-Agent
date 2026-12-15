@@ -13,8 +13,9 @@ from tricky_doors.app.build import build
 from tricky_doors.core.config import load_config
 from tricky_doors.sim.simulator import SimDevice
 
-# Labels of hotspots that must never be hit (menu, hint, hint counter, currency, shop, 6x13 box, room box).
-TRAP_LABELS = {"menu", "hint", "small light switch", "currency", "+", "small key", "room"}
+# Labels of hotspots that must never be hit (menu, hint, hint counter, currency, shop, 6x13 box, room box,
+# the 69% floor box).
+TRAP_LABELS = {"menu", "hint", "small light switch", "currency", "+", "small key", "room", "blue-tiled floor"}
 
 
 def _run(cfg_path, unknown_kinds: bool, id_noise: float, seed: int = 0):

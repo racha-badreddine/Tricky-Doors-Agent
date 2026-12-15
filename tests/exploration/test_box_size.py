@@ -118,12 +118,13 @@ def test_screen_is_estimated_from_the_other_hotspots_and_the_origin():
     assert screen_estimate([KEY, DRAWER], DEFAULTS) is None                    # no HUD: not trusted
 
 
-@pytest.mark.parametrize("share", [0.3, 0.6, 0.8])
-def test_large_object_in_a_zoomed_view_is_kept(share):
-    """A close-up where a real object fills much of the screen (but not all of it)."""
+@pytest.mark.parametrize(("share", "kind"), [(0.3, "unknown"), (0.4, "unknown"), (0.6, "container"), (0.8, "container")])
+def test_large_object_in_a_zoomed_view_is_kept(share, kind):
+    """A close-up where a real object fills much of the screen (but not all of it). Boxes of kind
+    "unknown" have the lower limit ``unknown_max_box_area`` (0.5); a known kind keeps ``max_box_area``."""
     w_, h_ = int(2340 * share ** 0.5), int(1080 * share ** 0.5)
     x1, y1 = (2340 - w_) // 2, 20
-    painting = h("hotspot_z", (x1, y1, x1 + w_, y1 + h_), label="painting")
+    painting = h("hotspot_z", (x1, y1, x1 + w_, y1 + h_), kind=kind, label="painting")
     knob = h("hotspot_n", (x1 + 50, y1 + 50, x1 + 110, y1 + 110), label="knob")
     w = world([*HUD, painting, knob])
     assert {painting.id, knob.id} <= ids(candidates(w, "room", DEFAULTS))
@@ -140,7 +141,7 @@ def test_without_hud_the_area_rule_is_off():
 
 def test_max_box_area_and_screen_min_controls_are_options():
     assert FULL.id in non_objects(LIVE, DEFAULTS)
-    assert FULL.id not in non_objects(LIVE, {**DEFAULTS, "max_box_area": 1.5})
+    assert FULL.id not in non_objects(LIVE, {**DEFAULTS, "max_box_area": 1.5, "unknown_max_box_area": 1.5})
     assert FULL.id not in non_objects(LIVE, {**DEFAULTS, "screen_min_controls": 5})
 
 
@@ -179,7 +180,7 @@ def test_rule_holds_when_every_id_changes():
 
 
 def test_options_reach_explore_and_candidate_pairs():
-    off = {"min_box_side": 0, "max_box_area": 99.0}
+    off = {"min_box_side": 0, "max_box_area": 99.0, "unknown_max_box_area": 99.0, "background_min_contained": 99}
     w = world(LIVE, items=["key"])
     assert {TINY_KEY.id, FULL.id} <= ids(untried(w, "room", {**DEFAULTS, **off}))
     assert {TINY_KEY.id, FULL.id} <= {c.target_id for c in candidate_pairs(w, limit=50, options=off)}
@@ -192,11 +193,13 @@ def test_box_defaults_are_in_explore_defaults():
 
 @pytest.mark.parametrize("scenario", sorted(p.stem for p in SCENARIO_DIR.glob("*.yaml")))
 def test_sim_scenarios_have_no_non_object_boxes(scenario):
-    """Every scene of every scenario, generated keypad digits included: nothing is dropped by size,
-    except the planted non-objects of live_like (a 6x13 "small key" and a full-screen "room" box)."""
+    """Every scene of every scenario, generated keypad digits included: nothing is dropped by size or as a
+    background, except the planted non-objects of live_like (a 6x13 "small key", a full-screen "room" box
+    and a 69% "blue-tiled floor")."""
     device = SimDevice(scenario=scenario)
     for sid, scene in device.scenes.items():
         spots = [h(s["id"], tuple(s["bbox"]), s.get("kind", "unknown"), s.get("label"))
                  for s in scene["hotspots"]]
-        want = {s.id for s in spots if s.label in {"small key", "room"}} if scenario == "live_like" else set()
+        planted = {"small key", "room", "blue-tiled floor"}
+        want = {s.id for s in spots if s.label in planted} if scenario == "live_like" else set()
         assert non_objects(spots, DEFAULTS) == want, sid
