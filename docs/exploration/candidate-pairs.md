@@ -104,6 +104,7 @@ Steps / taps with `configs/default.yaml`. `skills.investigate.level_affinity` tr
 | clue_code | 21 / 21 | 21 / 21 |
 | far_key | 15 / 16 | 21 / 22 |
 | hud_room | 3 / 4 | 3 / 4 |
+| live_like | 7 / 8 | 7 / 8 |
 | queens_room | 8 / 9 | 9 / 10 |
 | sliding_room | 9 / 10 | 9 / 10 |
 | three_rooms_chain | 8 / 12 | 10 / 15 |

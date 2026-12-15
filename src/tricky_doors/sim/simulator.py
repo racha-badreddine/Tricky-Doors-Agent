@@ -3,7 +3,12 @@
 Scenario schema (see scenarios/*.yaml). Every field except ``start``, ``goal_scene``, ``scenes``,
 hotspot ``id`` and ``bbox`` is optional; there is no level-specific code.
 
-Top level: ``start``, ``goal_scene``, ``scenes: {scene_id: {hotspots, keypad?, puzzle?}}``.
+Top level: ``start``, ``goal_scene``, ``scenes: {scene_id: {hotspots, keypad?, puzzle?}}``, and optionally
+``screen: {size: [w, h], inventory: {bbox, first_xy, step}}``. The default is a 1080x1920 portrait screen
+with the inventory strip at the bottom (``bbox [0, 1700, 1080, 1920]``, first slot at ``(60, 1750)``,
+slots ``step`` 120 px apart). Hotspots, keypads and puzzle boards must lie on screen. Keypads and boards
+must stay outside the strip; a hotspot may reach into it (a full-screen "room" box) but its centre, where
+the agent taps, must not lie in it.
 
 Hotspot fields:
   ``goto``          move to that scene (applied last)
@@ -25,6 +30,9 @@ Scene fields:
   ``puzzle: {kind: queens | sliding, board_bbox, on_success, n (queens), board (sliding)}``.
   While unsolved, the frame reports ``puzzle_kind`` and ``puzzle_state`` in the solver formats of
   ``execution/solvers``; taps inside ``board_bbox`` act on cells. Queens boards always start empty.
+  ``puzzle: {kind: <any name>, board_bbox, opaque: true}`` is a board the agent cannot read: the frame
+  reports ``puzzle_kind`` but no ``puzzle_state``, and taps on the board do nothing. Only an opaque board
+  may have hotspots on it (decoys: the board takes the tap first).
 
 ``on_success`` supports ``goto``, ``gives``, ``unlock`` (ref or list) and ``reveals`` (list).
 """
@@ -42,8 +50,9 @@ from tricky_doors.contracts.observation import Hotspot, InventoryItem, Observati
 from tricky_doors.core.registries import DEVICES, PERCEIVERS
 
 SCENARIO_DIR = Path(__file__).parent / "scenarios"
-_INV_Y = 1750      # inventory slots live in a strip at the bottom of the fake screen
-_INV_TOP = _INV_Y - 50
+_SIZE = (1080, 1920)
+# Inventory strip at the bottom of the default screen; slot i is at first_xy + (i * step, 0).
+_INVENTORY: dict[str, Any] = {"bbox": [0, 1700, 1080, 1920], "first_xy": [60, 1750], "step": 120}
 _DIGITS = [f"d{i}" for i in range(10)]
 _DIGIT_RE = re.compile(r"^d[0-9]$")
 _HOTSPOT_KEYS = {
@@ -52,6 +61,7 @@ _HOTSPOT_KEYS = {
 }
 _EFFECT_KEYS = {"goto", "gives", "unlock", "reveals"}
 _PUZZLE_KINDS = {"queens", "sliding"}
+_PUZZLE_KEYS = {"kind", "board_bbox", "on_success", "n", "board", "queens", "opaque"}
 
 
 def _in(bbox: list[int], x: int, y: int) -> bool:
@@ -59,9 +69,14 @@ def _in(bbox: list[int], x: int, y: int) -> bool:
 
 
 class _SimFrame(dict[str, Any]):
-    """Dict frame with dimensions read by the same path as image frames."""
+    """Dict frame with dimensions read by the same path as image frames (``core.frame.frame_size``)."""
 
-    size = (1080, 1920)
+    size: tuple[int, int] = _SIZE       # class default; a scenario's ``screen.size`` sets it per frame
+
+    def __init__(self, data: dict[str, Any], size: tuple[int, int] | None = None) -> None:
+        super().__init__(data)
+        if size is not None:
+            self.size = size
 
 
 class ScenarioError(ValueError):
@@ -122,24 +137,54 @@ def _as_list(v: Any) -> list[str]:
     return [v] if isinstance(v, str) else list(v)
 
 
-def _check_bbox(where: str, bbox: Any, size: tuple[int, int]) -> None:
-    w, _ = size
-    ok = (
-        isinstance(bbox, (list, tuple)) and len(bbox) == 4
-        and all(isinstance(v, int) and not isinstance(v, bool) for v in bbox)
-        and 0 <= bbox[0] < bbox[2] <= w and 0 <= bbox[1] < bbox[3] <= _INV_TOP
-    )
+def _is_box(bbox: Any) -> bool:
+    return (isinstance(bbox, (list, tuple)) and len(bbox) == 4
+            and all(isinstance(v, int) and not isinstance(v, bool) for v in bbox))
+
+
+def _check_bbox(where: str, bbox: Any, size: tuple[int, int], inv_box: list[int], centre_only: bool = False) -> None:
+    """On screen and clear of the inventory strip (``centre_only``: only the tap point must be clear)."""
+    w, h = size
+    ok = _is_box(bbox) and 0 <= bbox[0] < bbox[2] <= w and 0 <= bbox[1] < bbox[3] <= h
+    if ok and centre_only:
+        ok = not _in(inv_box, (bbox[0] + bbox[2]) // 2, (bbox[1] + bbox[3]) // 2)
+    elif ok:
+        ok = not (bbox[0] < inv_box[2] and inv_box[0] < bbox[2] and bbox[1] < inv_box[3] and inv_box[1] < bbox[3])
     if not ok:
+        clear = "its centre outside" if centre_only else "outside"
         raise ScenarioError(
-            f"{where}: bbox {bbox} must be 4 ints inside the screen above the inventory strip (y < {_INV_TOP})"
+            f"{where}: bbox {bbox} must be 4 ints inside the {w}x{h} screen, {clear} the inventory strip {inv_box}"
         )
+
+
+def _screen(spec: dict[str, Any]) -> tuple[tuple[int, int], dict[str, Any]]:
+    """Screen size and inventory strip of a scenario (defaults: 1080x1920, strip at the bottom)."""
+    raw = spec.get("screen") or {}
+    unknown = set(raw) - {"size", "inventory"}
+    if unknown:
+        raise ScenarioError(f"screen: unknown fields {sorted(unknown)}")
+    size = raw.get("size", list(_SIZE))
+    if not (isinstance(size, list) and len(size) == 2 and all(isinstance(v, int) and v > 0 for v in size)):
+        raise ScenarioError(f"screen: size must be [width, height] in px, got {size!r}")
+    inv = {**_INVENTORY, **(raw.get("inventory") or {})}
+    if set(inv) != set(_INVENTORY):
+        raise ScenarioError(f"screen.inventory: unknown fields {sorted(set(inv) - set(_INVENTORY))}")
+    box, first, step = inv["bbox"], inv["first_xy"], inv["step"]
+    w, h = size
+    if not (_is_box(box) and 0 <= box[0] < box[2] <= w and 0 <= box[1] < box[3] <= h):
+        raise ScenarioError(f"screen.inventory: bbox {box!r} must be 4 ints inside the {w}x{h} screen")
+    if not (isinstance(first, list) and len(first) == 2 and _in(box, *first)):
+        raise ScenarioError(f"screen.inventory: first_xy {first!r} must lie in the strip {box}")
+    if not (isinstance(step, int) and step > 0):
+        raise ScenarioError(f"screen.inventory: step must be a positive int, got {step!r}")
+    return (w, h), inv
 
 
 def _overlap(a: list[int], b: list[int]) -> bool:
     return a[0] <= b[2] and b[0] <= a[2] and a[1] <= b[3] and b[1] <= a[3]
 
 
-def _prepare(spec: dict[str, Any], size: tuple[int, int]) -> dict[str, Any]:
+def _prepare(spec: dict[str, Any], size: tuple[int, int], inv_box: list[int]) -> dict[str, Any]:
     """Validate the scenario and return per-scene data with keypad digits generated."""
     for k in ("start", "goal_scene", "scenes"):
         if k not in spec:
@@ -157,7 +202,7 @@ def _prepare(spec: dict[str, Any], size: tuple[int, int]) -> dict[str, Any]:
                 raise ScenarioError(f"{sid}: keypad code must be a quoted string of digits, got {code!r}")
             present = {h["id"] for h in hotspots if _DIGIT_RE.match(str(h.get("id")))}
             if "bbox" in keypad:
-                _check_bbox(f"{sid}: keypad", keypad["bbox"], size)
+                _check_bbox(f"{sid}: keypad", keypad["bbox"], size, inv_box)
                 if present:
                     raise ScenarioError(f"{sid}: keypad has a bbox and explicit digit hotspots {sorted(present)}")
                 centers = _grid_centers(keypad["bbox"], 4, 3)
@@ -177,10 +222,21 @@ def _prepare(spec: dict[str, Any], size: tuple[int, int]) -> dict[str, Any]:
                 raise ScenarioError(f"{sid}: keypad needs a bbox or all hotspots d0..d9 (missing {missing})")
         if puzzle is not None:
             kind = puzzle.get("kind")
-            if kind not in _PUZZLE_KINDS:
-                raise ScenarioError(f"{sid}: puzzle kind {kind!r} not in {sorted(_PUZZLE_KINDS)}")
-            _check_bbox(f"{sid}: puzzle", puzzle.get("board_bbox"), size)
-            if kind == "queens":
+            unknown = set(puzzle) - _PUZZLE_KEYS
+            if unknown:
+                raise ScenarioError(f"{sid}: unknown puzzle fields {sorted(unknown)}")
+            opaque = puzzle.get("opaque", False)
+            if not isinstance(opaque, bool):
+                raise ScenarioError(f"{sid}: puzzle opaque must be true or false, got {opaque!r}")
+            if opaque:
+                if not isinstance(kind, str) or not kind:
+                    raise ScenarioError(f"{sid}: opaque puzzle needs a kind name, got {kind!r}")
+            elif kind not in _PUZZLE_KINDS:
+                raise ScenarioError(f"{sid}: puzzle kind {kind!r} not in {sorted(_PUZZLE_KINDS)} (or set opaque: true)")
+            _check_bbox(f"{sid}: puzzle", puzzle.get("board_bbox"), size, inv_box)
+            if opaque:
+                pass
+            elif kind == "queens":
                 n = puzzle.get("n")
                 if not isinstance(n, int) or not (n == 1 or n >= 4):
                     raise ScenarioError(f"{sid}: queens n must be 1 or >= 4 (smaller boards have no solution), got {n!r}")
@@ -206,8 +262,8 @@ def _prepare(spec: dict[str, Any], size: tuple[int, int]) -> dict[str, Any]:
             unknown = set(h) - _HOTSPOT_KEYS
             if unknown:
                 raise ScenarioError(f"{where}: unknown fields {sorted(unknown)}")
-            _check_bbox(where, h.get("bbox"), size)
-            if puzzle is not None and _overlap(h["bbox"], puzzle["board_bbox"]):
+            _check_bbox(where, h.get("bbox"), size, inv_box, centre_only=True)
+            if puzzle is not None and not puzzle.get("opaque") and _overlap(h["bbox"], puzzle["board_bbox"]):
                 raise ScenarioError(f"{where}: overlaps the puzzle board_bbox")
         scenes[sid] = {"hotspots": hotspots, "keypad": keypad, "puzzle": puzzle}
 
@@ -246,13 +302,14 @@ class SimDevice:
         self.spec: dict[str, Any] = yaml.safe_load(p.read_text(encoding="utf-8"))
         if start is not None:                    # e.g. tests that start right at a puzzle scene
             self.spec["start"] = start
-        self.scenes = _prepare(self.spec, _SimFrame.size)
+        self.screen_size, self.inv = _screen(self.spec)
+        self.scenes = _prepare(self.spec, self.screen_size, self.inv["bbox"])
         self.taps = 0
         self.reset()
 
     # --- Device protocol
     def size(self) -> tuple[int, int]:
-        return _SimFrame.size
+        return self.screen_size
 
     def reset(self) -> None:
         self.scene: str = self.spec["start"]
@@ -261,6 +318,8 @@ class SimDevice:
         self.taken: set[str] = set()
         self.unlocked: set[str] = set()      # opened locks stay open
         self.history: list[str] = [self.scene]
+        # (scene, x, y, hit) of every tap; hit = hotspot id, "inventory", "board" or None (nothing there)
+        self.tap_log: list[tuple[str, int, int, str | None]] = []
         self.revealed: set[str] = set()
         self.states: dict[str, str] = {
             f"{sid}/{h['id']}": h["state"] for sid, sc in self.scenes.items() for h in sc["hotspots"] if "state" in h
@@ -289,7 +348,9 @@ class SimDevice:
             return None
         return sc["puzzle"]
 
-    def _puzzle_state(self, puzzle: dict[str, Any]) -> dict[str, Any]:
+    def _puzzle_state(self, puzzle: dict[str, Any]) -> dict[str, Any] | None:
+        if puzzle.get("opaque"):
+            return None                     # perception could not read the board
         if puzzle["kind"] == "queens":
             n = puzzle["n"]
             centers = _grid_centers(puzzle["board_bbox"], n, n)
@@ -314,35 +375,43 @@ class SimDevice:
                  "state": self.states.get(f"{self.scene}/{h['id']}")}
                 for h in spots
             ],
-            "inventory": [{"id": it, "xy": (60 + 120 * i, _INV_Y)} for i, it in enumerate(self.inventory)],
+            "inventory": [{"id": it, "xy": self._slot_xy(i)} for i, it in enumerate(self.inventory)],
             "puzzle_kind": puzzle["kind"] if puzzle else None,
             "puzzle_state": self._puzzle_state(puzzle) if puzzle else None,
             "texts": list(self.texts.get(self.scene, [])),
-        })
+        }, size=self.screen_size)
+
+    def _slot_xy(self, i: int) -> tuple[int, int]:
+        x, y = self.inv["first_xy"]
+        return x + self.inv["step"] * i, y
 
     def swipe(self, x1: int, y1: int, x2: int, y2: int, duration_ms: int = 300) -> None:
         self.taps += 1
 
     def tap(self, x: int, y: int) -> None:
         self.taps += 1
-        if y >= _INV_TOP:                          # inventory strip
-            slot = x // 120
+        scene = self.scene
+        if _in(self.inv["bbox"], x, y):            # inventory strip: nearest slot
+            self.tap_log.append((scene, x, y, "inventory"))
+            step = self.inv["step"]
+            slot = (x - self.inv["first_xy"][0] + step // 2) // step
             self.selected = self.inventory[slot] if 0 <= slot < len(self.inventory) else None
             return
         puzzle = self._active_puzzle()
         if puzzle and self._tap_puzzle(puzzle, x, y):
+            self.tap_log.append((scene, x, y, "board"))
             self.selected = None
             return
-        for h in reversed(self._visible(self.scene)):  # later hotspots are drawn on top
-            if not _in(h["bbox"], x, y):
-                continue
-            key = f"{self.scene}/{h['id']}"
-            if (h.get("requires") or h.get("locked")) and key not in self.unlocked:
-                if not h.get("requires") or self.selected != h["requires"]:
-                    break                          # locked: nothing happens
+        hit = next((h for h in reversed(self._visible(scene)) if _in(h["bbox"], x, y)), None)  # drawn on top
+        self.tap_log.append((scene, x, y, hit["id"] if hit else None))
+        if hit is not None:
+            key = f"{scene}/{hit['id']}"
+            locked = (hit.get("requires") or hit.get("locked")) and key not in self.unlocked
+            if not locked:
+                self._activate(scene, hit)
+            elif hit.get("requires") and self.selected == hit["requires"]:
                 self.unlocked.add(key)
-            self._activate(self.scene, h)
-            break
+                self._activate(scene, hit)
         self.selected = None
 
     # --- effects
@@ -389,6 +458,8 @@ class SimDevice:
 
     def _tap_puzzle(self, puzzle: dict[str, Any], x: int, y: int) -> bool:
         """Apply a tap inside the board; returns False when the tap is outside it."""
+        if puzzle.get("opaque"):
+            return _in(puzzle["board_bbox"], x, y)     # the board takes the tap; nothing happens
         if puzzle["kind"] == "queens":
             n = puzzle["n"]
             cell = _grid_cell(puzzle["board_bbox"], n, x, y)
@@ -436,13 +507,13 @@ class SimPerceiver:
         self.noise_shift = int(noise_shift)
         self.rng = random.Random(noise_seed)
 
-    def _hotspot(self, h: dict[str, Any]) -> Hotspot:
+    def _hotspot(self, h: dict[str, Any], size: tuple[int, int]) -> Hotspot:
         hid, bbox, label = h["id"], tuple(h["bbox"]), h.get("label")
         if self.id_noise > 0 and self.rng.random() < self.id_noise:
             if label is None:
                 label = hid[1:] if _DIGIT_RE.match(hid) else hid
             hid = f"hotspot_{self.rng.getrandbits(32):08x}"
-            w, hgt = _SimFrame.size
+            w, hgt = size
             dx = min(max(self.rng.randint(-self.noise_shift, self.noise_shift), -bbox[0]), w - 1 - bbox[2])
             dy = min(max(self.rng.randint(-self.noise_shift, self.noise_shift), -bbox[1]), hgt - 1 - bbox[3])
             bbox = (bbox[0] + dx, bbox[1] + dy, bbox[2] + dx, bbox[3] + dy)   # stays on screen
@@ -454,7 +525,7 @@ class SimPerceiver:
         return Observation(
             step=step,
             scene_id=frame["scene"],
-            hotspots=[self._hotspot(h) for h in frame["hotspots"]],
+            hotspots=[self._hotspot(h, getattr(frame, "size", _SIZE)) for h in frame["hotspots"]],
             inventory=[InventoryItem(id=i["id"], xy=tuple(i["xy"])) for i in frame["inventory"]],
             texts=list(frame.get("texts") or []),
             puzzle_kind=frame.get("puzzle_kind"),
