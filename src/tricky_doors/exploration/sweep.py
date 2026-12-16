@@ -48,8 +48,8 @@ from tricky_doors.memory.world_model import WorldModel
 
 from .boxes import screen_estimate
 from .hud import hud_hits, is_back, is_hud_control, strip_top
-from .scoring import explore_options, untried
-from .spatial import attempts_for, last_box
+from .scoring import explore_options, object_attempts, untried
+from .spatial import last_box
 
 Box = tuple[int, int, int, int]
 Point = tuple[int, int]
@@ -159,7 +159,7 @@ def _tried(world: WorldModel, scene_id: str, opts: Mapping[str, Any]) -> list[tu
     thr = float(opts["iou_threshold"])
     spots = world.hotspots(scene_id)
     shown = {h.id for h in spots}
-    out = [(tuple(h.bbox), _name(h)) for h in spots if attempts_for(world, scene_id, h, thr)]
+    out = [(tuple(h.bbox), _name(h)) for h in spots if object_attempts(world, scene_id, h, opts, thr)]
     for hid in dict.fromkeys(a.target for a in world.state.attempts if a.scene_id == scene_id):
         if hid != "-" and hid not in shown and (box := last_box(world, scene_id, hid)) is not None:
             out.append((box, hid))

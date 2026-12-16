@@ -23,8 +23,7 @@ from tricky_doors.memory.tables import Attempt
 from tricky_doors.memory.world_model import WorldModel
 
 from .hud import is_back
-from .scoring import is_novel, untried
-from .spatial import attempts_for
+from .scoring import is_novel, object_attempts, untried
 
 
 def _progress(a: Attempt, opts: Mapping[str, Any]) -> bool:
@@ -90,9 +89,9 @@ def leave_target(world: WorldModel, options: Mapping[str, Any]) -> Hotspot | Non
     if taps >= limit + max(0, int(options["unproductive_grace"])):
         return back                 # the exceptions below delayed the exit long enough
     thr = float(options["iou_threshold"])
-    if any(is_novel(world, here, h, thr) for h in fresh):
+    if any(is_novel(world, here, h, thr, options) for h in fresh):
         return None
-    never_tapped = [h for h in fresh if not [a for a in attempts_for(world, here, h, thr) if a.item is None]]
+    never_tapped = [h for h in fresh if not [a for a in object_attempts(world, here, h, options, thr) if a.item is None]]
     if len(never_tapped) == 1:
         return None
     return back

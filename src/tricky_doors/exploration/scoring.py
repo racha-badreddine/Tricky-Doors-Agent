@@ -18,8 +18,9 @@ from tricky_doors.contracts.observation import Hotspot
 from tricky_doors.memory.world_model import WorldModel
 
 from .boxes import BOX_DEFAULTS, non_objects
+from .duplicates import DUPLICATE_DEFAULTS, group
 from .hud import HUD_DEFAULTS, hud_hits, is_back, is_blocked
-from .spatial import DEFAULT_IOU, attempts_for, transition_of
+from .spatial import DEFAULT_IOU, attempts_for, iou, transition_of
 from .words import has_any_phrase
 
 # Defaults for ExploreSkill options; configs/default.yaml (skills.explore) mirrors them.
@@ -73,6 +74,21 @@ DEFAULTS: dict[str, Any] = {
     # Boxes that cannot be objects (exploration.boxes): min_box_side, max_box_area, unknown_max_box_area,
     # screen_min_controls, background_min_contained, background_contained_share.
     **BOX_DEFAULTS,
+    # Boxes of one object count as one (exploration.duplicates): merge_duplicates, same_label_iou,
+    # nest_share, cross_label_iou, cluster_min_boxes.
+    **DUPLICATE_DEFAULTS,
+    # Is a tap likely to lead away (exploration.exits)?
+    "exit_threshold": 0.5,          # likely_exit: likelihood at or above this
+    "exit_door_likelihood": 0.8,    # kind "door"
+    "exit_big_likelihood": 0.7,     # the big object of a close-up
+    "exit_word_likelihood": 0.6,    # a label word of something that opens its own view
+    "exit_big_share": 0.08,         # big: at least this share of the screen
+    "exit_dominant_share": 0.5,     # ... or this share of the detected objects' area
+    "exit_dominant_min_share": 0.04,    # ... while at least this share of the screen
+    "exit_words": [
+        "door", "gate", "hatch", "portal", "stairs", "ladder", "lock", "padlock", "keyhole", "keypad",
+        "board", "chessboard", "puzzle", "panel", "mechanism",
+    ],
 }
 
 
@@ -84,26 +100,74 @@ def explore_options(options: Mapping[str, Any] | None = None) -> dict[str, Any]:
     return out
 
 
-def leaves_scene(world: WorldModel, scene_id: str, h: Hotspot, threshold: float = DEFAULT_IOU) -> bool:
+def _rank(h: Hotspot, opts: Mapping[str, Any]) -> float:
+    """Which box stands for a group: the layout-independent part of the score, so it never changes by
+    tapping."""
+    return float(opts["kind_prior"].get(h.kind, 0.0)) + label_bonus(h, opts) + pickup_bonus(h, opts) \
+        - decor_penalty(h, opts)
+
+
+def object_groups(world: WorldModel, scene_id: str, opts: Mapping[str, Any]) -> list[list[Hotspot]]:
+    """The tappable boxes of a scene, one list per object, representative first (``duplicates.group``)."""
+    full = {**DEFAULTS, **opts}
+    spots = world.hotspots(scene_id)
+    key = _screen_key(spots, full)
+    hit = _GROUPS.get(key)
+    if hit is None:
+        dropped = _dropped(spots, full)
+        kept = [h for h in spots if not is_blocked(h, full) and h.id not in dropped]
+        hit = _remember(_GROUPS, key, group(kept, full, lambda h: _rank(h, full)))
+    return hit
+
+
+def same_boxes(world: WorldModel, scene_id: str, h: Hotspot, opts: Mapping[str, Any]) -> list[Hotspot]:
+    """Every box of the object ``h`` shows (``h`` alone when it is in no group)."""
+    return next((g for g in object_groups(world, scene_id, opts) if any(m.id == h.id for m in g)), [h])
+
+
+def object_attempts(
+    world: WorldModel, scene_id: str, h: Hotspot, opts: Mapping[str, Any], threshold: float = DEFAULT_IOU,
+) -> list:
+    """Attempts on any box of ``h``'s object, under any of their ids (``spatial``), oldest first."""
+    seen: dict[int, Any] = {}
+    for box in same_boxes(world, scene_id, h, opts):
+        for a in attempts_for(world, scene_id, box, threshold):
+            seen[id(a)] = a
+    return sorted(seen.values(), key=lambda a: a.step)
+
+
+def leaves_scene(
+    world: WorldModel, scene_id: str, h: Hotspot, threshold: float = DEFAULT_IOU,
+    opts: Mapping[str, Any] | None = None,
+) -> bool:
     """A back control, or a hotspot that already moved us to another scene.
 
     An untried ``door`` is not assumed to leave: it is often locked, and tapping it is how we
     learn that (the dependency planner needs the failed tap).
     """
-    return is_back(h) or transition_of(world, scene_id, h, threshold) is not None
+    return is_back(h) or any(
+        transition_of(world, scene_id, box, threshold) is not None
+        for box in same_boxes(world, scene_id, h, opts or DEFAULTS)
+    )
 
 
-def _taps(world: WorldModel, scene_id: str, h: Hotspot, threshold: float = DEFAULT_IOU) -> list:
-    """Plain taps on ``h``, also under earlier ids of the same object (``spatial.attempts_for``)."""
-    return [a for a in attempts_for(world, scene_id, h, threshold) if a.item is None]
+def _taps(
+    world: WorldModel, scene_id: str, h: Hotspot, threshold: float = DEFAULT_IOU,
+    opts: Mapping[str, Any] | None = None,
+) -> list:
+    """Plain taps on ``h``'s object (``object_attempts``)."""
+    return [a for a in object_attempts(world, scene_id, h, opts or DEFAULTS, threshold) if a.item is None]
 
 
-def retry_once(world: WorldModel, scene_id: str, h: Hotspot, threshold: float = DEFAULT_IOU) -> bool:
+def retry_once(
+    world: WorldModel, scene_id: str, h: Hotspot, threshold: float = DEFAULT_IOU,
+    opts: Mapping[str, Any] | None = None,
+) -> bool:
     """Last attempt "changed" the hotspot (e.g. a drawer opened): worth one more tap.
 
     Only once: two "changed" plain taps in a row (a toggle) do not earn another retry.
     """
-    attempts = attempts_for(world, scene_id, h, threshold)
+    attempts = object_attempts(world, scene_id, h, opts or DEFAULTS, threshold)
     if not attempts or attempts[-1].outcome != "changed":
         return False
     if attempts[-1].item is not None or len(attempts) == 1:
@@ -112,9 +176,36 @@ def retry_once(world: WorldModel, scene_id: str, h: Hotspot, threshold: float = 
     return not (prev.item is None and prev.outcome == "changed")
 
 
+# Both are asked many times per decision about the same screen (and cost grows fast with duplicate boxes),
+# so they are cached on everything the answer depends on. Pure functions of the key: sharing is safe.
+_DROPPED: dict[tuple, tuple[set[str], set[str]]] = {}            # key -> (dropped, not objects)
+_GROUPS: dict[tuple, list[list[Hotspot]]] = {}
+
+
+def _screen_key(spots: list[Hotspot], opts: Mapping[str, Any]) -> tuple:
+    return tuple((h.id, tuple(h.bbox), h.kind, h.label, h.state) for h in spots), repr(opts)
+
+
+def _remember(cache: dict, key: tuple, value: Any) -> Any:
+    if len(cache) >= 256:
+        cache.clear()
+    cache[key] = value
+    return value
+
+
+def _rejected(spots: list[Hotspot], opts: Mapping[str, Any]) -> tuple[set[str], set[str]]:
+    """(ids never tapped: HUD by position or not an object, ids of boxes that are not objects)."""
+    key = _screen_key(spots, opts)
+    hit = _DROPPED.get(key)
+    if hit is None:
+        not_objects = non_objects(spots, opts)
+        hit = _remember(_DROPPED, key, (hud_hits(spots, opts) | not_objects, not_objects))
+    return hit
+
+
 def _dropped(spots: list[Hotspot], opts: Mapping[str, Any]) -> set[str]:
     """Ids never tapped: HUD by position (``hud.hud_hits``) and boxes that are not objects (``boxes``)."""
-    return hud_hits(spots, opts) | non_objects(spots, opts)
+    return _rejected(spots, opts)[0]
 
 
 def is_hud(world: WorldModel, scene_id: str, h: Hotspot, opts: Mapping[str, Any]) -> bool:
@@ -127,11 +218,11 @@ def candidates(world: WorldModel, scene_id: str, opts: Mapping[str, Any]) -> lis
 
     Removed: blocked controls (by text); HUD by position: hotspots covered by a HUD control or in
     the bottom HUD strip (``exploration.hud``); boxes that are not objects: tiny or near full
-    screen (``exploration.boxes``). Back and ui controls stay.
+    screen (``exploration.boxes``). Back and ui controls stay. Of several boxes on one object only the
+    representative stays (``object_groups``). Perception's order is kept.
     """
-    spots = world.hotspots(scene_id)
-    dropped = _dropped(spots, opts)
-    return [h for h in spots if not is_blocked(h, opts) and h.id not in dropped]
+    reps = {g[0].id for g in object_groups(world, scene_id, opts)}
+    return [h for h in world.hotspots(scene_id) if h.id in reps]
 
 
 def untried(world: WorldModel, scene_id: str, opts: Mapping[str, Any]) -> list[Hotspot]:
@@ -142,7 +233,8 @@ def untried(world: WorldModel, scene_id: str, opts: Mapping[str, Any]) -> list[H
     thr = float(opts["iou_threshold"])
     return [
         h for h in candidates(world, scene_id, opts)
-        if not _taps(world, scene_id, h, thr) or (opts["retry_changed_once"] and retry_once(world, scene_id, h, thr))
+        if not _taps(world, scene_id, h, thr, opts)
+        or (opts["retry_changed_once"] and retry_once(world, scene_id, h, thr, opts))
     ]
 
 
@@ -151,20 +243,29 @@ def _inside(inner: tuple[int, int, int, int], outer: tuple[int, int, int, int]) 
     return outer[0] <= x <= outer[2] and outer[1] <= y <= outer[3]
 
 
-def is_novel(world: WorldModel, scene_id: str, h: Hotspot, threshold: float = DEFAULT_IOU) -> bool:
+def is_novel(
+    world: WorldModel, scene_id: str, h: Hotspot, threshold: float = DEFAULT_IOU,
+    opts: Mapping[str, Any] | None = None,
+) -> bool:
     """Untapped hotspot whose centre lies in a hotspot whose last tap changed something.
 
     Opening a drawer or moving a painting reveals things inside / behind it, so this needs no
     history of earlier frames (the world model keeps only the current hotspot list).
+
+    Two sources of false novelty on real frames are left out: a box that is not an object (a wall or
+    floor covering the board made every box on it "new"), and a box that overlaps the tapped box with
+    IoU >= ``threshold`` (the tapped object itself, detected again under another label).
     """
-    if _taps(world, scene_id, h, threshold):
+    if _taps(world, scene_id, h, threshold, opts):
         return False
-    for other in world.hotspots(scene_id):
-        if other.id == h.id:
+    spots = world.hotspots(scene_id)
+    not_objects = _rejected(spots, {**DEFAULTS, **(opts or {})})[1]
+    for other in spots:
+        if other.id == h.id or other.id in not_objects:
             continue
         att = attempts_for(world, scene_id, other, threshold)
         if att and (att[-1].outcome == "changed" or att[-1].outcome.startswith("gained:")) \
-                and _inside(h.bbox, other.bbox):
+                and _inside(h.bbox, other.bbox) and iou(h.bbox, att[-1].box or other.bbox) < threshold:
             return True
     return False
 
@@ -221,11 +322,11 @@ def hotspot_score(
             score -= float(opts["tiny_box_penalty"])
     score += label_bonus(h, opts) + pickup_bonus(h, opts) - decor_penalty(h, opts)
     thr = float(opts["iou_threshold"])
-    if is_novel(world, sid, h, thr):
+    if is_novel(world, sid, h, thr, opts):
         score += float(opts["novelty_bonus"])
-    score -= float(opts["attempt_penalty"]) * len(_taps(world, sid, h, thr))
-    if leaves_scene(world, sid, h, thr) and any(
-        o.id != h.id and not leaves_scene(world, sid, o, thr) for o in untried(world, sid, opts)
+    score -= float(opts["attempt_penalty"]) * len(_taps(world, sid, h, thr, opts))
+    if leaves_scene(world, sid, h, thr, opts) and any(
+        o.id != h.id and not leaves_scene(world, sid, o, thr, opts) for o in untried(world, sid, opts)
     ):
         score -= float(opts["leave_penalty"])
     return score

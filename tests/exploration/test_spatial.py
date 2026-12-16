@@ -65,11 +65,12 @@ def test_threshold_is_an_option():
 
 
 def test_still_visible_ids_are_never_merged():
-    """Two hotspots on screen at once are two objects, however much they overlap (box in a cabinet)."""
+    """An object shown inside another is its own object (box in a cabinet); only nearly identical boxes
+    (IoU >= ``cross_label_iou``, ``duplicates``) count as one."""
     w = WorldModel()
     look(w, "room", hs("cabinet", bbox=(0, 0, 400, 400)))
     tap(w, 1, "cabinet", "room")
-    look(w, "room", hs("cabinet", bbox=(0, 0, 400, 400)), hs("panel", bbox=(10, 10, 390, 390)), step=1)
+    look(w, "room", hs("cabinet", bbox=(0, 0, 400, 400)), hs("panel", bbox=(10, 10, 390, 250)), step=1)
     panel = w.hotspots("room")[1]
     assert aliases(w, "room", panel) == []
     assert "panel" in {h.id for h in untried(w, "room", OPTS)}

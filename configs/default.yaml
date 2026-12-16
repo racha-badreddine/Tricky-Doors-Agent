@@ -40,6 +40,20 @@ skills:                      # only listed skills are enabled; options go to the
     background_min_contained: 3        # a box holding the centres of this many other boxes ...
     background_contained_share: 0.5    # ... and of this share of all the others is a background, not an object
     background_labels: [floor, wall, walls, ceiling, ground, tile, tiles, tiled, background, scenery, room, carpet, rug]
+    merge_duplicates: true     # boxes on one object count as one (exploration/duplicates.py)
+    same_label_iou: 0.3        # same label: overlap, or nest_share of the smaller box inside the larger
+    nest_share: 0.7
+    cross_label_iou: 0.7       # different labels: nearly identical boxes only
+    cluster_min_boxes: 3       # a box over this many separate boxes of its own label is not their copy
+    exit_threshold: 0.5        # likely_exit (exploration/exits.py)
+    exit_door_likelihood: 0.8
+    exit_big_likelihood: 0.7   # the big object of a close-up
+    exit_word_likelihood: 0.6
+    exit_big_share: 0.08       # big: this share of the screen, or exit_dominant_share of the objects' area
+    exit_dominant_share: 0.5
+    exit_dominant_min_share: 0.04
+    exit_words: [door, gate, hatch, portal, stairs, ladder, lock, padlock, keyhole, keypad, board,
+                 chessboard, puzzle, panel, mechanism]
     retry_changed_once: true   # last tap "changed" (drawer opened) -> try once more
     unproductive_taps: 4       # plain taps in a visit without a new scene or item -> tap back (0 = off)
     unproductive_changed_is_progress: false   # true = a "changed" tap also counts as progress

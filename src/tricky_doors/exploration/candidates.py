@@ -22,10 +22,11 @@ from tricky_doors.contracts.observation import Hotspot
 from tricky_doors.memory.world_model import WorldModel
 
 from .boxes import BOX_DEFAULTS
+from .duplicates import DUPLICATE_DEFAULTS
 from .frontier import scene_distances
 from .hud import HUD_DEFAULTS
 from .scoring import DEFAULTS as EXPLORE_DEFAULTS
-from .scoring import candidates, is_back, pair_score
+from .scoring import candidates, is_back, pair_score, same_boxes
 from .spatial import DEFAULT_IOU, same_object_ids
 from .words import has_phrase, tokens
 
@@ -86,6 +87,7 @@ DEFAULTS: dict[str, Any] = {
     "blocked_keywords": list(EXPLORE_DEFAULTS["blocked_keywords"]),   # never a target (scoring.is_blocked)
     **HUD_DEFAULTS,             # never a target: HUD by position (exploration.hud, via scoring.candidates)
     **BOX_DEFAULTS,             # never a target: tiny / near-full-screen boxes (exploration.boxes)
+    **DUPLICATE_DEFAULTS,       # one target per object (exploration.duplicates, via scoring.candidates)
 }
 
 @dataclass(frozen=True)
@@ -139,6 +141,7 @@ def candidate_pairs(
     ``pair_score == 0`` (already opened / gave something / moved us),
     pairs ``world.pair_retry_allowed`` refuses, unreachable scenes, targets in other scenes with
     neither an affinity nor a "locked" state, and totals below ``min_score``.
+    Several boxes of one object give one pair; an attempt on any of them counts.
     Ties keep (distance, discovery order), so the result is deterministic.
     """
     opts = candidate_options(options)
@@ -157,7 +160,10 @@ def candidate_pairs(
                     continue            # never a target: back controls, other ui
                 # The object may have been tried under earlier ids (spatial); pair_score is per id, so
                 # combine: any 0 (opened / gave / moved / did something) wins, else the best.
-                alias_spots = [h.model_copy(update={"id": i}) for i in same_object_ids(world, sid, h, thr)]
+                alias_spots = [
+                    box.model_copy(update={"id": i})
+                    for box in same_boxes(world, sid, h, opts) for i in same_object_ids(world, sid, box, thr)
+                ]
                 scores = [pair_score(world, sid, item, a) for a in alias_spots]
                 base = 0.0 if min(scores) <= 0 else max(scores)
                 if base <= 0:

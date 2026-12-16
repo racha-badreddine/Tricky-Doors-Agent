@@ -22,8 +22,17 @@ PERCEPTION = FIXTURES / "colab_perception-20261215-164855"
 #   wooden barrel: pickup-words (#94): a 15 px "key" box gets no item prior; the barrel opened the lock on the phone
 #   back (step 3): background boxes (#92): the "blue-tiled floor" (69% of the screen, kind unknown) is not an
 #                  object; nothing else is untried on the board, so explore leaves it
-B2_CHANGED = {3: "back", 7: "back"}
-PERCEPTION_CHANGED = {6: "back", 7: "back", 9: "wooden barrel"}
+# And since issue #105 (duplicate boxes, novelty without noise):
+#   B2 6:  the screw on the top bar was tapped at step 5 and counts for the bar (same label, nested)
+#   B2 8:  boxes on the board are no longer "new" because the wall behind them changed -> leave rule
+#   B2 12: the same box under its other label ("jar" / "broom", IoU ~1.0); B2 13: that box was tried -> back
+#   PERCEPTION 1: the same box under its other label ("heart diagram" / "book with wolf emblem")
+#   PERCEPTION 2: the phone tapped that book again; it was tried at step 1
+#   PERCEPTION 5: the phone tapped the second box of an already tried book -> leave rule
+# (B2 7 differed before and now equals the phone again.)
+B2_CHANGED = {3: "back", 6: "small green block", 8: "back", 12: "broom with green cloth", 13: "back"}
+PERCEPTION_CHANGED = {1: "book with wolf emblem", 2: "small potion", 5: "back", 6: "back", 7: "back",
+                      9: "wooden barrel"}
 
 
 def _changed(rr) -> dict[int, str]:
@@ -53,7 +62,7 @@ def test_b2_run_differs_from_the_phone_only_where_a_rule_changed(b2_replay):
     assert [s.step for s in rr.steps] == list(range(1, 15))
     assert _changed(rr) == B2_CHANGED and rr.same_count == 14 - len(B2_CHANGED)
     assert all(s.proposal_target == s.phone_target and s.proposal_kind == "tap" for s in rr.steps if s.same)
-    assert "without progress" in rr.steps[6].rationale                       # step 7: the leave rule
+    assert "without progress" in rr.steps[12].rationale                      # step 13: the leave rule
     assert rr.steps[2].phone_label == "blue-tiled floor"                       # step 3: the floor, now dropped
     assert [s.phone_label for s in rr.steps][:3] == ["chest", "wooden barrel", "blue-tiled floor"]
 

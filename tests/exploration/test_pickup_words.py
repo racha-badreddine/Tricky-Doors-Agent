@@ -105,7 +105,8 @@ def test_rivets_of_kind_item_do_not_beat_the_barrel():
     assert score(w, BARREL) == 0.0
     assert all(score(w, r) == -DEFAULTS["tiny_box_penalty"] for r in ITEM_RIVETS)         # no item prior, no bonus
     assert ExploreSkill().propose(w, GOAL).actions[0].target == BARREL.id
-    assert all(r.id in {x.id for x in candidates(w, "room", OPTS)} for r in ITEM_RIVETS)  # still candidates
+    unmerged = {**OPTS, "merge_duplicates": False}                                        # r1/r6, r4/r5 overlap
+    assert all(r.id in {x.id for x in candidates(w, "room", unmerged)} for r in ITEM_RIVETS)  # still candidates
 
 
 def test_the_barrel_is_tapped_before_any_rivet_and_rivets_stay_last_resort():
