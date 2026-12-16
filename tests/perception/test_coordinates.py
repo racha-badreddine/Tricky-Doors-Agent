@@ -148,7 +148,7 @@ def test_validator_distinguishes_exclusive_box_edges_from_tap_pixels():
 
 def test_adb_reports_latest_png_size_and_keeps_pixel_execution():
     landscape = _png(2400, 1080)
-    frames = iter([landscape] * 4 + [_png(1080, 2400)])
+    frames = iter([landscape, _png(1080, 2400)])   # the executor reuses the size of the recent screenshot
     commands = []
 
     def runner(cmd):
@@ -179,6 +179,7 @@ def test_adb_reports_latest_png_size_and_keeps_pixel_execution():
     taps = [c[-2:] for c in commands if "tap" in c]
     assert taps == [["240", "1079"], ["960", "405"], ["2159", "0"]]
     assert commands[-1][-5:] == ["240", "1079", "2159", "0", "300"]
+    assert sum("screencap" in c for c in commands) == 1           # no screenshot per action only for the size
 
     adb.screenshot()
     assert adb.size() == (1080, 2400)

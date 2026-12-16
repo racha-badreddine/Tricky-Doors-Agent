@@ -10,6 +10,7 @@ device:
     serial: null
     package: null
     reset_mode: manual
+    raw_screencap: true        # raw pixels, PNG made on the PC: ~1 s instead of ~4 s (falls back to -p)
 run: {max_steps: 120, perception_retries: 3, perception_retry_wait_s: 2.0,
       fast_no_change: true}   # no model call when a tap changed nothing (execution/frame_diff.py)
 plugins: [tricky_doors.perception.remote]

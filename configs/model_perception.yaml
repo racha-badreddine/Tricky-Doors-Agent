@@ -9,6 +9,7 @@ device:
     serial: null
     package: null
     reset_mode: manual
+    raw_screencap: true        # raw pixels, PNG made on the PC: ~1 s instead of ~4 s (falls back to -p)
 run: {max_steps: 300}
 plugins: [tricky_doors.perception.model_observe]
 perception:
