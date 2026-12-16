@@ -112,6 +112,8 @@ class LLMRouter(_Base):
 
     def prompt(self, world: WorldModel, goal: Goal, elig: list[str], style: str = "rich") -> str:
         view = memory_view.render(world, goal, self.view_chars)
+        text_context, _ = memory_view.game_message_context(world)
+        view += text_context
         if style == "basic":
             return view + "\nWhich skill should run next?"
         lines = ["You decide the next step of an agent playing an escape-room game.",
@@ -151,7 +153,9 @@ class LLMRouter(_Base):
         if opts["when"] == "uncertain" and len([n for n in elig if n != self.cfg.stuck_skill]) <= 1:
             return elig[0], "priority order (llm not needed: one clear candidate)"
         prompt = self.prompt(world, goal, elig, str(opts["prompt"]))
+        calls_before = getattr(self.llm, "calls", None)
         asked = [self._ask(prompt, elig, bool(opts["reasoning"])) for _ in range(max(1, int(opts["votes"])))]
+        memory_view.log_game_message_prompt(world, self.llm, calls_before, "router")
         valid = [a for a, _ in asked if a in elig]          # the LLM can only choose among eligible skills
         self._detail = {"llm_answers": [a for a, _ in asked]}
         justification = next((j for a, j in asked if j and a in elig), "") or next((j for _, j in asked if j), "")

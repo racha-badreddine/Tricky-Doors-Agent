@@ -4,6 +4,7 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
+from uuid import uuid4
 
 from tricky_doors.app.build import Components
 from tricky_doors.app.supervisor import Decision, StepSupervisor
@@ -13,8 +14,10 @@ from tricky_doors.core.frame import frame_size
 from tricky_doors.core.registries import SOLVERS
 from tricky_doors.execution.capture import stable_frame
 from tricky_doors.execution.executor import ExecutionError, Executor, FrameGeometryError
+from tricky_doors.execution.text_capture import ActionTextWindow
 from tricky_doors.execution.verifier import build_feedback
 from tricky_doors.memory.long_term import EpisodeLeak
+from tricky_doors.perception.action_text import StripOCR
 from tricky_doors.strategy.episode_log import EpisodeLog
 from tricky_doors.strategy.goal_manager import GoalManager
 from tricky_doors.strategy.recovery import StuckDetector
@@ -52,6 +55,7 @@ class Agent:
         self.supervisor = supervisor              # None = autonomous; otherwise a person approves each action
         self.judge = judge                        # asked "was the level solved?" when a run ends unsolved
         self._t0 = time.monotonic()
+        self._ocr = StripOCR(cfg.text_feedback) if cfg.text_feedback.enabled and cfg.device.kind == "android" else None
 
     def _elapsed(self) -> float:
         return round(time.monotonic() - self._t0, 2)
@@ -88,7 +92,7 @@ class Agent:
         except Exception:  # noqa: BLE001 (an explanation must never break a run)
             return None
 
-    def _observe(self, step: int):
+    def _observe(self, step: int, text_window: ActionTextWindow | None = None):
         """Screenshot + perception, retried on failure (ads, animations, adb hiccups, model abstentions).
 
         Each failure is logged with its error (and its screenshot when the recorder keeps frames).
@@ -97,10 +101,11 @@ class Agent:
         raises once that wait is over, so the retries here are for bad frames, not for disconnects.
         """
         retries = max(1, self.cfg.run.perception_retries)
+        window = text_window or (ActionTextWindow(self._ocr) if self._ocr is not None else None)
         for attempt in range(1, retries + 1):
             frame, t0, capture_s = None, time.monotonic(), 0.0
             try:
-                frame = stable_frame(self.p.device)
+                frame = stable_frame(self.p.device, on_capture=window.sample) if window else stable_frame(self.p.device)
                 capture_s = time.monotonic() - t0
                 t0 = time.monotonic()
                 obs = self.p.perceiver.observe(frame, step)
@@ -120,13 +125,17 @@ class Agent:
                     time.sleep(self.cfg.run.perception_retry_wait_s)
                 continue
             server_s = getattr(self.p.perceiver, "last_seconds", None)
+            perception_s = time.monotonic() - t0
+            if window is not None:
+                obs = window.visible(frame, obs)
             metadata = {}
             if (reuse := getattr(self.p.perceiver, "last_prediction_reuse", None)) is not None:
                 metadata["prediction_reuse"] = reuse
             if (inference := getattr(self.p.perceiver, "last_inference", None)) is not None:
                 metadata["inference"] = inference
-            self.obs_ref = self.log.observation(frame, obs, time.monotonic() - t0, extra={
+            self.obs_ref = self.log.observation(frame, obs, perception_s, extra={
                 "step": step, "t": self._elapsed(), "attempt": attempt, "capture_seconds": round(capture_s, 3),
+                **({"strip_ocr_seconds": round(window.ocr_seconds, 4)} if window is not None else {}),
                 **({"server_seconds": server_s} if server_s is not None else {}),
             }, **metadata)
             return obs, frame_size(frame)
@@ -140,6 +149,7 @@ class Agent:
         quit_requested, failure, human_done, interrupted = False, "", False, False
         idle = 0                                  # screens in a row where no skill could act
         self._t0 = time.monotonic()
+        episode = uuid4().hex
         try:
             world.start_episode()
             obs, observed_size = self._observe(step)
@@ -164,6 +174,9 @@ class Agent:
                     continue
                 idle = 0
                 proposal = sel.skill.propose(world, goal)
+                if world.text_prompt_exposures:
+                    self.log.write(step=step, text_prompt_exposures=world.text_prompt_exposures.copy())
+                    world.text_prompt_exposures.clear()
                 decide_s = round(time.monotonic() - t_decide, 3)        # router (incl. LLM) + skill
                 explanation = self._explain(sel.skill, world, goal)
                 proposal_size = observed_size
@@ -194,9 +207,14 @@ class Agent:
                     tapped_before = len(world.attempts_on(scene_before, action.target)) \
                         if action.target and scene_before else None
                     t_act = time.monotonic()
+                    window = None
+                    if self._ocr is not None:
+                        previous = obs.feedback_strip.text if obs.feedback_strip else None
+                        window = ActionTextWindow(self._ocr, previous)
                     try:
                         self.executor.run(action, obs, observed_size=proposal_size,
-                                          target_box=self._target_box(world, target))
+                                          target_box=self._target_box(world, target),
+                                          **({"on_before": window.before} if window is not None else {}))
                     except FrameGeometryError as e:
                         self.log.write(step=step, skill=sel.skill.name, action=action.describe(), error=str(e),
                                        obs_before=self.obs_ref)
@@ -211,9 +229,21 @@ class Agent:
                         break
                     act_s = round(time.monotonic() - t_act, 3)
                     t_see = time.monotonic()
-                    after, observed_size = self._observe(step)
+                    if window is not None:
+                        window.origin = t_see
+                        try:
+                            after, observed_size = self._observe(step, window)
+                        except PerceptionGaveUp:
+                            texts, text_audit = window.finish(episode, step, action, obs, None, target)
+                            self.log.write(step=step, text_feedback=text_audit,
+                                           unapplied_text_events=[event.model_dump(mode="json") for event in texts])
+                            raise
+                        texts, text_audit = window.finish(episode, step, action, obs, after, target)
+                    else:
+                        after, observed_size = self._observe(step)
+                        texts, text_audit = [], None
                     perceive_s = round(time.monotonic() - t_see, 3)
-                    fb = build_feedback(step, action, obs, after)
+                    fb = build_feedback(step, action, obs, after, text_events=texts)
                     world.update(observation=after, feedback=fb)
                     contradiction = world.contradiction()
                     term = sel.skill.check_termination(world, fb)
@@ -225,6 +255,7 @@ class Agent:
                         termination=term.value,
                         action_detail=action.model_dump(mode="json"),
                         feedback=fb.model_dump(mode="json", exclude={"action"}),
+                        **({"text_feedback": text_audit} if text_audit is not None else {}),
                         obs_before=obs_before, obs_after=self.obs_ref,
                         **({"contradiction": contradiction.model_dump(mode="json")} if contradiction else {}),
                         # for analysing runs (python -m tricky_doors.eval.run_report runs/<run>)

@@ -160,6 +160,23 @@ def summarize_run(run: dict[str, Any]) -> dict[str, Any]:
         "act_s": _stats([t.get("act_s") for t in timing]),
         "failed_perception_s": _stats([o.get("perception_seconds") for o in failed_obs]),
     }
+    text_steps = [r for r in run["steps"] if r.get("text_feedback") is not None]
+    exposures = [e for r in run["steps"] for e in r.get("text_prompt_exposures", [])]
+    exposed_keys = {key for e in exposures for key in e["event_keys"]}
+    messages = []
+    for row in text_steps:
+        for event in (row.get("feedback") or {}).get("text_events", []) + row.get("unapplied_text_events", []):
+            key = f"{event['episode']}/{event['step']}/{event['capture']['offset_s']}"
+            messages.append({**event, "exposed_to_planner": key in exposed_keys})
+    text_summary = {
+        "actions": len(text_steps), "events": messages, "prompt_exposures": exposures,
+        "sample_decisions": dict(Counter(
+            s["decision"] for r in text_steps for s in r["text_feedback"]["samples"]
+        )),
+        "ocr_s": _stats([r["text_feedback"]["ocr_seconds"] for r in text_steps]),
+        "sampled_screenshot_s": _stats([r["text_feedback"]["sampled_screenshot_seconds"] for r in text_steps]),
+        "extra_screenshot_s": _stats([r["text_feedback"]["extra_screenshot_seconds"] for r in text_steps]),
+    }
 
     return {
         "run": run["dir"].name,
@@ -173,6 +190,7 @@ def summarize_run(run: dict[str, Any]) -> dict[str, Any]:
         "outcome": {k: result.get(k) for k in ("solved", "solved_by", "end_reason", "steps", "taps", "scenes_seen",
                                                "llm_calls", "llm_abstentions")},
         "time": time_info,
+        **({"text_feedback": text_summary} if text_steps else {}),
         "perception": {
             "frames": len(good_obs), "failed": len(failed_obs), "failures_by_cause": dict(failures),
             "failure_examples": failure_examples,
@@ -351,6 +369,15 @@ def render(summary: dict[str, Any], lines: list[str]) -> str:
                 out.append(f"  - {name} time: {_fmt_stats(m[key])}")
         if m.get("box_filter"):
             out.append(f"  - box filter kept {m['box_filter']['out']} of {m['box_filter']['in']} boxes")
+
+    if text := s.get("text_feedback"):
+        out.append("\n## Game message OCR\n")
+        out.append(f"{len(text['events'])} events across {text['actions']} action windows.")
+        out.append(f"OCR time per action (seconds) {_fmt_stats(text['ocr_s'])}.")
+        out.append(f"Additional screenshot time (seconds) {_fmt_stats(text['extra_screenshot_s'])}.")
+        out.append(f"Sample decisions {text['sample_decisions']}.")
+        for event in text["events"]:
+            out.extend(["", "    " + json.dumps(event)])
 
     out.append("\n## Decisions")
     out.append("| skill | actions | changed | item | done | failed | exec errors |")

@@ -6,6 +6,8 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
+from .text_feedback import VisibleGameText
+
 
 class Hotspot(BaseModel):
     id: str                                  # stable within a scene (see memory/ids.py)
@@ -30,7 +32,8 @@ class Observation(BaseModel):
     scene_id: str                            # stable room/screen identifier
     hotspots: list[Hotspot] = Field(default_factory=list)
     inventory: list[InventoryItem] = Field(default_factory=list)
-    texts: list[str] = Field(default_factory=list)        # OCR / VLM-read text (clues)
+    texts: list[str] = Field(default_factory=list)        # currently visible text, including the feedback strip
+    feedback_strip: VisibleGameText | None = None       # tagged separately from environmental clues
     puzzle_kind: str | None = None           # "queens" | "sliding" | ... when a mini-game is open
     puzzle_state: dict[str, Any] | None = None            # parsed board, if available
     source: str = "unknown"                  # which extractor produced it (for trust ordering)

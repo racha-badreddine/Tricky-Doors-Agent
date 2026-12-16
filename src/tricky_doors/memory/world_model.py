@@ -14,6 +14,7 @@ from tricky_doors.contracts.facts import Fact, FactStatus, Source
 from tricky_doors.contracts.feedback import Feedback
 from tricky_doors.contracts.goals import GoalChange
 from tricky_doors.contracts.observation import Hotspot, Observation
+from tricky_doors.contracts.text_feedback import ActionTextEvent
 
 from . import ids, rules
 from .persistence import load_state, save_state
@@ -61,6 +62,8 @@ class WorldModel:
         self._fresh: list[Contradiction] = []        # found by the latest update() call
         self._logged = 0                              # how many of _fresh are in short-term memory
         self.short_term = ShortTermMemory(short_term_size)   # last N update() events, never persisted
+        self._game_messages: list[ActionTextEvent] = []
+        self.text_prompt_exposures: list[dict] = []
         # Level-independent knowledge, loaded before the episode. Read-only here: only
         # LongTermMemory.consolidate(world), called after the episode, writes it. None = disabled.
         self.long_term = long_term
@@ -80,6 +83,7 @@ class WorldModel:
         """
         self._fresh, self._logged = [], 0
         if feedback is not None:
+            self._game_messages = [*self._game_messages, *feedback.text_events][-50:]
             outcome = self._apply_feedback(feedback)
             self._remember("feedback", feedback.step, feedback.scene_before, feedback.action.describe(),
                            outcome or f"error: {feedback.error}")
@@ -174,6 +178,8 @@ class WorldModel:
         s.puzzle_kind = obs.puzzle_kind
         s.puzzle_state = obs.puzzle_state
         for text in obs.texts:
+            if obs.feedback_strip is not None and text == obs.feedback_strip.text:
+                continue
             if not any(c.text == text and c.scene_id == obs.scene_id for c in s.clues):
                 s.clues.append(Clue(step=obs.step, scene_id=obs.scene_id, text=text))
 
@@ -318,6 +324,13 @@ class WorldModel:
             rec.visits = 0
         self._fresh, self._logged = [], 0
         self.short_term.clear()
+        self._game_messages.clear()
+        self.text_prompt_exposures.clear()
+
+    def game_messages(self, scene_id: str | None = None) -> list[ActionTextEvent]:
+        """Recent episode evidence, optionally retrieved by either endpoint scene."""
+        return [event for event in self._game_messages
+                if scene_id is None or scene_id in (event.scene_before, event.scene_after)]
 
     # ----------------------------------------------------------------- queries
     @property

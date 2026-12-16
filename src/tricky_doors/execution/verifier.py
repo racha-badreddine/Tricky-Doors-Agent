@@ -11,6 +11,7 @@ from __future__ import annotations
 from tricky_doors.contracts.actions import Action
 from tricky_doors.contracts.feedback import Feedback
 from tricky_doors.contracts.observation import Hotspot, Observation
+from tricky_doors.contracts.text_feedback import ActionTextEvent
 
 MATCH_IOU = 0.5     # a hotspot with a new id overlapping an old one this much is the same object
 
@@ -52,7 +53,10 @@ def hotspots_changed(before: list[Hotspot], after: list[Hotspot], min_iou: float
     return any(b.state != a.state for b, a in pairs)
 
 
-def build_feedback(step: int, action: Action, before: Observation, after: Observation) -> Feedback:
+def build_feedback(
+    step: int, action: Action, before: Observation, after: Observation, *,
+    text_events: list[ActionTextEvent] | None = None,
+) -> Feedback:
     inv_b = {i.id for i in before.inventory}
     inv_a = {i.id for i in after.inventory}
     gained, lost = sorted(inv_a - inv_b), sorted(inv_b - inv_a)
@@ -68,4 +72,6 @@ def build_feedback(step: int, action: Action, before: Observation, after: Observ
         changed=changed,
         gained_items=gained,
         lost_items=lost,
+        message=next((event.capture.text for event in text_events or [] if event.attribution == "likely"), None),
+        text_events=text_events or [],
     )

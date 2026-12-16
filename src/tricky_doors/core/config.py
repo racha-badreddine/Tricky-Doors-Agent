@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Any
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
 class _Cfg(BaseModel):
@@ -73,6 +73,27 @@ class RunCfg(_Cfg):
     perception_retry_wait_s: float = 1.0    # pause before each retry (animations, popups, adb hiccups)
 
 
+class TextFeedbackCfg(_Cfg):
+    enabled: bool = False
+    language: str = "eng"
+    tessdata: str | None = None
+    region: tuple[float, float, float, float] = (0.07, 0.004, 0.90, 0.067)
+    min_luma: int = Field(default=150, ge=1, le=254)
+    min_confidence: float = Field(default=0.85, ge=0, le=1)
+    min_word_confidence: float = Field(default=0.60, ge=0, le=1)
+    recognition_timeout_ms: int = Field(default=250, gt=0)
+    max_early_frames: int = Field(default=3, ge=0, le=5)
+    sample_interval_s: float = Field(default=0.12, ge=0)
+    early_budget_s: float = Field(default=5.0, gt=0)
+
+    @model_validator(mode="after")
+    def validate_region(self) -> TextFeedbackCfg:
+        left, top, right, bottom = self.region
+        if not (0 <= left < right <= 1 and 0 <= top < bottom <= 1):
+            raise ValueError("text_feedback.region must be a normalized, nonempty rectangle")
+        return self
+
+
 class AppConfig(_Cfg):
     name: str = "default"
     plugins: list[str] = Field(default_factory=list)
@@ -84,6 +105,7 @@ class AppConfig(_Cfg):
     skills: dict[str, dict[str, Any]] = Field(default_factory=dict)
     memory: MemoryCfg = Field(default_factory=MemoryCfg)
     run: RunCfg = Field(default_factory=RunCfg)
+    text_feedback: TextFeedbackCfg = Field(default_factory=TextFeedbackCfg)
 
 
 def load_config(path: str | Path, overrides: dict[str, Any] | None = None) -> AppConfig:

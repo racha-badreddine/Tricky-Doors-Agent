@@ -3,17 +3,29 @@
 from __future__ import annotations
 
 import time
+from collections.abc import Callable
 from typing import Any
 
 from tricky_doors.core.protocols import Device
 
 
-def stable_frame(device: Device, tries: int = 4, interval_s: float = 0.0) -> Any:
-    prev = device.screenshot()
+def stable_frame(
+    device: Device, tries: int = 4, interval_s: float = 0.0, *,
+    on_capture: Callable[[Any, float, float], None] | None = None,
+) -> Any:
+    def capture():
+        if on_capture is None:
+            return device.screenshot()
+        started = time.monotonic()
+        frame = device.screenshot()
+        on_capture(frame, started, time.monotonic())
+        return frame
+
+    prev = capture()
     for _ in range(tries):
         if interval_s:
             time.sleep(interval_s)
-        cur = device.screenshot()
+        cur = capture()
         if cur == prev:
             return cur
         prev = cur
