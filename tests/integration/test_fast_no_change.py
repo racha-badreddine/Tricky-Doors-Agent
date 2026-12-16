@@ -91,3 +91,48 @@ def test_no_effect_tap_skips_perception(tmp_path, cfg_path):
 def test_off_by_default_perceives_after_every_action(tmp_path, cfg_path):
     seen, steps, _ = _run(tmp_path, cfg_path, fast=False)
     assert seen.calls == 3 and not any("quick_check" in s for s in steps)
+
+
+def test_sweep_pauses_the_stuck_counter(tmp_path, cfg_path):
+    """A long sweep of no-effect taps must not trigger STUCK half way (stuck_after is 12 by default)."""
+    cfg = load_config(cfg_path("default"), {
+        "run": {"max_steps": 20, "stuck_after": 3, "fast_no_change": True, "fast_wait_s": 0,
+                "fast_animation_gap_s": 0},
+        "router": {"skill_priority": ["sweep", "explore"]},
+        "skills": {"sweep": {"max_taps": 15, "min_detail": 0}},
+    })
+    parts = build(cfg)
+    parts.device = phone = Phone()
+    parts.perceiver = closeup = CountingPerceiver(phone)
+    phone.tap = lambda x, y: phone.taps.append((x, y))        # nothing on this screen does anything
+    closeup.observe = lambda frame, step: Observation(step=step, scene_id="closeup", hotspots=[
+        Hotspot(id="lamp", bbox=LAMP, kind="container", label="lamp"),
+        Hotspot(id="menu", bbox=(170, 946, 290, 1064), kind="ui", label="menu"),
+        Hotspot(id="back", bbox=(2106, 946, 2226, 1064), kind="ui", label="back")])
+    rec = RunRecorder(tmp_path / "run", cfg, save_frames=False)
+    Agent(cfg, parts, recorder=rec).run()
+    steps = [json.loads(x) for x in (rec.dir / "steps.jsonl").read_text().splitlines() if '"skill"' in x]
+    sweeps = [s for s in steps if s["skill"] == "sweep"]
+    assert len(sweeps) >= 10                                    # well past stuck_after: 3
+    assert not any(s.get("trigger") == "stuck" for s in sweeps)
+
+
+def test_sim_sweep_closeup_is_solved_with_the_sweep(cfg_path):
+    """Member 3's scenario: a key perception never reports, found only by tapping where it lies."""
+    from pathlib import Path
+
+    import yaml
+
+    from tricky_doors.sim.bench import run_scenario
+
+    path = Path(cfg_path("default")).parent / "_sweep_on_test.yaml"
+    path.write_text(yaml.safe_dump({
+        "extends": "default.yaml", "name": "sweep_on",
+        "router": {"skill_priority": ["solve_puzzle", "leave_puzzle", "enter_code", "plan_dependency",
+                                      "investigate", "sweep", "explore"]},
+        "skills": {"explore": {"unproductive_wait_untried": True}, "sweep": {}}}))
+    try:
+        r = run_scenario(path, "sweep_closeup", None, False)
+    finally:
+        path.unlink()
+    assert r.solved and r.skill_counts.get("sweep", 0) >= 1

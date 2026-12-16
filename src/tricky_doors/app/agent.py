@@ -271,7 +271,10 @@ class Agent:
                     event = event or Event.SKILL_FAILED
                 elif term == Termination.DONE and event is None:
                     event = Event.PUZZLE_DONE
-                if not quit_requested and self.stuck.update(world):
+                # A skill with its own tap budget (sweep: dozens of taps that usually change nothing) pauses
+                # the stuck counter while it runs, so STUCK does not cut it off half way.
+                paused = getattr(sel.skill, "pauses_stuck", False) and term == Termination.CONTINUE
+                if not quit_requested and not paused and self.stuck.update(world):
                     event = Event.STUCK
         except PerceptionGaveUp as e:
             failure = str(e)

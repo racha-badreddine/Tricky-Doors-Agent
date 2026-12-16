@@ -25,4 +25,7 @@ perception:
 router:
   skill_priority: [solve_puzzle, leave_puzzle, enter_code, plan_dependency, investigate, sweep, explore]
 skills:
-  sweep: {}                    # grid taps once detected objects are tried (strategy/sweep_skill.py)
+  sweep:                       # taps a close-up's grid once detected objects are tried (strategy/sweep_skill.py)
+    sweep_grid: [8, 5]         # 15 Dec frames: the two missed keys at taps 4 and 14
+  explore:
+    unproductive_wait_untried: true   # leave a close-up only after the sweep (exploration/unproductive.py)

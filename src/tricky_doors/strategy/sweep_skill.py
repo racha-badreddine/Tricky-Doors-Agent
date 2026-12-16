@@ -1,25 +1,30 @@
-"""sweep (Member 4): tap the screen where objects are likely, once every detected object here was tried.
+"""sweep (Member 4): tap a close-up's grid once every detected object there was tried.
 
 Why: on the phone, perception names objects it cannot place (15 Dec: two keys in plain view, no box on
 them). Sweeping finds what detection missed. It is cheap only with the agent's fast path
 (``run.fast_no_change``): a tap that changes nothing costs two screenshots, not a model call.
 
-* Eligible when: the frame size is known (the agent shares the perceived frame), no puzzle is
-  recognised (solve_puzzle / leave_puzzle handle those), exploration has no untried object here (back
-  controls aside), and this scene still has points to tap (or a back control to leave by).
-* Where: the game area (above the bottom HUD strip) is cut into cells of ``cell_px``. In each cell the
-  tap goes to the spot with the most detail (edges) in the screenshot, and cells are tapped from the most
-  detailed to the least: objects (keys, tools, notes) have edges, plain wood and the dark border around a
-  close-up panel do not, so they come last. Without the screenshot (simulator) cells go centre first.
-* Skipped: cells whose point lies in a HUD control or in a small object already tried. Large boxes (a
-  table, a chest) are not skipped: what perception missed lies on them.
-* After ``max_taps`` points, or when none are left, it leaves once: the back control, else the back
-  key. Then the scene is done for sweep.
-* A tap that changes the screen ends the skill (DONE): the router re-plans with a fresh observation, so
-  explore gets the objects that appeared.
+The grid is Member 3's (``exploration/sweep.py``, docs/exploration/sweep.md): which cells, what is
+masked (HUD, inventory) or already covered, and the centre-out order. This skill adds:
 
-Generic: nothing here knows a level. Options: ``cell_px``, ``max_taps``, ``min_detail`` (cells with less
-edge detail are never tapped, 0 = tap all), ``hud_band``, ``leave``, ``small_box_cells``.
+* **eligibility**, as suggested there: a close-up (``is_closeup``), no detected object left untried
+  (``untried_objects``), no recognised puzzle (solve_puzzle / leave_puzzle handle those), cells left
+  (``sweep_remaining``) and taps left (``max_taps``);
+* **where in a cell to tap** (``order: detail``, needs the screenshot the agent shares): on the spot with
+  the most edges in the cell, not on its centre, and cells with the most detail first. A key is smaller
+  than a cell; a centre tap only hits it by chance. Cells with less detail than ``min_detail`` are
+  skipped (plain wood, the dark border around a panel). Without a screenshot (simulator) it taps
+  Member 3's centres in Member 3's order;
+* **coverage**: each tapped cell's centre is passed back as ``tapped_points`` (``Attempt`` has no
+  ``xy``), so a cell is tapped once even when the tap went to its detail spot;
+* **STUCK**: dozens of no-effect taps are expected, so the stuck counter pauses while it runs
+  (``pauses_stuck``, read by app/agent.py).
+
+A tap that changes the screen ends the skill (DONE): the router re-plans on a fresh observation. When
+the grid is used up, explore's leave-unproductive rule (``unproductive_wait_untried: true``) taps back.
+
+Options: Member 3's ``sweep_*`` options (``sweep_grid``, ``sweep_passes``, ...) and explore's HUD/box
+options, plus ``max_taps``, ``order`` (``detail`` | ``centre``), ``min_detail``, ``spot_px``.
 """
 
 from __future__ import annotations
@@ -33,25 +38,18 @@ from tricky_doors.contracts.feedback import Feedback
 from tricky_doors.contracts.goals import Goal
 from tricky_doors.contracts.skill import Proposal, SkillContext, SolverSkill, Termination
 from tricky_doors.core.registries import SKILLS
-from tricky_doors.exploration.hud import hud_hits, is_back, is_blocked, strip_top
-from tricky_doors.exploration.scoring import explore_options, untried
+from tricky_doors.exploration.sweep import Cell, is_closeup, sweep_cells, sweep_options, untried_objects
 from tricky_doors.memory.world_model import WorldModel
 
-DEFAULTS: dict[str, Any] = {
-    "cell_px": 140,          # cell side, in screen pixels (one tap per cell)
-    "max_taps": 40,          # taps per scene before leaving
-    "min_detail": 0.02,      # share of edge pixels a cell needs to be tapped at all (0 = every cell)
-    "hud_band": 0.17,        # bottom share kept free when the HUD strip is not found
-    "leave": True,           # tap back once the scene is swept
-    "small_box_cells": 2.0,  # a tried box up to this many cells counts as covered
+OWN: dict[str, Any] = {
+    "max_taps": 40,          # taps per scene
+    "order": "detail",       # detail: most detailed cells first, tap on their detail; centre: Member 3's grid as is
+    "min_detail": 0.02,      # share of edge pixels a cell needs (order: detail; 0 = tap every cell)
+    "spot_px": 60,           # size of the window that finds the most detailed spot in a cell
 }
 _SCALE = 4                   # the screenshot is shrunk this much to find detail
 
 Point = tuple[int, int]
-
-
-def _inside(p: Point, box: tuple[int, int, int, int]) -> bool:
-    return box[0] <= p[0] <= box[2] and box[1] <= p[1] <= box[3]
 
 
 def edge_map(frame: Any) -> Any:
@@ -78,145 +76,101 @@ def edge_map(frame: Any) -> Any:
     return np.asarray(small, dtype=np.uint8) > 40
 
 
+def detail_spot(edges: Any, box: tuple[int, int, int, int], window_px: int) -> tuple[float, Point | None]:
+    """(share of edge pixels in ``box``, centre of its most detailed ``window_px`` window) in screen px."""
+    import numpy as np  # noqa: PLC0415 (edges exist, so numpy does)
+
+    x1, y1 = max(0, box[0] // _SCALE), max(0, box[1] // _SCALE)
+    x2, y2 = min(edges.shape[1], max(x1 + 1, box[2] // _SCALE)), min(edges.shape[0], max(y1 + 1, box[3] // _SCALE))
+    sub = edges[y1:y2, x1:x2]
+    if sub.size == 0 or not sub.any():
+        return 0.0, None
+    k = max(1, min(window_px // _SCALE, sub.shape[0], sub.shape[1]))
+    integral = np.pad(sub.astype(np.int32).cumsum(0).cumsum(1), ((1, 0), (1, 0)))
+    sums = integral[k:, k:] - integral[:-k, k:] - integral[k:, :-k] + integral[:-k, :-k]
+    r, c = np.unravel_index(int(sums.argmax()), sums.shape)
+    return float(sub.mean()), ((x1 + c + k / 2) * _SCALE, (y1 + r + k / 2) * _SCALE)
+
+
 @SKILLS.register("sweep")
 class SweepSkill(SolverSkill):
     name = "sweep"
-    description = ("tap the screen where detail suggests an object perception missed, once every detected "
-                   "object here was tried; then leave the screen")
+    description = ("tap a grid over a close-up to find objects perception missed, once every detected "
+                   "object there was tried")
+    pauses_stuck = True      # up to max_taps taps that change nothing are expected: STUCK waits (app/agent.py)
 
     def __init__(self, ctx: SkillContext | None = None, **options: Any) -> None:
         super().__init__(ctx, **options)
-        self.opts = {**DEFAULTS, **{k: v for k, v in options.items() if k in DEFAULTS}}
-        self.explore_opts = explore_options({k: v for k, v in options.items() if k not in DEFAULTS})
-        self.tapped: dict[str, list[Point]] = {}      # scene -> points already tapped
-        self.left: set[str] = set()                   # scenes swept and left
-        self._edges_for: Any = None                   # frame the cached edge map belongs to
+        self.own = {**OWN, **{k: v for k, v in options.items() if k in OWN}}
+        if self.own["order"] not in ("detail", "centre"):
+            raise ValueError(f"sweep order must be 'detail' or 'centre', got {self.own['order']!r}")
+        self.opts = sweep_options({k: v for k, v in options.items() if k not in OWN})
+        self.cells_done: dict[str, list[Point]] = {}   # scene -> centres of tapped cells (tapped_points)
+        self.taps: dict[str, list[Point]] = {}         # scene -> where the taps really went (logs)
+        self._edges_for: Any = None
         self._edges: Any = None
 
-    # ------------------------------------------------------------------ geometry
+    # ------------------------------------------------------------------ helpers
     def _size(self) -> tuple[int, int] | None:
         size = self.ctx.extras.get("frame_size")
         return tuple(size) if size else None
 
     def _edge_map(self) -> Any:
         frame = self.ctx.extras.get("frame")
-        if frame is None:
+        if frame is None or self.own["order"] != "detail":
             return None
         if frame is not self._edges_for:
             self._edges_for, self._edges = frame, edge_map(frame)
         return self._edges
 
-    def _covered(self, world: WorldModel) -> list[tuple[int, int, int, int]]:
-        """Boxes whose inside needs no tap: HUD controls, and small objects already tried."""
-        spots = world.hotspots()
-        opts = self.explore_opts
-        hud = hud_hits(spots, opts)
-        cell = float(self.opts["cell_px"]) ** 2 * float(self.opts["small_box_cells"])
-        fresh = {s.id for s in self._untried_objects(world)}
-        out = []
-        for s in spots:
-            x1, y1, x2, y2 = s.bbox
-            if is_blocked(s, opts) or s.id in hud or s.kind == "ui" or is_back(s):
-                out.append(s.bbox)
-            elif s.id not in fresh and (x2 - x1) * (y2 - y1) <= cell:
-                out.append(s.bbox)
-        return out
-
-    def _cells(self, world: WorldModel, size: tuple[int, int]) -> list[tuple[Point, float]]:
-        """One (point, detail) per cell of the game area; detail is None-free (0 without a screenshot)."""
-        w, h = size
-        bottom = strip_top(world.hotspots(), self.explore_opts) or int(h * (1 - float(self.opts["hud_band"])))
-        bottom = max(1, min(bottom, h))
-        step = max(20, int(self.opts["cell_px"]))
-        cols, rows = max(1, round(w / step)), max(1, round(bottom / step))
-        dx, dy = w / cols, bottom / rows
-        edges = self._edge_map()
-        if edges is not None and abs(edges.shape[1] * _SCALE - w) > _SCALE * 2:
-            edges = None                               # screenshot and frame size disagree: do not trust it
-        out = []
-        for r in range(rows):
-            for c in range(cols):
-                x1, y1 = int(c * dx), int(r * dy)
-                x2, y2 = int((c + 1) * dx), int((r + 1) * dy)
-                centre = ((x1 + x2) // 2, (y1 + y2) // 2)
-                if edges is None:
-                    out.append((centre, 0.0))
-                    continue
-                sub = edges[y1 // _SCALE:max(y1 // _SCALE + 1, y2 // _SCALE),
-                            x1 // _SCALE:max(x1 // _SCALE + 1, x2 // _SCALE)]
-                detail = float(sub.mean()) if sub.size else 0.0
-                if sub.size and sub.any():             # tap where the detail is, inside the cell
-                    ys, xs = sub.nonzero()
-                    centre = (x1 + int(xs.mean()) * _SCALE, y1 + int(ys.mean()) * _SCALE)
-                out.append((centre, detail))
-        return out
-
-    def points(self, world: WorldModel) -> list[Point]:
-        """Points still to tap here: most detail first (or nearest the centre without a screenshot)."""
+    def plan(self, world: WorldModel) -> list[tuple[Cell, Point]]:
+        """Cells still to tap here and where to tap each, in tap order."""
+        here = world.scene_id or ""
         size = self._size()
-        if size is None:
-            return []
-        cells = self._cells(world, size)
-        with_detail = any(d > 0 for _, d in cells)
-        covered = self._covered(world)
-        done = self.tapped.get(world.scene_id or "", [])
-        near = max(20, int(self.opts["cell_px"])) / 2
-        cx, cy = size[0] / 2, size[1] / 2
-        todo = [(p, d) for p, d in cells
-                if not any(_inside(p, b) for b in covered)
-                and not any(abs(p[0] - q[0]) < near and abs(p[1] - q[1]) < near for q in done)
-                and (not with_detail or d >= float(self.opts["min_detail"]))]
-        todo.sort(key=lambda pd: (-pd[1], (pd[0][0] - cx) ** 2 + (pd[0][1] - cy) ** 2, pd[0]))
-        return [p for p, _ in todo]
-
-    # ------------------------------------------------------------------ skill
-    def _untried_objects(self, world: WorldModel) -> list:
-        """Explore's untried hotspots here, except back controls: leaving is sweep's last step."""
-        return [h for h in untried(world, world.scene_id or "", self.explore_opts) if not is_back(h)]
+        cells = sweep_cells(world, here, self.opts, tapped_points=self.cells_done.get(here, ()), screen=size)
+        edges = self._edge_map()
+        if edges is None or size is None or abs(edges.shape[1] * _SCALE - size[0]) > 2 * _SCALE:
+            return [(c, c.xy) for c in cells]
+        scored = []
+        for i, c in enumerate(cells):
+            detail, spot = detail_spot(edges, c.bbox, int(self.own["spot_px"]))
+            if detail >= float(self.own["min_detail"]):
+                scored.append((-detail, i, c, (int(spot[0]), int(spot[1])) if spot else c.xy))
+        scored.sort(key=lambda t: (t[0], t[1]))         # most detail first; ties keep Member 3's order
+        return [(c, p) for _, _, c, p in scored]
 
     def _budget_left(self, scene: str) -> bool:
-        return len(self.tapped.get(scene, [])) < int(self.opts["max_taps"])
+        return len(self.taps.get(scene, [])) < int(self.own["max_taps"])
 
-    def _back(self, world: WorldModel):
-        return next((h for h in world.hotspots() if is_back(h)), None)
-
+    # ------------------------------------------------------------------ skill
     def can_run(self, world: WorldModel, goal: Goal) -> bool:
-        scene = world.scene_id
-        if not scene or scene in self.left or world.puzzle_kind or self._size() is None:
+        here = world.scene_id
+        if not here or world.puzzle_kind or not self._budget_left(here):
             return False
-        if self._untried_objects(world):
-            return False                              # explore first: detected objects are cheaper
-        if self._budget_left(scene) and self.points(world):
-            return True
-        return bool(self.opts["leave"]) and self._back(world) is not None
+        if not is_closeup(world, here) or untried_objects(world, here, self.opts):
+            return False                              # rooms: explore; untried objects: explore first
+        return bool(self.plan(world))
 
     def estimate_cost(self, world: WorldModel, goal: Goal) -> float:
         return 4.0
 
     def explain(self, world: WorldModel, goal: Goal) -> str:
-        scene = world.scene_id or ""
-        left = len(self.points(world)) if self._budget_left(scene) else 0
-        if left:
-            return f"every detected object here was tried; {left} spot(s) with detail left to tap"
-        return "this screen is swept: leave it"
+        return f"every detected object here was tried; {len(self.plan(world))} grid cell(s) left to tap"
 
     def propose(self, world: WorldModel, goal: Goal) -> Proposal:
-        scene = world.scene_id or ""
-        todo = self.points(world) if self._budget_left(scene) else []
-        if todo:
-            p = todo[0]
-            self.tapped.setdefault(scene, []).append(p)
-            return Proposal(actions=[Action(kind=ActionKind.TAP, xy=p)],
-                            rationale=f"sweep {len(self.tapped[scene])}: spot {p} ({len(todo) - 1} left)",
-                            expected="usually nothing; anything that changes is new")
-        self.left.add(scene)
-        back = self._back(world)
-        if back is not None:
-            return Proposal(actions=[Action(kind=ActionKind.TAP, target=back.id)],
-                            rationale=f"screen swept ({len(self.tapped.get(scene, []))} taps): leave via '{back.id}'",
-                            expected="the previous screen")
-        return Proposal(actions=[Action(kind=ActionKind.BACK)],
-                        rationale="screen swept: leave with the back key", expected="the previous screen")
+        here = world.scene_id or ""
+        todo = self.plan(world)
+        if not todo:                                  # can_run was checked by the router; stay safe anyway
+            return Proposal(actions=[Action(kind=ActionKind.WAIT)], rationale="sweep: no cell left")
+        cell, point = todo[0]
+        self.cells_done.setdefault(here, []).append(cell.xy)
+        self.taps.setdefault(here, []).append(point)
+        return Proposal(
+            actions=[Action(kind=ActionKind.TAP, xy=point)],
+            rationale=(f"sweep {len(self.taps[here])}: cell r{cell.row}c{cell.col} (pass {cell.pass_no}) "
+                       f"at {point}; {len(todo) - 1} left"),
+            expected="usually nothing; anything that changes is new",
+        )
 
     def check_termination(self, world: WorldModel, feedback: Feedback) -> Termination:
         if feedback.scene_after != feedback.scene_before or feedback.changed or feedback.gained_items:
