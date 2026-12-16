@@ -178,6 +178,22 @@ class OpenAICompatLLM:
         self.errors += 1
         return ""
 
+    def preflight(self) -> str:
+        """Is the server up, and does it serve ``model``? Raises with a clear message if not (a phone run
+        would otherwise fall back to the rules on every decision without saying so)."""
+        req = urllib.request.Request(f"{self.base_url}/models", headers=self._headers())
+        try:
+            with urllib.request.urlopen(req, timeout=10) as resp:  # noqa: S310 (url comes from our own config)
+                data = json.loads(resp.read().decode("utf-8") or "{}")
+        except (urllib.error.URLError, TimeoutError, ConnectionError, OSError, ValueError) as e:
+            raise RuntimeError(f"LLM server {self.base_url} not reachable ({type(e).__name__}: {e}); "
+                               "start it (Ollama: `ollama serve`) or use a B1 config") from e
+        names = [str(m.get("id", "")) for m in data.get("data") or [] if isinstance(m, dict)]
+        if names and self.model not in names:
+            raise RuntimeError(f"model {self.model!r} is not on {self.base_url} (it has: {', '.join(names[:8])}); "
+                               f"Ollama: `ollama pull {self.model}`")
+        return f"LLM server {self.base_url}: {self.model} ready"
+
     def choose(self, prompt: str, options: list[str]) -> str | None:
         if not options:
             return None
@@ -213,6 +229,18 @@ class BudgetedLLM:
         if answer is None:
             self.abstentions += 1
         return answer
+
+    @property
+    def errors(self) -> int:
+        return int(getattr(self.inner, "errors", 0) or 0)
+
+    @property
+    def last_error(self) -> str:
+        return str(getattr(self.inner, "last_error", "") or "")
+
+    def preflight(self) -> str:
+        check = getattr(self.inner, "preflight", None)
+        return check() if callable(check) else "no check for this LLM"
 
     def record_abstention(self) -> None:
         """For callers that use ``complete`` and parse the answer themselves (e.g. the reasoning router)."""

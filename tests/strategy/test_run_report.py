@@ -140,3 +140,15 @@ def test_leave_screen_and_explore_leave_are_counted():
     r = rules_fired(acted)
     assert r["leave_screen"] == {"actions": 1, "left": 1, "back_key": 0}
     assert r["explore_leave_rule"] == {"actions": 1, "left": 1}
+
+
+def test_the_report_says_why_the_llm_was_not_asked():
+    """15 Dec B2 run: 0 LLM calls, because explore was the only eligible skill at every choice."""
+    run = load_run(REAL.parent / "colab_b2-20261215-173230")
+    run["config"] = {"router": {"kind": "llm"}}
+    run["result"] = {"llm_calls": 0, "llm_errors": 0}
+    s = summarize_run(run)
+    assert s["llm"]["calls"] == 0 and s["llm"]["decisions_by_llm"] == 0
+    assert s["llm"]["one_option"] == s["llm"]["choices"] > 0
+    from tricky_doors.eval.run_report import render
+    assert "- LLM: 0 calls" in render(s, [])

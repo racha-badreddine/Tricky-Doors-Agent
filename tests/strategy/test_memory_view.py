@@ -103,3 +103,14 @@ def test_screen_in_words_and_screens_left_without_progress():
     assert ("Screens left after taps without progress (nothing new there until an item is gained): "
             "a close-up with chest, window") in view
     assert "hotspot_" not in view
+
+
+def test_a_puzzle_screen_without_solver_is_named():
+    w = WorldModel()
+    w.update(observation=Observation(step=0, scene_id="scene_9f8e7d_0004", hotspots=[
+        Hotspot(id="back", bbox=(2106, 946, 2226, 1064), kind="ui", label="back"),
+        Hotspot(id="menu", bbox=(2106, 10, 2226, 120), kind="ui", label="menu"),
+        Hotspot(id="hint", bbox=(1960, 10, 2080, 120), kind="ui", label="hint"),
+        Hotspot(id="b", bbox=(600, 150, 1700, 850), label="large puzzle structure"),
+    ]))
+    assert "puzzle the agent has no solver for" in memory_view.render(w, GOAL)

@@ -39,6 +39,8 @@ class EpisodeResult:
     llm_abstentions: int = 0                 # LLM answers that were missing/invalid -> router used its rules
     llm_model: str = ""                     # which model produced the LLM decisions (for fair comparisons)
     solved_by: str = ""                     # "device" (simulator oracle) | "human" (judged on a real phone) | ""
+    llm_errors: int = 0                      # LLM calls that failed (server down, timeout...): rules decided
+    llm_last_error: str = ""
 
 
 class Agent:
@@ -335,6 +337,7 @@ class Agent:
                 solved=bool(solved_by), solved_by=solved_by, steps=step, taps=taps, scenes_seen=len(world.state.scenes),
                 llm_calls=getattr(p.llm, "calls", 0), skill_counts=counts,
                 llm_model=str(getattr(p.llm, "model", "")), llm_abstentions=getattr(p.llm, "abstentions", 0),
+                llm_errors=int(getattr(p.llm, "errors", 0) or 0), llm_last_error=str(getattr(p.llm, "last_error", "") or ""),
             )
             self.log.finish(result, world, reason)
             return result

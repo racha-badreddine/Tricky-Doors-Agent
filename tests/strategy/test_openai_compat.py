@@ -90,3 +90,72 @@ def test_b2_config_builds_and_logs_model(cfg_path):
 
     parts = build(load_config(cfg_path("eval_b2_ollama")))
     assert parts.llm.model == "qwen2.5:7b-instruct"
+
+
+class _Resp:
+    def __init__(self, body):
+        self.body = body
+
+    def read(self):
+        return self.body.encode()
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+
+def test_preflight_names_the_model_problem(monkeypatch):
+    import urllib.request
+
+    import pytest
+
+    from tricky_doors.strategy.llm_client import BudgetedLLM, OpenAICompatLLM
+
+    monkeypatch.setattr(urllib.request, "urlopen",
+                        lambda req, timeout: _Resp('{"data": [{"id": "qwen2.5:7b-instruct"}]}'))
+    assert "ready" in BudgetedLLM(OpenAICompatLLM(model="qwen2.5:7b-instruct")).preflight()
+    with pytest.raises(RuntimeError, match="ollama pull llama3.1:8b"):
+        OpenAICompatLLM(model="llama3.1:8b").preflight()
+
+    def down(req, timeout):
+        raise OSError("connection refused")
+
+    monkeypatch.setattr(urllib.request, "urlopen", down)
+    with pytest.raises(RuntimeError, match="not reachable"):
+        OpenAICompatLLM().preflight()
+
+
+def test_failed_calls_are_counted_for_the_report():
+    from tricky_doors.strategy.llm_client import BudgetedLLM, OpenAICompatLLM
+
+    def refuse(url, headers, payload, timeout):
+        raise ConnectionError("refused")
+
+    llm = BudgetedLLM(OpenAICompatLLM(transport=refuse, max_retries=0, retry_backoff=0))
+    assert llm.complete("hi") == ""
+    assert llm.errors == 1 and "refused" in llm.last_error
+
+
+def test_a_b2_run_checks_the_llm_before_it_starts():
+    from types import SimpleNamespace
+
+    from tricky_doors.app.main import preflight
+    from tricky_doors.strategy.llm_client import BudgetedLLM
+
+    class Down:
+        def preflight(self):
+            raise RuntimeError("LLM server http://localhost:11434/v1 not reachable")
+
+    class LLMRouter:
+        pass
+
+    class RuleRouter:
+        pass
+
+    def parts(router):
+        return SimpleNamespace(device=None, perceiver=None, llm=BudgetedLLM(Down()), router=router(), skills={})
+
+    assert preflight(parts(RuleRouter)) == []                       # B1: the LLM is not used, not checked
+    assert preflight(parts(LLMRouter)) == ["llm: LLM server http://localhost:11434/v1 not reachable"]

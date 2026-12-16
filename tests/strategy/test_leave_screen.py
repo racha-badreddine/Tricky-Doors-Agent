@@ -76,3 +76,9 @@ def test_leaving_ends_the_skill():
     done = Feedback(step=3, action=Action(kind=ActionKind.TAP, target="back"), scene_before="board",
                     scene_after="room", changed=True)
     assert s.check_termination(w, done) == Termination.DONE
+
+
+def test_status_tells_the_llm_router_how_close_the_limit_is():
+    s = LeaveScreenSkill(cap=10)
+    assert s.status(_board(n=3)) is None
+    assert s.status(_board(n=7)) == "7 actions on this screen without a new screen or item (leave_screen leaves at 10)"

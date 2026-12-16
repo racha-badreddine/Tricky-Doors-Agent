@@ -169,6 +169,26 @@ def rules_fired(acted: list[dict[str, Any]]) -> dict[str, Any]:
     }
 
 
+def llm_use(acted: list[dict[str, Any]], result: dict[str, Any], cfg: dict[str, Any]) -> dict[str, Any] | None:
+    """Was the LLM asked, and when not, why (16 Dec: never called, one skill was eligible at every choice)."""
+    router = (cfg.get("router") or {}).get("kind")
+    direct = sum(1 for r in acted if r.get("skill") == "llm_direct")
+    if router != "llm" and not direct:
+        return None
+    asked = [r for r in acted if _router_kind(r.get("why", "")) in ("llm", "llm abstained -> priority")]
+    choices = [r for r in acted if r.get("why") != "sticky"]
+    return {
+        "calls": result.get("llm_calls"), "errors": result.get("llm_errors"), "last_error": result.get("llm_last_error"),
+        "decisions_by_llm": sum(1 for r in asked if _router_kind(r.get("why", "")) == "llm"),
+        "abstained": sum(1 for r in asked if _router_kind(r.get("why", "")) != "llm"),
+        "choices": len(choices),
+        "one_option": sum(1 for r in choices if _router_kind(r.get("why", "")) == "only option"),
+        "stuck_recovery": sum(1 for r in choices if _router_kind(r.get("why", "")) == "stuck recovery"),
+        "llm_direct_actions": direct,
+        "picked": dict(Counter(r.get("skill") for r in asked if _router_kind(r.get("why", "")) == "llm")),
+    }
+
+
 def _fallback_result(acted: list[dict[str, Any]]) -> dict[str, Any]:
     """Outcome from steps.jsonl when result.json is missing or empty (the run was killed before saving)."""
     scenes = {s for r in acted for s in (_scene_of(r), (r.get("feedback") or {}).get("scene_after")) if s}
@@ -265,7 +285,8 @@ def summarize_run(run: dict[str, Any]) -> dict[str, Any]:
                   "router": (cfg.get("router") or {}).get("kind"), "llm_model": result.get("llm_model") or None,
                   "step_mode": meta.get("step_mode")},
         "outcome": {k: result.get(k) for k in ("solved", "solved_by", "end_reason", "steps", "taps", "scenes_seen",
-                                               "llm_calls", "llm_abstentions")},
+                                               "llm_calls", "llm_abstentions", "llm_errors", "llm_last_error")},
+        "llm": llm_use(acted, result, cfg),
         "time": time_info,
         "perception": {
             "frames": len(good_obs), "failed": len(failed_obs), "failures_by_cause": dict(failures),
@@ -412,6 +433,14 @@ def render(summary: dict[str, Any], lines: list[str]) -> str:
                f" - end: `{o.get('end_reason')}`")
     out.append(f"- steps {o.get('steps')}, taps {o.get('taps')}, scenes seen {o.get('scenes_seen')}, "
                f"LLM calls {o.get('llm_calls')} (abstained {o.get('llm_abstentions')})")
+    lm = s.get("llm")
+    if lm:
+        out.append(f"- LLM: {lm['calls']} calls, {lm['errors'] or 0} failed"
+                   + (f" (last: `{lm['last_error']}`)" if lm.get("last_error") else "")
+                   + f"; of {lm['choices']} skill choices: {lm['decisions_by_llm']} by the LLM {lm['picked'] or ''}, "
+                   f"{lm['abstained']} abstained, {lm['one_option']} had one option, "
+                   f"{lm['stuck_recovery']} stuck recovery"
+                   + (f"; llm_direct actions {lm['llm_direct_actions']}" if lm["llm_direct_actions"] else ""))
     out.append(f"- actions that changed the screen: {ef['changed']}/{ef['actions']}"
                + (f" ({ef['changed_rate']:.0%})" if ef["changed_rate"] is not None else ""))
 
