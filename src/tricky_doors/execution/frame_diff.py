@@ -39,6 +39,8 @@ DEFAULTS: dict[str, float] = {
     "inventory_x": (0.28, 0.72),   # the inventory strip, as a share of the width, inside the HUD band
     "min_blocks": 3,      # changed blocks needed to call it a change
     "max_animated": 0.15,  # more of the game area moving than this: the screen has not settled -> "changed"
+    "message_band": 0.06,  # top share of the screen where the game prints a line after a tap ("What an
+                           # impressive magic book."): counted apart, not a change (16 Dec phone run)
 }
 
 
@@ -50,11 +52,12 @@ class FrameChange:
     animated_blocks: int      # blocks ignored because they moved between the two "after" frames
     game_total: int = 0       # blocks in the game area
     unsettled: bool = False   # too much of the screen still moving (a transition): the "after" frame is not final
+    message_blocks: int = 0   # changed blocks in the top message band (the game's comment on the tap)
 
     def as_log(self) -> dict[str, Any]:
         return {"changed": self.changed, "game_blocks": self.game_blocks,
                 "inventory_blocks": self.inventory_blocks, "animated_blocks": self.animated_blocks,
-                "unsettled": self.unsettled}
+                "unsettled": self.unsettled, "message_blocks": self.message_blocks}
 
 
 def _image(frame: Any) -> Any:
@@ -123,6 +126,10 @@ def compare(before: Any, after: Any, after2: Any = None, **options: Any) -> Fram
     band = int(round(rows * (1 - float(opts["hud_band"]))))
     x1, x2 = (int(round(cols * f)) for f in opts["inventory_x"])
     real = changed & ~animated
+    top = int(round(rows * float(opts["message_band"])))
+    message = int(real[:top].sum())
+    real[:top] = False                                  # a message line is not a change of the scene
+    animated[:top] = False
     game = int(real[:band].sum())
     inventory = int(real[band:, x1:x2].sum())
     need = int(opts["min_blocks"])
@@ -131,7 +138,7 @@ def compare(before: Any, after: Any, after2: Any = None, **options: Any) -> Fram
     unsettled = int(animated[:band].sum()) > float(opts["max_animated"]) * max(1, animated[:band].size)
     return FrameChange(changed=game >= need or inventory >= need or unsettled, game_blocks=game,
                        inventory_blocks=inventory, animated_blocks=int(animated.sum()),
-                       game_total=int(animated[:band].size), unsettled=unsettled)
+                       game_total=int(animated[top:band].size), unsettled=unsettled, message_blocks=message)
 
 
 def looks_stable(before: Any, after: Any, max_share: float = 0.02, **options: Any) -> bool | None:
