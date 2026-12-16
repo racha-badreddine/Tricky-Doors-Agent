@@ -12,7 +12,9 @@ from tricky_doors.contracts.goals import Goal, GoalKind
 from tricky_doors.exploration.exits import exit_likelihood, likely_exit
 from tricky_doors.exploration.explore_skill import ExploreSkill
 from tricky_doors.exploration.hud import is_back
+from tricky_doors.exploration.puzzle_screen import unrecognized_puzzle
 from tricky_doors.exploration.scoring import candidates, object_groups, same_boxes, untried
+from tricky_doors.exploration.sweep import sweep_cells
 from tricky_doors.memory.world_model import WorldModel
 from tricky_doors.sim.replay import load_observation, replay_run
 
@@ -106,3 +108,27 @@ def test_the_replay_changes_only_where_a_second_box_was_tapped(cfg_path):
     # steps 2 and 3: the phone tapped other boxes of objects it had tapped already
     assert boxes[2] == boxes[3] == (577, 31, 820, 281)
     assert rr.same_count == 9
+
+
+# ---------------------------------------------------------------- the unrecognised board (issue #107)
+@pytest.mark.parametrize("ref", [f"obs_{i:04d}" for i in range(8, 18)])
+def test_every_frame_of_the_board_is_an_unrecognized_puzzle(ref):
+    world, scene = look(ref)
+    assert unrecognized_puzzle(world, scene)
+    assert sweep_cells(world, scene) == []
+
+
+@pytest.mark.parametrize("ref", ["obs_0001", "obs_0006", "obs_0007"])      # table, room, barrel
+def test_other_screens_are_not(ref):
+    world, scene = look(ref)
+    assert not unrecognized_puzzle(world, scene)
+
+
+@pytest.mark.parametrize("ref", ["obs_0008", "obs_0003"])                   # barrel, table
+def test_frames_of_the_15_dec_run_are_not(ref):
+    """obs_0003 is a table with a visible key; perception calls its book stand a "wooden puzzle piece"."""
+    world = WorldModel()
+    obs = load_observation(RUN.parent / "colab_perception-20261215-164855", ref)
+    world.update(observation=obs)
+    assert not unrecognized_puzzle(world, obs.scene_id)
+

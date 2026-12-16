@@ -89,6 +89,10 @@ DEFAULTS: dict[str, Any] = {
         "door", "gate", "hatch", "portal", "stairs", "ladder", "lock", "padlock", "keyhole", "keypad",
         "board", "chessboard", "puzzle", "panel", "mechanism",
     ],
+    # A puzzle screen perception did not report (exploration.puzzle_screen): words that name it, and words
+    # that mean a thing lying around ("puzzle piece") instead.
+    "unrecognized_puzzle_words": ["puzzle", "mechanism", "board", "chessboard", "panel"],
+    "unrecognized_puzzle_not_words": ["piece", "pieces"],
 }
 
 

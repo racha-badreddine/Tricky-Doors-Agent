@@ -48,6 +48,7 @@ from tricky_doors.memory.world_model import WorldModel
 
 from .boxes import screen_estimate
 from .hud import hud_hits, is_back, is_hud_control, strip_top
+from .puzzle_screen import unrecognized_puzzle
 from .scoring import explore_options, object_attempts, untried
 from .spatial import last_box
 
@@ -239,7 +240,12 @@ def sweep_cells(
     world: WorldModel, scene_id: str, options: Mapping[str, Any] | None = None,
     tapped_points: Iterable[Point] = (), inventory_points: Iterable[Point] = (), screen: tuple[int, int] | None = None,
 ) -> list[Cell]:
-    """The cells still worth a tap, in tap order (see ``sweep_grid`` for the arguments)."""
+    """The cells still worth a tap, in tap order (see ``sweep_grid`` for the arguments).
+
+    None on a puzzle screen perception did not recognise (``puzzle_screen``): grid taps cannot solve it.
+    """
+    if unrecognized_puzzle(world, scene_id, sweep_options(options), screen):
+        return []
     return [c for c in sweep_grid(world, scene_id, options, tapped_points, inventory_points, screen)
             if c.status == "open"]
 
