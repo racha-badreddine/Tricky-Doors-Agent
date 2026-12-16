@@ -183,3 +183,24 @@ def test_a_missed_pickup_is_looked_at_once_more(tmp_path, cfg_path):
 def test_no_second_look_when_the_strip_did_not_change(tmp_path, cfg_path):
     seen, steps, _ = _run(tmp_path, cfg_path, fast=True)
     assert not any("inventory_recheck" in s for s in steps)
+
+
+
+def test_a_settled_change_is_perceived_on_the_quick_screenshot(tmp_path, cfg_path):
+    """After the door opens, the fast path's second screenshot is final: perception gets it, no new shots."""
+    cfg = load_config(cfg_path("default"), {"run": {
+        "max_steps": 2, "fast_no_change": True, "fast_wait_s": 0, "fast_animation_gap_s": 0}})
+    parts = build(cfg)
+    parts.device = phone = Phone()
+    shots = []
+    original = phone.screenshot
+    phone.screenshot = lambda: shots.append(phone.screen) or original()
+    parts.perceiver = seen = CountingPerceiver(phone)
+    frames = []
+    inner = seen.observe
+    seen.observe = lambda frame, step: frames.append(frame) or inner(frame, step)
+    Agent(cfg, parts, recorder=None).run()
+    # start: stable_frame (2 shots); lamp: geometry + quick check (3), no change, no perception;
+    # door: geometry + quick check (3), changed and settled -> perception on the quick check's last shot
+    assert len(shots) == 8 and seen.calls == 2
+    assert frames[-1] == phone.screens["hall"]

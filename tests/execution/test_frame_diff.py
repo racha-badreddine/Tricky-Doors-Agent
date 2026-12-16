@@ -77,3 +77,33 @@ def test_hud_band_is_ignored_but_the_inventory_strip_counts():
 def test_unsupported_frames_give_none():
     assert compare({"scene": "a"}, {"scene": "a"}) is None             # simulator frames
     assert compare(_room(), Image.new("RGB", (1600, 720))) is None    # different sizes
+
+
+def test_looks_stable_tolerates_animated_scenery_but_not_a_transition():
+    from tricky_doors.execution.frame_diff import looks_stable
+
+    a = _room()
+    flicker = _paint(a, (400, 200, 520, 300), (20, 90, 200))          # a small animated patch (water, a flame)
+    assert looks_stable(a, flicker) is True
+    zoom = _paint(a, (0, 0, 2340, 880), (20, 20, 20))                 # most of the screen still changing
+    assert looks_stable(a, zoom) is False
+    assert looks_stable({"a": 1}, {"a": 1}) is None                     # simulator frames: unknown
+
+
+def test_stable_frame_stops_at_a_visually_stable_pair():
+    from tricky_doors.execution.capture import stable_frame
+
+    a = _room()
+    frames = [_png(_paint(a, (400, 200, 520, 300), c)) for c in [(20, 90, 200), (40, 140, 230), (20, 90, 200)] * 3]
+
+    class Animated:
+        def __init__(self):
+            self.shots = 0
+
+        def screenshot(self):
+            self.shots += 1
+            return frames[self.shots - 1]
+
+    dev = Animated()
+    stable_frame(dev)
+    assert dev.shots == 2                                               # was 5: the water never stops moving

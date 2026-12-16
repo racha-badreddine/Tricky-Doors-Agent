@@ -56,6 +56,7 @@ class Agent:
         self.judge = judge                        # asked "was the level solved?" when a run ends unsolved
         self._t0 = time.monotonic()
         self.last_frame = None                    # screenshot of the latest perceived observation
+        self._quick_frame = None                  # the fast path's last screenshot, when it showed a settled change
 
     def _share_frame(self, frame) -> tuple[int, int] | None:
         """Remember the perceived frame (fast path) and give it and its size to skills (e.g. sweep)."""
@@ -88,6 +89,7 @@ class Agent:
         caller perceives as usual). Costs two screenshots (~2-3 s on a phone) instead of a model call.
         """
         run = self.cfg.run
+        self._quick_frame = None
         if not run.fast_no_change or self.last_frame is None:
             return None
         try:
@@ -99,7 +101,9 @@ class Agent:
             second = self.p.device.screenshot()
         except Exception:  # noqa: BLE001 (a failed quick check just means: perceive normally)
             return None
-        return frame_diff.compare(self.last_frame, first, second)
+        change = frame_diff.compare(self.last_frame, first, second)
+        self._quick_frame = second if change is not None and change.changed and not change.unsettled else None
+        return change
 
     def _elapsed(self) -> float:
         return round(time.monotonic() - self._t0, 2)
@@ -123,7 +127,7 @@ class Agent:
         except Exception:  # noqa: BLE001 (an explanation must never break a run)
             return None
 
-    def _observe(self, step: int):
+    def _observe(self, step: int, frame_hint=None):
         """Screenshot + perception, retried on failure (ads, animations, adb hiccups, model abstentions).
 
         Each failure is logged with its error (and its screenshot when the recorder keeps frames).
@@ -135,7 +139,9 @@ class Agent:
         for attempt in range(1, retries + 1):
             frame, t0, capture_s = None, time.monotonic(), 0.0
             try:
-                frame = stable_frame(self.p.device)
+                # ``frame_hint``: a settled screenshot the fast path just took (saves 2-5 screenshots);
+                # retries always take fresh ones.
+                frame = frame_hint if (frame_hint is not None and attempt == 1) else stable_frame(self.p.device)
                 capture_s = time.monotonic() - t0
                 t0 = time.monotonic()
                 obs = self.p.perceiver.observe(frame, step)
@@ -249,8 +255,9 @@ class Agent:
                     quick = self._quick_check()
                     if quick is not None and not quick.changed:     # nothing moved: no model call
                         after = obs.model_copy(update={"step": step})
-                    else:
-                        after, observed_size = self._observe(step)
+                    else:                                           # changed and settled: perceive its frame
+                        after, observed_size = self._observe(step, frame_hint=self._quick_frame)
+                        self._quick_frame = None
                     recheck = None
                     if self._item_maybe_missed(quick, obs, after):   # the strip changed, no new item perceived
                         time.sleep(self.cfg.run.inventory_recheck_s)  # e.g. caught mid pick-up animation

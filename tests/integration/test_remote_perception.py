@@ -341,3 +341,11 @@ def test_url_from_the_environment_replaces_the_config(server, monkeypatch):
     with pytest.raises(RemotePerceptionError, match="TD_PERCEPTION_URL") as e:
         RemotePerceiver(url="https://CHANGE-ME.trycloudflare.com", token=TOKEN).preflight()
     assert e.value.fatal
+
+
+def test_health_command_prints_one_clear_line_when_unreachable(capsys):
+    from tricky_doors.perception.remote import main
+
+    assert main(["health", "--url", "https://does-not-exist-td-test.invalid"]) == 1
+    err = capsys.readouterr().err
+    assert err.startswith("not reachable:") and "Traceback" not in err
