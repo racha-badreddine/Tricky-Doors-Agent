@@ -56,6 +56,15 @@ def test_animated_areas_are_ignored():
     assert not c.changed and c.animated_blocks > 0
 
 
+def test_a_screen_still_in_transition_counts_as_changed():
+    """A zoom still running moves most of the screen between the two shots: we cannot tell, so perceive."""
+    a = _room()
+    mid = _paint(a, (0, 0, 2340, 880), (20, 20, 20))                  # most of the game area, still moving ...
+    later = _paint(a, (0, 0, 2340, 880), (60, 60, 60))
+    c = compare(a, mid, later)
+    assert c.changed and c.animated_blocks > 0
+
+
 def test_hud_band_is_ignored_but_the_inventory_strip_counts():
     a = _room()
     hint = _paint(a, (1850, 945, 1970, 1065), (255, 255, 0))          # the hint button glows: not a change

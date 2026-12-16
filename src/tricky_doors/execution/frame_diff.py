@@ -38,6 +38,7 @@ DEFAULTS: dict[str, float] = {
     "hud_band": 0.17,     # bottom share of the screen holding the HUD and the inventory strip
     "inventory_x": (0.28, 0.72),   # the inventory strip, as a share of the width, inside the HUD band
     "min_blocks": 3,      # changed blocks needed to call it a change
+    "max_animated": 0.15,  # more of the game area moving than this: the screen has not settled -> "changed"
 }
 
 
@@ -122,5 +123,8 @@ def compare(before: Any, after: Any, after2: Any = None, **options: Any) -> Fram
     game = int(real[:band].sum())
     inventory = int(real[band:, x1:x2].sum())
     need = int(opts["min_blocks"])
-    return FrameChange(changed=game >= need or inventory >= need, game_blocks=game, inventory_blocks=inventory,
-                       animated_blocks=int(animated.sum()))
+    # A transition still running (a zoom into a close-up) moves most of the screen between the two shots;
+    # masking it would hide the change itself. Water or flames move a few percent (15 Dec board: 3.6%).
+    unsettled = int(animated[:band].sum()) > float(opts["max_animated"]) * max(1, animated[:band].size)
+    return FrameChange(changed=game >= need or inventory >= need or unsettled, game_blocks=game,
+                       inventory_blocks=inventory, animated_blocks=int(animated.sum()))
