@@ -136,3 +136,50 @@ def test_sim_sweep_closeup_is_solved_with_the_sweep(cfg_path):
     finally:
         path.unlink()
     assert r.solved and r.skill_counts.get("sweep", 0) >= 1
+
+
+def _png_with_strip(colour, strip):
+    im = Image.new("RGB", (2340, 1080), colour)
+    im.paste(strip, (700, 920, 1600, 1060))                  # the inventory strip (bottom middle)
+    buf = BytesIO()
+    im.save(buf, format="PNG")
+    return buf.getvalue()
+
+
+def test_a_missed_pickup_is_looked_at_once_more(tmp_path, cfg_path):
+    """The strip changed after the tap, but the first perception shows no item (mid-animation): look again."""
+    from tricky_doors.contracts.observation import InventoryItem
+
+    cfg = load_config(cfg_path("default"), {"run": {
+        "max_steps": 1, "fast_no_change": True, "fast_wait_s": 0, "fast_animation_gap_s": 0,
+        "inventory_recheck_s": 0.01}})
+    parts = build(cfg)
+    parts.device = phone = Phone()
+    phone.screens = {"room": _png_with_strip((90, 60, 30), (40, 30, 20)),
+                     "taken": _png_with_strip((90, 60, 30), (230, 230, 230))}      # the key lands in the strip
+
+    def take(x, y):
+        phone.taps.append((x, y))
+        phone.screen = "taken"
+    phone.tap = take
+    looks = []
+
+    def observe(frame, step):
+        looks.append(frame == phone.screens["taken"])
+        late = looks.count(True) >= 2                                  # the second look sees the item
+        return Observation(step=step, scene_id="room",
+                           hotspots=[Hotspot(id="lamp", bbox=LAMP, kind="container", label="lamp")],
+                           inventory=[InventoryItem(id="key", xy=(800, 990))] if late else [])
+    parts.perceiver = type("P", (), {"observe": staticmethod(observe)})()
+    rec = RunRecorder(tmp_path / "run", cfg, save_frames=False)
+    Agent(cfg, parts, recorder=rec).run()
+    (step,) = [json.loads(x) for x in (rec.dir / "steps.jsonl").read_text().splitlines() if '"changed"' in x]
+    assert step["quick_check"]["inventory_blocks"] >= 3
+    assert step["inventory_recheck"] == {"items_before": [], "items_after": ["key"]}
+    assert step["feedback"]["gained_items"] == ["key"] and parts.world.inventory == ["key"]
+    assert looks == [False, True, True]                                # start, after the tap, once more
+
+
+def test_no_second_look_when_the_strip_did_not_change(tmp_path, cfg_path):
+    seen, steps, _ = _run(tmp_path, cfg_path, fast=True)
+    assert not any("inventory_recheck" in s for s in steps)

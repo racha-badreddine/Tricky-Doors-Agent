@@ -1,0 +1,36 @@
+# Final evaluation, real phone, B2: the LLM picks among the eligible skills (rules when it abstains).
+# Same phone, perception server and step budget as B0 / B1. Protocol: docs/evaluation-protocol.md.
+extends: default.yaml
+name: eval_phone_b2
+device:
+  kind: android
+  options:
+    _replace: true
+    serial: null
+    package: null
+    reset_mode: manual          # put the game back at the agreed start point before each run
+run: {max_steps: 120, perception_retries: 3, perception_retry_wait_s: 2.0, fast_no_change: true}
+plugins: [tricky_doors.perception.remote]
+perception:
+  kind: remote
+  options:
+    url: https://CHANGE-ME.trycloudflare.com   # or set TD_PERCEPTION_URL (token: TD_PERCEPTION_TOKEN)
+    token_env: TD_PERCEPTION_TOKEN
+    timeout: 300
+    reset_on_start: true
+    reconnect_s: 120
+    reconnect_wait_s: 5
+llm:
+  kind: openai_compat
+  call_budget: 200
+  options: {base_url: "http://localhost:11434/v1", model: "qwen2.5:7b-instruct", temperature: 0.0, max_tokens: 300}
+router:
+  kind: llm
+  skill_priority: [solve_puzzle, leave_puzzle, enter_code, plan_dependency, investigate, sweep, explore]
+  options: {prompt: rich, reasoning: true}
+skills:
+  investigate: {level_affinity: false}   # evaluation: generic item/target pairs only, no World 01 pairs
+  sweep:
+    sweep_grid: [8, 5]
+  explore:
+    unproductive_wait_untried: true

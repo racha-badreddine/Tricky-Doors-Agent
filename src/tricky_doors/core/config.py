@@ -76,6 +76,8 @@ class RunCfg(_Cfg):
     fast_no_change: bool = False
     fast_wait_s: float = 0.8                # wait after the action before the first screenshot
     fast_animation_gap_s: float = 0.3       # gap between the two screenshots (finds animated areas)
+    # The inventory strip changed but perception shows no new item: wait this long and look once more (0 = off).
+    inventory_recheck_s: float = 1.5
 
 
 class AppConfig(_Cfg):

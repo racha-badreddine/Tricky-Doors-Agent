@@ -9,6 +9,7 @@ Start with the [architecture](architecture.md); read the rest when you work on t
 | [coordinates.md](coordinates.md) | Pixel boxes, screen sizes and tap points (perception and execution) |
 | [adding-a-skill.md](adding-a-skill.md) | Writing a new skill |
 | [colab-perception.md](colab-perception.md) | Running perception on a Colab GPU while the phone stays on your PC |
+| [evaluation-protocol.md](evaluation-protocol.md) | The final B0 / B1 / B2 comparison on the phone: configs, runs, and the tables and charts for the report (`eval.aggregate`) |
 | [decisions/](decisions/README.md) | Choices that are hard to reverse: registries and config, where the agent runs |
 
 ## Exploration (Member 3)

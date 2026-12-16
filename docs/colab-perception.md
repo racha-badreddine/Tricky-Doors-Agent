@@ -55,7 +55,9 @@ from that checkout. Use matching client and server revisions to get both hotspot
   tap is recorded as "no change". Once every detected object in a close-up was tried, `sweep` taps Member 3's grid
   (`exploration/sweep.py`, 8x5 cells on the phone): the cells with the most detail first, each on its most
   detailed spot, to find objects perception missed. Then explore's leave-unproductive rule taps back. The report
-  shows how often perception was skipped.
+  shows how often perception was skipped. If the inventory strip changed but perception shows no new item (a
+  screenshot taken during the pick-up animation), the agent looks once more after `run.inventory_recheck_s`
+  (1.5 s); the step's log then has `inventory_recheck`.
 * **After the run** the run folder holds `report.md` (what worked, where the time went, loops, timeline) and
   `replay.html`, the decision viewer (`sim/replay.py`, see docs/exploration/replay.md): one section per step with
   the screenshot, a red box where the phone tapped and a green dashed box where exploration would tap now. It

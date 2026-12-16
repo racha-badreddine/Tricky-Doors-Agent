@@ -330,3 +330,14 @@ def test_colab_notebook_is_valid_and_its_paths_exist():
         if cell["cell_type"] == "code":           # every code cell is valid Python once Colab's ! and % lines are removed
             lines = [ln for ln in "".join(cell["source"]).splitlines() if not ln.lstrip().startswith(("!", "%"))]
             compile("\n".join(lines), "cell", "exec")
+
+
+def test_url_from_the_environment_replaces_the_config(server, monkeypatch):
+    _, url = server()
+    monkeypatch.setenv("TD_PERCEPTION_URL", url)
+    p = RemotePerceiver(url="https://CHANGE-ME.trycloudflare.com", token=TOKEN)
+    assert p.url == url and "perception server" in p.preflight()
+    monkeypatch.delenv("TD_PERCEPTION_URL")
+    with pytest.raises(RemotePerceptionError, match="TD_PERCEPTION_URL") as e:
+        RemotePerceiver(url="https://CHANGE-ME.trycloudflare.com", token=TOKEN).preflight()
+    assert e.value.fatal
