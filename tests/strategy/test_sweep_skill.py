@@ -108,3 +108,17 @@ def test_a_change_ends_the_sweep_and_the_stuck_counter_pauses():
 def test_bad_order_option():
     with pytest.raises(ValueError, match="order"):
         SweepSkill(SkillContext(), order="random")
+
+
+def test_status_tells_the_router_what_the_sweep_did_here():
+    w = _world()
+    _tap_all(w)
+    s = _skill(max_taps=2)
+    assert s.status(w) is None                              # never swept here
+    s.propose(w, GOAL)
+    assert s.status(w).startswith("sweep in progress here: 1 grid taps changed nothing")
+    s.propose(w, GOAL)
+    assert s.status(w) == "this screen was swept: 2 grid taps, nothing changed"
+    tap = Action(kind=ActionKind.TAP, xy=(1, 1))
+    s.check_termination(w, Feedback(step=3, action=tap, scene_before="closeup", scene_after="closeup", changed=True))
+    assert s.status(w) == "the sweep found something on this screen (2 grid taps)"

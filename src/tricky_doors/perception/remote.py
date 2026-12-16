@@ -23,6 +23,7 @@ from tricky_doors.core.registries import PERCEIVERS
 log = logging.getLogger(__name__)
 
 TOKEN_ENV = "TD_PERCEPTION_TOKEN"
+URL_ENV = "TD_PERCEPTION_URL"         # when set, it replaces the config's url (one place per Colab session)
 MAX_BODY = 30 * 1024 * 1024          # a phone screenshot is a few MB at most
 
 
@@ -203,9 +204,9 @@ class RemotePerceiver:
     def __init__(
         self, url: str = "http://127.0.0.1:8765", token: str = "", token_env: str = TOKEN_ENV,
         timeout: float = 300.0, reset_on_start: bool = True, reconnect_s: float = 120.0,
-        reconnect_wait_s: float = 5.0, **_: Any,
+        reconnect_wait_s: float = 5.0, url_env: str = URL_ENV, **_: Any,
     ) -> None:
-        self.url = url.rstrip("/")
+        self.url = (os.environ.get(url_env) or url).rstrip("/")
         self.token = token or os.environ.get(token_env, "")
         self.timeout, self.reset_on_start = timeout, reset_on_start
         # When the server is unreachable, keep checking /health for up to reconnect_s seconds (waits
@@ -301,6 +302,9 @@ class RemotePerceiver:
         if not self.token:
             raise RemotePerceptionError(f"no token: set the {TOKEN_ENV} environment variable (printed by the server)",
                                         fatal=True)
+        if "CHANGE-ME" in self.url:
+            raise RemotePerceptionError(f"no server url: set the {URL_ENV} environment variable to the tunnel URL "
+                                        "(printed by the server), or url: in the config", fatal=True)
         info = self._request("GET", "/health", timeout=min(self.timeout, 15.0))
         return (f"perception server {self.url}: {info.get('perceiver', '?')}, up {info.get('uptime_s', '?')} s, "
                 f"{info.get('requests', 0)} frames so far")

@@ -21,6 +21,8 @@ from tricky_doors.strategy.goal_manager import GoalManager
 from tricky_doors.strategy.recovery import StuckDetector
 from tricky_doors.strategy.router import NoEligibleSkill
 
+SCENE_CHANGE_BLOCKS = 300     # changed game-area blocks above this = a new screen (15 Dec: 550-1930; a key: ~10)
+
 
 class PerceptionGaveUp(RuntimeError):
     """Screenshot or perception failed ``perception_retries`` times in a row; the run ends cleanly."""
@@ -63,6 +65,21 @@ class Agent:
             skill.ctx.extras["frame_size"] = size
             skill.ctx.extras["frame"] = frame
         return size
+
+    def _item_maybe_missed(self, quick, before, after) -> bool:
+        """The fast path saw the inventory strip change, but perception reports no new item (once per step).
+
+        On the phone an item flies into the strip after a pick-up; a screenshot taken during that animation
+        can show neither the item in the scene nor in the strip. Losing the first item would hide the whole
+        item path (investigate, goals), so the agent looks once more (``run.inventory_recheck_s``, 0 = off).
+        """
+        if quick is None or self.cfg.run.inventory_recheck_s <= 0:
+            return False
+        if quick.inventory_blocks < frame_diff.DEFAULTS["min_blocks"]:
+            return False
+        if after.scene_id != before.scene_id or quick.game_blocks > SCENE_CHANGE_BLOCKS:
+            return False                       # a new screen repaints the strip too (15 Dec: 15-39 strip blocks)
+        return {i.id for i in after.inventory} <= {i.id for i in before.inventory}
 
     def _quick_check(self):
         """Fast path (``run.fast_no_change``): two quick screenshots compared with the last perceived one.
@@ -234,6 +251,13 @@ class Agent:
                         after = obs.model_copy(update={"step": step})
                     else:
                         after, observed_size = self._observe(step)
+                    recheck = None
+                    if self._item_maybe_missed(quick, obs, after):   # the strip changed, no new item perceived
+                        time.sleep(self.cfg.run.inventory_recheck_s)  # e.g. caught mid pick-up animation
+                        again, size_again = self._observe(step)
+                        recheck = {"items_before": [i.id for i in after.inventory],
+                                   "items_after": [i.id for i in again.inventory]}
+                        after, observed_size = again, size_again
                     perceive_s = round(time.monotonic() - t_see, 3)
                     fb = build_feedback(step, action, obs, after)
                     world.update(observation=after, feedback=fb)
@@ -256,6 +280,7 @@ class Agent:
                         inventory=world.inventory, stuck_for=self.stuck._since,
                         timing={"decide_s": decide_s, "act_s": act_s, "perceive_s": perceive_s},
                         **({"quick_check": quick.as_log()} if quick is not None else {}),
+                        **({"inventory_recheck": recheck} if recheck is not None else {}),
                     )
                     if fb.scene_after != fb.scene_before or fb.gained_items:
                         event = Event.NEW_INFO

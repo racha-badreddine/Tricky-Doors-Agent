@@ -311,6 +311,9 @@ def render(summary: dict[str, Any], lines: list[str]) -> str:
     st = s["setup"]
     out.append("Setup: " + ", ".join(f"{k}={v}" for k, v in st.items() if v not in (None, "")))
 
+    if s.get("replay"):
+        out.append(f"Decision viewer: [{s['replay']}]({s['replay']}), open it inside this folder (red box: what was "
+                   "tapped; green dashed box: what exploration proposes now)")
     out.append("\n## Outcome")
     out.append(f"- solved: **{o.get('solved')}** {('(' + o['solved_by'] + ')') if o.get('solved_by') else ''}"
                f" - end: `{o.get('end_reason')}`")
@@ -410,6 +413,8 @@ def compare(summaries: list[dict[str, Any]]) -> str:
 def report(run_dir: str | Path, write: bool = True) -> tuple[dict[str, Any], str]:
     run = load_run(run_dir)
     summary = summarize_run(run)
+    if (run["dir"] / "replay.html").is_file():
+        summary["replay"] = "replay.html"
     text = render(summary, timeline(run))
     if write:
         (run["dir"] / "report.md").write_text(text, encoding="utf-8")

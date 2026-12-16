@@ -86,3 +86,20 @@ def test_an_object_that_just_worked_is_not_listed():
     assert memory_view.no_effect(w) == []
     assert memory_view.actions_without_progress(w) == 0
     assert "no effect" not in memory_view.render(w, GOAL)
+
+
+def test_screen_in_words_and_screens_left_without_progress():
+    w = _world()                                            # ROOM has a back control: a close-up
+    assert "This screen: a close-up with chest, window" in memory_view.render(w, GOAL)
+    for step, target in enumerate(["hotspot_a1b2", "hotspot_c3d4", "hotspot_e5f6", "hotspot_a1b2"], 1):
+        _tap(w, step, target)                               # four taps, nothing happens
+    w.update(feedback=Feedback(step=5, action=Action(kind=ActionKind.TAP, target="hotspot_back"),
+                               scene_before="scene_9f8e7d_0001", scene_after="scene_9f8e7d_0002", changed=True))
+    w.update(observation=Observation(step=5, scene_id="scene_9f8e7d_0002",
+                                     hotspots=[Hotspot(id="hotspot_door", bbox=(10, 10, 300, 600), kind="door",
+                                                       label="door")]))
+    view = memory_view.render(w, GOAL)
+    assert "This screen: a room with door" in view
+    assert ("Screens left after taps without progress (nothing new there until an item is gained): "
+            "a close-up with chest, window") in view
+    assert "hotspot_" not in view

@@ -25,7 +25,26 @@ def test_cli_run_records_meta_details_and_a_report(tmp_path, cfg_path, monkeypat
     summary = json.loads((run_dir / "summary.json").read_text())
     assert summary["outcome"]["solved"] is True and summary["note"] == "baseline before fix"
     assert summary["progress"]["items_gained"] or summary["progress"]["scene_changes"]
-    assert (run_dir / "report.md").read_text().startswith(f"# Run {run_dir.name}")
+    report_md = (run_dir / "report.md").read_text()
+    assert report_md.startswith(f"# Run {run_dir.name}")
+    page = (run_dir / "replay.html").read_text(encoding="utf-8")              # decision viewer, next to the logs
+    assert page.startswith("<!DOCTYPE html>") and page.count("<section ") == len(acted)
+    assert "Decision viewer: [replay.html](replay.html)" in report_md
+
+
+def test_a_failing_decision_viewer_does_not_break_the_run(tmp_path, cfg_path, monkeypatch, capsys):
+    from tricky_doors.app.main import main as cli
+
+    def boom(*a, **k):
+        raise RuntimeError("viewer broke")
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr("tricky_doors.sim.replay.replay_run", boom)
+    assert cli(["--config", cfg_path("default"), "--run"]) == 0
+    out = capsys.readouterr().out
+    assert "decision viewer failed: viewer broke" in out and "report:" in out
+    (run_dir,) = (tmp_path / "runs").iterdir()
+    assert (run_dir / "report.md").exists() and not (run_dir / "replay.html").exists()
 
 
 def _fake_run(tmp_path, name="run"):
