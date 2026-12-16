@@ -20,7 +20,9 @@ PERCEPTION = FIXTURES / "colab_perception-20261215-164855"
 # These changes are intended; a new difference means an exploration rule changed a phone decision.
 #   back:          leave-unproductive (#88): 4+ taps in the screen without progress -> tap back
 #   wooden barrel: pickup-words (#94): a 15 px "key" box gets no item prior; the barrel opened the lock on the phone
-B2_CHANGED = {7: "back"}
+#   back (step 3): background boxes (#92): the "blue-tiled floor" (69% of the screen, kind unknown) is not an
+#                  object; nothing else is untried on the board, so explore leaves it
+B2_CHANGED = {3: "back", 7: "back"}
 PERCEPTION_CHANGED = {6: "back", 7: "back", 9: "wooden barrel"}
 
 
@@ -52,6 +54,7 @@ def test_b2_run_differs_from_the_phone_only_where_a_rule_changed(b2_replay):
     assert _changed(rr) == B2_CHANGED and rr.same_count == 14 - len(B2_CHANGED)
     assert all(s.proposal_target == s.phone_target and s.proposal_kind == "tap" for s in rr.steps if s.same)
     assert "without progress" in rr.steps[6].rationale                       # step 7: the leave rule
+    assert rr.steps[2].phone_label == "blue-tiled floor"                       # step 3: the floor, now dropped
     assert [s.phone_label for s in rr.steps][:3] == ["chest", "wooden barrel", "blue-tiled floor"]
 
 

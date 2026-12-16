@@ -131,7 +131,8 @@ def test_a_re_id_d_or_vanished_object_still_covers_its_cell():
 
 def test_a_big_tried_box_covers_only_the_cell_holding_its_centre():
     desk = (200, 100, 2000, 900)                            # centre (1100, 500) lies in the cell at (968, 591)
-    w = closeup(hs("desk", bbox=desk))
+    # kind "container": an "unknown" box this large (57% of the screen) is dropped by the box rules (#92)
+    w = closeup(hs("desk", kind="container", bbox=desk))
     assert by_xy(sweep_grid(w, "c"))[(581, 354)].status == "detected"            # untried: explore's job
     tap(w, 1, "desk", "c")
     cells = sweep_grid(w, "c")

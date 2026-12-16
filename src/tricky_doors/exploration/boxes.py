@@ -10,7 +10,10 @@ b. Near full screen: the box covers more than ``max_box_area`` of the estimated 
 c. Background: a box that holds the centres of at least ``background_min_contained`` other boxes, and of
    at least ``background_contained_share`` of all the other boxes, is a floor, a wall or a table top, not
    an object. It needs no screen estimate. The "other boxes" leave out HUD controls (they overlay
-   everything and say nothing about a box), tiny boxes and boxes that are too large.
+   everything and say nothing about a box), tiny boxes and boxes that are too large. Only a box without a
+   label or labelled as a surface (``background_labels``: floor, wall, tiles...) can be a background: on the
+   phone a "wooden barrel" holding rivet boxes was the chest whose tap opened the lock puzzle, and a
+   "table" in a room overview opens its close-up.
 
 ``Observation`` carries no screen size, so the screen is estimated from the other hotspots of the
 frame. Coordinates are pixels of the full screenshot (``docs/coordinates.md``), so the screen starts
@@ -25,6 +28,7 @@ Back and ui controls are never removed by either rule (back is needed for naviga
 
 from __future__ import annotations
 
+import re
 from collections.abc import Mapping, Sequence
 from typing import Any
 
@@ -40,6 +44,9 @@ BOX_DEFAULTS: dict[str, Any] = {
     "screen_min_controls": 2,   # HUD controls needed to trust the screen estimate; fewer: rule (b) is off
     "background_min_contained": 3,      # rule (c): other boxes whose centre lies inside the box, at least
     "background_contained_share": 0.5,  # rule (c): ... and at least this share of all the other boxes
+    # rule (c) only for boxes without a label or labelled with one of these words (objects hold boxes too)
+    "background_labels": ["floor", "wall", "walls", "ceiling", "ground", "tile", "tiles", "tiled",
+                          "background", "scenery", "room", "carpet", "rug"],
 }
 
 
@@ -90,6 +97,9 @@ def is_background(
 
     ``pool`` is ``object_boxes(hotspots, opts)`` when the caller has it already (it is the costly part).
     """
+    if h.label and not set(re.split(r"[^a-z]+", h.label.casefold())) & {
+            str(w).casefold() for w in opts["background_labels"]}:
+        return False                                       # a named object (barrel, chest, table) holds boxes too
     others = [o for o in (object_boxes(hotspots, opts) if pool is None else pool) if o is not h]
     inside = sum(_centre_in(o, h) for o in others)
     return (inside >= int(opts["background_min_contained"])
