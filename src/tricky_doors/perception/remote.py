@@ -345,7 +345,15 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd == "serve":
         serve(args.config, args.host, args.port, args.token, args.warmup)
         return 0
-    print(json.dumps(RemotePerceiver(url=args.url).health(), indent=2))
+    try:
+        health = RemotePerceiver(url=args.url, url_env="").health()     # exactly the --url given
+    except RemotePerceptionError as e:
+        hint = ("the tunnel address does not resolve (yet): wait a minute, check that cell 5 is still running "
+                "and that the URL is the current one; or try another DNS / network"
+                if "getaddrinfo" in str(e) or "Name or service" in str(e) else "is the server running?")
+        print(f"not reachable: {e}\n  -> {hint}", file=sys.stderr)
+        return 1
+    print(json.dumps(health, indent=2))
     return 0
 
 

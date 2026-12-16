@@ -48,10 +48,13 @@ class FrameChange:
     game_blocks: int          # changed blocks in the game area
     inventory_blocks: int     # changed blocks in the inventory strip
     animated_blocks: int      # blocks ignored because they moved between the two "after" frames
+    game_total: int = 0       # blocks in the game area
+    unsettled: bool = False   # too much of the screen still moving (a transition): the "after" frame is not final
 
     def as_log(self) -> dict[str, Any]:
         return {"changed": self.changed, "game_blocks": self.game_blocks,
-                "inventory_blocks": self.inventory_blocks, "animated_blocks": self.animated_blocks}
+                "inventory_blocks": self.inventory_blocks, "animated_blocks": self.animated_blocks,
+                "unsettled": self.unsettled}
 
 
 def _image(frame: Any) -> Any:
@@ -127,4 +130,14 @@ def compare(before: Any, after: Any, after2: Any = None, **options: Any) -> Fram
     # masking it would hide the change itself. Water or flames move a few percent (15 Dec board: 3.6%).
     unsettled = int(animated[:band].sum()) > float(opts["max_animated"]) * max(1, animated[:band].size)
     return FrameChange(changed=game >= need or inventory >= need or unsettled, game_blocks=game,
-                       inventory_blocks=inventory, animated_blocks=int(animated.sum()))
+                       inventory_blocks=inventory, animated_blocks=int(animated.sum()),
+                       game_total=int(animated[:band].size), unsettled=unsettled)
+
+
+def looks_stable(before: Any, after: Any, max_share: float = 0.02, **options: Any) -> bool | None:
+    """Two consecutive screenshots show the same screen: at most ``max_share`` of the game area changed
+    (water, flames, a blinking light), not a transition. None when the frames cannot be compared."""
+    c = compare(before, after, **options)
+    if c is None:
+        return None
+    return c.game_blocks <= max(int(DEFAULTS["min_blocks"]), max_share * max(1, c.game_total))
