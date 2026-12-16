@@ -29,6 +29,7 @@ from .tables import (
     OpenPuzzle,
     PlanFact,
     PlanningState,
+    ProvisionalItem,
     PuzzleOutcome,
     SceneRecord,
     WorldState,
@@ -40,6 +41,9 @@ if TYPE_CHECKING:
 MAX_CONTRADICTIONS = 50      # history kept in WorldState; older ones are dropped
 PUZZLE_SOLVED_FRAMES = 2     # observations in a row without the puzzle, in its scene, before it counts as solved
 TRANSITION_CONFIRMATIONS = 2  # a transition must be seen this often before a different one is a contradiction
+# An attempt's box overlapping a hotspot this much was made on that object. Live runs (15 Dec): a
+# re-detected object overlaps its old box >= 0.94 (often under another label); different objects <= 0.56.
+REGION_IOU = 0.7
 # Board moves: how solve_puzzle acts (raw-xy taps, see execution/solve_skill.py). Hotspot taps carry a target.
 _BOARD_MOVES = (ActionKind.TAP, ActionKind.SWIPE, ActionKind.WAIT)
 
@@ -170,12 +174,43 @@ class WorldModel:
             else:
                 hist.recent = [*hist.recent, h.bbox][-BOX_HISTORY:]
                 hist.seen = [*hist.seen, s.clock][-BOX_HISTORY:]
-        s.inventory = [i.id for i in obs.inventory]
+        self._apply_inventory([i.id for i in obs.inventory])
         s.puzzle_kind = obs.puzzle_kind
         s.puzzle_state = obs.puzzle_state
         for text in obs.texts:
             if not any(c.text == text and c.scene_id == obs.scene_id for c in s.clues):
                 s.clues.append(Clue(step=obs.step, scene_id=obs.scene_id, text=text))
+
+    def _apply_inventory(self, listed: list[str]) -> None:
+        """Inventory = what perception lists, plus provisional items it does not list (yet).
+
+        A provisional item is settled when perception lists it under its own name, or replaced by
+        the first item perception lists that it has never listed before in this episode.
+        """
+        s = self.state
+        pending = {p.id for p in s.provisional_items}
+        new = [i for i in listed if i not in s.items_seen and i not in pending]
+        kept = []
+        for p in s.provisional_items:
+            if p.id in listed:
+                continue
+            if new:
+                self._rename_item(p.id, new.pop(0))
+                continue
+            kept.append(p)
+        s.provisional_items = kept
+        s.items_seen = [*s.items_seen, *(i for i in listed if i not in s.items_seen)]
+        s.inventory = [*listed, *(p.id for p in kept if p.id not in listed)]
+
+    def _rename_item(self, old: str, new: str) -> None:
+        """A provisional item turned out to be ``new``: what memory learned about it carries over."""
+        s = self.state
+        for key, f in list(s.facts.items()):
+            if f.value == old:
+                s.facts[key] = f.model_copy(update={"value": new, "evidence": f"{f.evidence}; {old} is {new}"})
+        for a in s.attempts:
+            if a.item == old:
+                a.item = new
 
     def _apply_feedback(self, fb: Feedback) -> str | None:
         """Record the attempt and what it proved; returns its outcome (None for executor errors)."""
@@ -210,8 +245,15 @@ class WorldModel:
                 item=fb.action.item,
                 outcome=outcome,
                 context=ids.context_sig(inv_before, hs.state if hs else None),
+                box=tuple(hs.bbox) if hs else None,
             )
         )
+        known = {p.id for p in s.provisional_items}
+        s.provisional_items = [p for p in s.provisional_items if p.id not in fb.lost_items]
+        for item in fb.gained_items:
+            if item not in s.inventory and item not in known:
+                s.provisional_items.append(ProvisionalItem(id=item, step=fb.step, scene_id=fb.scene_before,
+                                                           source=key))
         if fb.action.target and fb.changed and rec and (hist := rec.boxes.get(target)) and hist.recent:
             hist.verified, hist.verified_step = hist.recent[-1], fb.step
 
@@ -313,6 +355,7 @@ class WorldModel:
         s = self.state
         s.attempts, s.opened, s.inventory = [], [], []
         s.solved_puzzles, s.puzzle_outcomes, s.open_puzzle = [], [], None
+        s.provisional_items, s.items_seen = [], []
         s.step, s.puzzle_kind, s.puzzle_state, s.scene_id = 0, None, None, None
         for rec in s.scenes.values():
             rec.visits = 0
@@ -347,13 +390,67 @@ class WorldModel:
         return any(a.item is None for a in self.attempts_on(scene_id, target))
 
     def untried_hotspots(self, scene_id: str | None = None) -> list[Hotspot]:
+        """Visible hotspots not tapped yet, under any id (see ``attempts_at``)."""
         sid = scene_id or self.state.scene_id or ""
-        return [h for h in self.hotspots(sid) if not self.was_tapped(sid, h.id)]
+        return [h for h in self.hotspots(sid) if not self.tapped_at(h, sid)]
+
+    def attempts_at(self, hotspot: Hotspot, scene_id: str | None = None,
+                    min_iou: float = REGION_IOU) -> list[Attempt]:
+        """Attempts on the object ``hotspot`` shows, by place as well as by id; oldest first.
+
+        Perception may re-detect an object under a new id and a new label. An attempt made under
+        another id still counts when the box it was made on overlaps ``hotspot`` (IoU >= ``min_iou``),
+        no other visible hotspot overlaps that box more, and its own id is not on screen as a
+        different object. Labels are ignored: the place is what was tried.
+        """
+        sid = scene_id or self.state.scene_id or ""
+        others = [v for v in self.hotspots(sid) if v.id != hotspot.id]
+        other_ids = {v.id for v in others}
+        out = []
+        for a in self.state.attempts:
+            if a.scene_id != sid:
+                continue
+            if a.target == hotspot.id:
+                out.append(a)
+                continue
+            if a.box is None or a.target in other_ids:
+                continue
+            score = rules.iou(a.box, hotspot.bbox)
+            if score >= min_iou and all(rules.iou(a.box, v.bbox) <= score for v in others):
+                out.append(a)
+        return out
+
+    def tapped_at(self, hotspot: Hotspot, scene_id: str | None = None, min_iou: float = REGION_IOU) -> bool:
+        """Was the place ``hotspot`` occupies tapped already (plain tap, any id or label)?"""
+        return any(a.item is None for a in self.attempts_at(hotspot, scene_id, min_iou))
+
+    def no_effect_streak(self, scene_id: str | None = None) -> int:
+        """Actions in a row, most recent last, in a scene that changed nothing (outcome ``no_change``).
+
+        Any effect there (a change, an item, leaving the scene) ends the streak; executor errors are
+        not attempts and do not count. Exploration can use it to decide to leave a scene.
+        """
+        sid = scene_id or self.state.scene_id or ""
+        n = 0
+        for a in reversed(self.state.attempts):
+            if a.scene_id != sid:
+                continue
+            if a.outcome != "no_change":
+                break
+            n += 1
+        return n
+
+    def provisional_items(self) -> list[ProvisionalItem]:
+        """Gained items perception does not list yet; they are part of ``inventory`` meanwhile."""
+        return [p.model_copy() for p in self.state.provisional_items]
 
     def pair_retry_allowed(self, item: str, hotspot: Hotspot, scene_id: str | None = None) -> bool:
+        """May ``item`` be used on ``hotspot`` (again)? Not if it was, in the same context, on this
+        object under any id (see ``attempts_at``)."""
         sid = scene_id or self.state.scene_id or ""
         ctx = ids.context_sig(self.state.inventory, hotspot.state)
-        return rules.retry_allowed(self.state.attempts, sid, hotspot.id, item, ctx)
+        same = [a.model_copy(update={"target": hotspot.id}) for a in self.attempts_at(hotspot, sid)]
+        return rules.retry_allowed(same, sid, hotspot.id, item, ctx)
 
     def transition(self, scene_id: str, hotspot_id: str) -> str | None:
         return self.state.transitions.get(ids.target_key(scene_id, hotspot_id))
