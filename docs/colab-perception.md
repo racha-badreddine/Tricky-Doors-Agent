@@ -56,6 +56,11 @@ from that checkout. Use matching client and server revisions to get both hotspot
   (`exploration/sweep.py`, 8x5 cells on the phone): the cells with the most detail first, each on its most
   detailed spot, to find objects perception missed. Then explore's leave-unproductive rule taps back. The report
   shows how often perception was skipped.
+* **After the run** the run folder holds `report.md` (what worked, where the time went, loops, timeline) and
+  `replay.html`, the decision viewer (`sim/replay.py`, see docs/exploration/replay.md): one section per step with
+  the screenshot, a red box where the phone tapped and a green dashed box where exploration would tap now. It
+  links the screenshots by relative path: open it inside the run folder, or copy the whole folder (e.g. for a
+  presentation). Steps chosen by other skills (investigate, sweep) also show what explore would have done.
 * **Disconnects**: if the server is unreachable (network error, Cloudflare 52x such as 530 when Colab or the tunnel
   drops), the agent keeps checking `/health` for up to `reconnect_s` seconds (default 120) and then sends the same
   screenshot again; the hotspot history is re-sent, so ids survive a server restart. If cell 5 was re-run, the tunnel
