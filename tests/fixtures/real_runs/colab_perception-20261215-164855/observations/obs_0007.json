@@ -1,0 +1,420 @@
+{
+  "id": "obs_0007",
+  "perception_seconds": 64.1492,
+  "step": 7,
+  "t": 606.02,
+  "attempt": 1,
+  "capture_seconds": 33.741,
+  "server_seconds": 44.222,
+  "prediction_reuse": {
+    "outcome": "disabled",
+    "reason": "disabled",
+    "check_seconds": 2.690000201255316e-06,
+    "pipeline_seconds": 43.98596108999982,
+    "observation_seconds": 44.22204363699984
+  },
+  "inference": {
+    "path": "qwen_dino",
+    "qwen_seconds": 34.206376784999975,
+    "dino_seconds": 9.702910478000376,
+    "generic_dino_seconds": 0.0,
+    "reason": "baseline_mode"
+  },
+  "frame": "frames/obs_0007.png",
+  "observation": {
+    "step": 7,
+    "scene_id": "scene_11b5d6e8f50648609d9593bd0f9e7f91_0002",
+    "hotspots": [
+      {
+        "id": "hotspot_b642a7d863372a9cb414b3ff",
+        "bbox": [
+          1686,
+          567,
+          2155,
+          930
+        ],
+        "kind": "container",
+        "label": "chest",
+        "state": null
+      },
+      {
+        "id": "hotspot_28f9850e49be4b270d4698e2",
+        "bbox": [
+          555,
+          107,
+          729,
+          409
+        ],
+        "kind": "unknown",
+        "label": "window",
+        "state": null
+      },
+      {
+        "id": "hotspot_27759a52fc67e7aa2e30e6f4",
+        "bbox": [
+          1067,
+          255,
+          1595,
+          688
+        ],
+        "kind": "unknown",
+        "label": "stone fireplace",
+        "state": null
+      },
+      {
+        "id": "hotspot_a341f86d8636f632df53408a",
+        "bbox": [
+          496,
+          396,
+          971,
+          698
+        ],
+        "kind": "unknown",
+        "label": "table",
+        "state": null
+      },
+      {
+        "id": "hotspot_9c7afde2f450d599dedce684",
+        "bbox": [
+          5,
+          5,
+          527,
+          833
+        ],
+        "kind": "unknown",
+        "label": "cabinet with shelves",
+        "state": null
+      },
+      {
+        "id": "hotspot_edc796e24bad2069145106f0",
+        "bbox": [
+          0,
+          275,
+          36,
+          356
+        ],
+        "kind": "unknown",
+        "label": "small bottle on shelf",
+        "state": null
+      },
+      {
+        "id": "hotspot_0fb272b4575a94ac213da510",
+        "bbox": [
+          2059,
+          405,
+          2215,
+          989
+        ],
+        "kind": "unknown",
+        "label": "broom",
+        "state": null
+      },
+      {
+        "id": "hotspot_0948398397353ebc641109b5",
+        "bbox": [
+          1738,
+          391,
+          1828,
+          469
+        ],
+        "kind": "unknown",
+        "label": "small cup on table",
+        "state": null
+      },
+      {
+        "id": "hotspot_a188377c1a07807a357f08ac",
+        "bbox": [
+          380,
+          384,
+          416,
+          430
+        ],
+        "kind": "unknown",
+        "label": "small bottle on shelf",
+        "state": null
+      },
+      {
+        "id": "hotspot_84db5fbd0e1f76c2e1824751",
+        "bbox": [
+          46,
+          272,
+          82,
+          352
+        ],
+        "kind": "unknown",
+        "label": "small bottle on shelf",
+        "state": null
+      },
+      {
+        "id": "hotspot_8399fc5ea55621c63b4e91cd",
+        "bbox": [
+          2102,
+          943,
+          2227,
+          1066
+        ],
+        "kind": "unknown",
+        "label": "small cup on table",
+        "state": null
+      },
+      {
+        "id": "hotspot_fdaf81d3196b6677d590ceea",
+        "bbox": [
+          326,
+          0,
+          371,
+          88
+        ],
+        "kind": "unknown",
+        "label": "small bottle on shelf",
+        "state": null
+      },
+      {
+        "id": "hotspot_fbb65f10d289e501d8c08dae",
+        "bbox": [
+          135,
+          432,
+          200,
+          482
+        ],
+        "kind": "unknown",
+        "label": "small cup on table",
+        "state": null
+      },
+      {
+        "id": "hotspot_797ce04f017719d4341f7c96",
+        "bbox": [
+          253,
+          0,
+          311,
+          86
+        ],
+        "kind": "unknown",
+        "label": "small bottle on shelf",
+        "state": null
+      },
+      {
+        "id": "hotspot_5ebd0d3e8e933eb3dfbe7b73",
+        "bbox": [
+          371,
+          101,
+          419,
+          192
+        ],
+        "kind": "unknown",
+        "label": "small bottle on shelf",
+        "state": null
+      },
+      {
+        "id": "hotspot_31acd9ff48620a8e3ae00334",
+        "bbox": [
+          360,
+          0,
+          410,
+          90
+        ],
+        "kind": "unknown",
+        "label": "small bottle on shelf",
+        "state": null
+      },
+      {
+        "id": "hotspot_5273ac6629bbe1d5401c3062",
+        "bbox": [
+          207,
+          0,
+          259,
+          84
+        ],
+        "kind": "unknown",
+        "label": "small bottle on shelf",
+        "state": null
+      },
+      {
+        "id": "hotspot_2f2f14a0731478c4aa84cd53",
+        "bbox": [
+          335,
+          100,
+          383,
+          193
+        ],
+        "kind": "unknown",
+        "label": "small bottle on shelf",
+        "state": null
+      },
+      {
+        "id": "hotspot_f8c7f41dd877443ac9992fe7",
+        "bbox": [
+          2010,
+          166,
+          2128,
+          445
+        ],
+        "kind": "unknown",
+        "label": "mask hanging on wall",
+        "state": null
+      },
+      {
+        "id": "hotspot_ddc2988ffc9740277b75efb7",
+        "bbox": [
+          371,
+          750,
+          421,
+          843
+        ],
+        "kind": "unknown",
+        "label": "small bottle on shelf",
+        "state": null
+      },
+      {
+        "id": "hotspot_d195194fae4121fbc1fae74a",
+        "bbox": [
+          1955,
+          102,
+          2191,
+          555
+        ],
+        "kind": "unknown",
+        "label": "mask hanging on wall",
+        "state": null
+      },
+      {
+        "id": "hotspot_656578a18e85fa6df5f9a9c2",
+        "bbox": [
+          111,
+          0,
+          143,
+          80
+        ],
+        "kind": "unknown",
+        "label": "small bottle on shelf",
+        "state": null
+      },
+      {
+        "id": "hotspot_574e43c69cf44d0201b649af",
+        "bbox": [
+          716,
+          363,
+          766,
+          414
+        ],
+        "kind": "unknown",
+        "label": "small cup on table",
+        "state": null
+      },
+      {
+        "id": "hotspot_d2dc21a4b5c195481a270e40",
+        "bbox": [
+          1613,
+          687,
+          1689,
+          750
+        ],
+        "kind": "unknown",
+        "label": "small cup on table",
+        "state": null
+      },
+      {
+        "id": "hotspot_c65315e9a0020402746b9c25",
+        "bbox": [
+          149,
+          0,
+          203,
+          82
+        ],
+        "kind": "unknown",
+        "label": "small bottle on shelf",
+        "state": null
+      },
+      {
+        "id": "hotspot_8876e52f09ea1dffd6cd66e9",
+        "bbox": [
+          834,
+          365,
+          898,
+          423
+        ],
+        "kind": "unknown",
+        "label": "small cup on table",
+        "state": null
+      },
+      {
+        "id": "hotspot_b71a09bd5a6ad62a3cecdf1b",
+        "bbox": [
+          497,
+          401,
+          967,
+          691
+        ],
+        "kind": "unknown",
+        "label": null,
+        "state": null
+      },
+      {
+        "id": "hotspot_90ccd234a4eb0e2ecea60a17",
+        "bbox": [
+          1,
+          345,
+          94,
+          377
+        ],
+        "kind": "unknown",
+        "label": null,
+        "state": null
+      },
+      {
+        "id": "hotspot_5a844ba4005e0579ce1ba553",
+        "bbox": [
+          111,
+          425,
+          421,
+          528
+        ],
+        "kind": "unknown",
+        "label": null,
+        "state": null
+      },
+      {
+        "id": "hotspot_ffdc396f23bb7f65b0870431",
+        "bbox": [
+          163,
+          939,
+          305,
+          1070
+        ],
+        "kind": "ui",
+        "label": "menu",
+        "state": null
+      },
+      {
+        "id": "hotspot_c31d3580019177aae1e84bd4",
+        "bbox": [
+          1848,
+          939,
+          1989,
+          1070
+        ],
+        "kind": "ui",
+        "label": "hint",
+        "state": null
+      },
+      {
+        "id": "hotspot_c8ac44fedf7140ad0afd22e3",
+        "bbox": [
+          2248,
+          0,
+          2322,
+          74
+        ],
+        "kind": "ui",
+        "label": "currency_plus",
+        "state": null
+      }
+    ],
+    "inventory": [],
+    "texts": [],
+    "puzzle_kind": null,
+    "puzzle_state": null,
+    "source": "Qwen/Qwen2.5-VL-3B-Instruct + IDEA-Research/grounding-dino-tiny",
+    "confidence": 0.0
+  }
+}
