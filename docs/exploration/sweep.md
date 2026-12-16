@@ -117,6 +117,14 @@ Without `unproductive_wait_untried`, explore leaves after `unproductive_taps` em
 
 **STUCK.** A sweep is many taps without new information. With `run.stuck_after: 12` a sweep of 15 taps triggered the STUCK event, and its recovery switched to `explore` for some steps in the middle of the sweep (`sweep_closeup`: 8 explore steps instead of 5; the key was still found). The skill or the wiring should deal with it, for example by counting the sweep's taps as activity or by raising `stuck_after` for the sweep.
 
+## Unrecognised puzzle screens
+
+`puzzle_screen.unrecognized_puzzle(world, scene_id, options=None, screen=None)` is True for a close-up with
+no reported puzzle whose dominant boxes say puzzle / mechanism / board / panel
+(`unrecognized_puzzle_words`; `unrecognized_puzzle_not_words`, "piece", excludes things lying around).
+There is no solver for such a screen, so `sweep_cells` returns nothing and explore taps back as soon as no
+detected object is untried (no grace).
+
 ## Likely exits (for "sweep before exits")
 
 `exploration/exits.py` (issue #105) answers whether a tap on a box is likely to leave the screen:

@@ -65,6 +65,16 @@ def screen_estimate(
     return (w, h) if w > 0 and h > 0 else None
 
 
+def is_big(area: int, objects_area: int, screen_area: int, opts: Mapping[str, Any]) -> bool:
+    """The big object of a close-up: ``exit_big_share`` of the screen, or ``exit_dominant_share`` of all the
+    objects' area while ``exit_dominant_min_share`` of the screen (``exits``, ``puzzle_screen``)."""
+    share = area / screen_area
+    if share >= float(opts["exit_big_share"]):
+        return True
+    return (share >= float(opts["exit_dominant_min_share"]) and objects_area > 0
+            and area / objects_area >= float(opts["exit_dominant_share"]))
+
+
 def too_small(h: Hotspot, opts: Mapping[str, Any]) -> bool:
     x1, y1, x2, y2 = h.bbox
     return min(x2 - x1, y2 - y1) < int(opts["min_box_side"])

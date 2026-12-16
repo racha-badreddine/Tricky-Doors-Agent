@@ -23,6 +23,7 @@ from tricky_doors.memory.tables import Attempt
 from tricky_doors.memory.world_model import WorldModel
 
 from .hud import is_back
+from .puzzle_screen import unrecognized_puzzle
 from .scoring import is_novel, object_attempts, untried
 
 
@@ -62,6 +63,9 @@ def unproductive_taps(world: WorldModel, scene_id: str, options: Mapping[str, An
 def leave_target(world: WorldModel, options: Mapping[str, Any]) -> Hotspot | None:
     """The back control to tap because this screen gives nothing, or None (rule does not apply).
 
+    On a puzzle screen perception does not recognise (``puzzle_screen``) it does not wait: with no
+    detected object left untried it leaves at once, and with some left the grace below does not apply.
+
     No back control on screen: None. The Android back key is never sent, because on a room
     overview it may open the game's quit menu. Not while a revealed object (``is_novel``) is still
     untried, nor (``unproductive_wait_untried``) while any detected object is untried.
@@ -78,12 +82,21 @@ def leave_target(world: WorldModel, options: Mapping[str, Any]) -> Hotspot | Non
     limit = int(options["unproductive_taps"])
     here = world.scene_id or ""
     taps = unproductive_taps(world, here, options)
-    if limit <= 0 or taps < limit:
+    if limit <= 0:
         return None
     back = next((h for h in world.hotspots() if is_back(h)), None)
     if back is None:
         return None
+    unknown_puzzle = unrecognized_puzzle(world, here, options)
+    if taps < limit and not unknown_puzzle:
+        return None
     fresh = [h for h in untried(world, here, options) if not is_back(h)]
+    if unknown_puzzle:
+        if not fresh:
+            return back
+        if taps < limit or options["unproductive_wait_untried"]:
+            return None
+        return back                 # no solver for this screen: no exceptions, no grace
     if options["unproductive_wait_untried"] and fresh:
         return None
     if taps >= limit + max(0, int(options["unproductive_grace"])):

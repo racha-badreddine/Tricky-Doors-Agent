@@ -24,7 +24,7 @@ from typing import Any
 from tricky_doors.contracts.observation import Hotspot
 from tricky_doors.memory.world_model import WorldModel
 
-from .boxes import screen_estimate
+from .boxes import is_big, screen_estimate
 from .hud import is_back
 from .scoring import candidates, explore_options, leaves_scene, pickup_bonus
 from .sweep import is_closeup
@@ -41,13 +41,9 @@ def _is_big(
     size = screen or screen_estimate(world.hotspots(scene_id), opts)
     if size is None or size[0] <= 0 or size[1] <= 0:
         return False
-    share = _area(h) / (size[0] * size[1])
-    if share >= float(opts["exit_big_share"]):
-        return True
     others = [o for o in candidates(world, scene_id, opts) if o.id != h.id and not is_back(o) and o.kind != "ui"]
     total = _area(h) + sum(_area(o) for o in others)
-    return (share >= float(opts["exit_dominant_min_share"]) and total > 0
-            and _area(h) / total >= float(opts["exit_dominant_share"]))
+    return is_big(_area(h), total, size[0] * size[1], opts)
 
 
 def exit_likelihood(
