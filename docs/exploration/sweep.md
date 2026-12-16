@@ -117,6 +117,40 @@ Without `unproductive_wait_untried`, explore leaves after `unproductive_taps` em
 
 **STUCK.** A sweep is many taps without new information. With `run.stuck_after: 12` a sweep of 15 taps triggered the STUCK event, and its recovery switched to `explore` for some steps in the middle of the sweep (`sweep_closeup`: 8 explore steps instead of 5; the key was still found). The skill or the wiring should deal with it, for example by counting the sweep's taps as activity or by raising `stuck_after` for the sweep.
 
+## Likely exits (for "sweep before exits")
+
+`exploration/exits.py` (issue #105) answers whether a tap on a box is likely to leave the screen:
+
+```python
+from tricky_doors.exploration.exits import exit_likelihood, likely_exit
+
+p: float = exit_likelihood(world, scene_id, hotspot, options=None, screen=None)   # 0..1
+b: bool  = likely_exit(world, scene_id, hotspot, options=None, screen=None)       # p >= exit_threshold
+```
+
+The value is the strongest signal that applies:
+
+| Signal | Value | Option |
+|---|---|---|
+| back control, or a box that already moved us | 1.0 | |
+| kind `door` | 0.8 | `exit_door_likelihood` |
+| close-up only: at least 8% of the screen, or half of the objects' area and at least 4% | 0.7 | `exit_big_likelihood`, `exit_big_share`, `exit_dominant_share`, `exit_dominant_min_share` |
+| label word: lock, board, panel, puzzle... | 0.6 | `exit_word_likelihood`, `exit_words` |
+
+A box with a pickup word (key, map...) never counts as the big exit. Without a screen size (no `screen`
+and fewer than `screen_min_controls` HUD controls) the size signal is off.
+
+Suggested use in `SweepSkill`, in place of the area test of `_small_untried` (`exit_like_share`):
+
+```python
+def _small_untried(self, world, here):
+    return [h for h in untried_objects(world, here, self.opts)
+            if not likely_exit(world, here, h, self.opts, screen=self._size())]
+```
+
+On the 16 Dec barrel close-up (`obs_0007`) the barrel is a likely exit; the small things of the table
+close-up (`obs_0001`) are not. `options` are explore's options, so pass the `exit_*` keys there.
+
 ## Limits
 
 - Cells depend on the estimated screen: with unstable boxes the cell centres move by a few pixels from frame to frame (the status of each cell stays the same).
