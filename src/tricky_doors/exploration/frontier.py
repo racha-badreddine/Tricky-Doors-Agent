@@ -11,6 +11,7 @@ from tricky_doors.memory.world_model import WorldModel
 
 from .navigation import inferred_back_edges
 from .scoring import explore_options, hotspot_score, untried
+from .unproductive import left_unproductive
 
 
 def scene_distances(world: WorldModel, src: str, infer_back: bool = False) -> dict[str, int]:
@@ -44,10 +45,12 @@ def frontier_scenes(world: WorldModel, options: Mapping[str, Any] | None = None)
 
     Scenes we cannot reach through known transitions go last (still sorted by best score).
     Scenes holding a puzzle we cannot solve are skipped, so exploration does not walk back into them.
+    Scenes left after taps without progress (``unproductive.left_unproductive``) are skipped too while
+    another frontier scene exists; when none does, they come back, so the agent never locks itself out.
     """
     opts = explore_options(options)
     dist = scene_distances(world, world.scene_id or "")
-    keyed = []
+    keyed, left = [], []
     for i, sid in enumerate(world.state.scenes):
         if sid != world.scene_id and _unsolvable_puzzle(world, sid):
             continue
@@ -56,5 +59,6 @@ def frontier_scenes(world: WorldModel, options: Mapping[str, Any] | None = None)
             continue
         best = max(hotspot_score(world, h, opts, sid) for h in spots)
         d = dist.get(sid)
-        keyed.append(((d is None, d if d is not None else 0, -best, i), sid))
-    return [sid for _, sid in sorted(keyed)]
+        key = ((d is None, d if d is not None else 0, -best, i), sid)
+        (left if left_unproductive(world, sid, opts) else keyed).append(key)
+    return [sid for _, sid in sorted(keyed or left)]

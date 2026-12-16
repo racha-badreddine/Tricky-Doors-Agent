@@ -16,6 +16,8 @@ Hotspot fields:
   ``locked``        locked until an ``on_success: {unlock: ...}`` opens it
   ``gives``         adds an item to the inventory, once
   ``hidden``        invisible and untappable until revealed
+  ``undetected``    reacts to taps like any hotspot but is never reported in the frame (an object that
+                    perception missed); only a tap at the right place finds it
   ``reveals``       hotspot refs made visible by a successful tap
   ``state`` / ``state_after``  reported state before / after a successful tap (or an unlock)
   ``shows_text``    text added to this scene's persistent ``texts``
@@ -57,7 +59,7 @@ _DIGITS = [f"d{i}" for i in range(10)]
 _DIGIT_RE = re.compile(r"^d[0-9]$")
 _HOTSPOT_KEYS = {
     "id", "bbox", "kind", "label", "goto", "requires", "locked", "gives", "once",
-    "hidden", "reveals", "state", "state_after", "shows_text",
+    "hidden", "reveals", "state", "state_after", "shows_text", "undetected",
 }
 _EFFECT_KEYS = {"goto", "gives", "unlock", "reveals"}
 _PUZZLE_KINDS = {"queens", "sliding"}
@@ -373,7 +375,7 @@ class SimDevice:
             "hotspots": [
                 {"id": h["id"], "bbox": h["bbox"], "kind": h.get("kind", "unknown"), "label": h.get("label"),
                  "state": self.states.get(f"{self.scene}/{h['id']}")}
-                for h in spots
+                for h in spots if not h.get("undetected")
             ],
             "inventory": [{"id": it, "xy": self._slot_xy(i)} for i, it in enumerate(self.inventory)],
             "puzzle_kind": puzzle["kind"] if puzzle else None,
