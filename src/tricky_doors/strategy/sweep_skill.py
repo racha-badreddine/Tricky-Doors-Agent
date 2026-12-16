@@ -107,6 +107,7 @@ class SweepSkill(SolverSkill):
         self.opts = sweep_options({k: v for k, v in options.items() if k not in OWN})
         self.cells_done: dict[str, list[Point]] = {}   # scene -> centres of tapped cells (tapped_points)
         self.taps: dict[str, list[Point]] = {}         # scene -> where the taps really went (logs)
+        self.found: set[str] = set()                   # scenes where a sweep tap changed something
         self._edges_for: Any = None
         self._edges: Any = None
 
@@ -172,7 +173,21 @@ class SweepSkill(SolverSkill):
             expected="usually nothing; anything that changes is new",
         )
 
+    def status(self, world: WorldModel) -> str | None:
+        """For the LLM router: what the sweep did on this screen (None if it never swept here)."""
+        here = world.scene_id or ""
+        n = len(self.taps.get(here, []))
+        if n == 0:
+            return None
+        if here in self.found:
+            return f"the sweep found something on this screen ({n} grid taps)"
+        left = len(self.plan(world)) if self._budget_left(here) else 0
+        if left:
+            return f"sweep in progress here: {n} grid taps changed nothing, {left} cells left"
+        return f"this screen was swept: {n} grid taps, nothing changed"
+
     def check_termination(self, world: WorldModel, feedback: Feedback) -> Termination:
         if feedback.scene_after != feedback.scene_before or feedback.changed or feedback.gained_items:
+            self.found.add(feedback.scene_before)
             return Termination.DONE                   # something happened: re-plan on a fresh observation
         return Termination.CONTINUE
