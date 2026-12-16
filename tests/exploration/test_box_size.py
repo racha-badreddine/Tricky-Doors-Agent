@@ -183,7 +183,8 @@ def test_options_reach_explore_and_candidate_pairs():
     w = world(LIVE, items=["key"])
     assert {TINY_KEY.id, FULL.id} <= ids(untried(w, "room", {**DEFAULTS, **off}))
     assert {TINY_KEY.id, FULL.id} <= {c.target_id for c in candidate_pairs(w, limit=50, options=off)}
-    assert ExploreSkill(**off).propose(w, GOAL).actions[0].target == TINY_KEY.id   # item, listed first
+    # item, listed first (with the box filters off; pickup_min_side 0 so the tiny key also gets the pickup bonus)
+    assert ExploreSkill(**off, pickup_min_side=0).propose(w, GOAL).actions[0].target == TINY_KEY.id
 
 
 def test_box_defaults_are_in_explore_defaults():

@@ -20,6 +20,7 @@ from tricky_doors.memory.world_model import WorldModel
 from .boxes import BOX_DEFAULTS, non_objects
 from .hud import HUD_DEFAULTS, hud_hits, is_back, is_blocked
 from .spatial import DEFAULT_IOU, attempts_for, transition_of
+from .words import has_any_phrase
 
 # Defaults for ExploreSkill options; configs/default.yaml (skills.explore) mirrors them.
 DEFAULTS: dict[str, Any] = {
@@ -32,6 +33,26 @@ DEFAULTS: dict[str, Any] = {
         "drawer": 0.4, "cabinet": 0.4, "box": 0.4, "chest": 0.4, "safe": 0.4,
         "compartment": 0.4, "trunk": 0.3, "cupboard": 0.3,
     },
+    # Generic things a player picks up in any escape room (whole tokens, so "keyboard" / "keypad" /
+    # "monkey" do not match "key"; a multi-word phrase matches as consecutive tokens). Matched on the
+    # label, else the id. No level-specific objects belong here.
+    "pickup_bonus": 0.5,
+    # A box whose short side is below this many pixels gets no pickup bonus (it stays a candidate): on a
+    # live run perception put "key" on 15-25 px rivets of a barrel while the real key was not detected.
+    "pickup_min_side": 30,
+    # The same small boxes also lose the "item" kind prior (perception labelled barrel rivets kind=item)
+    # and get this small penalty instead; other kinds keep their prior.
+    "tiny_box_penalty": 0.2,
+    "pickup_words": [
+        "key", "keys", "keycard", "coin", "coins", "note", "notes", "letter", "letters", "paper",
+        "map", "maps", "photo", "photos", "tool", "tools", "screwdriver", "hammer", "knife",
+        "scissors", "battery", "batteries", "match", "matches", "lighter", "fuse",
+        "card", "cards", "playing card",
+    ],
+    # Words of decor and a penalty for them. Empty by default: in escape rooms something is often
+    # hidden behind a painting or a book.
+    "decor_penalty": 0.5,
+    "decor_words": [],
     "novelty_bonus": 1.0,       # revealed by a state change (inside / overlapping a changed hotspot)
     "attempt_penalty": 0.6,     # per plain tap already made on this hotspot
     "leave_penalty": 1.5,       # back / scene-changing while the scene still has untried hotspots
@@ -152,6 +173,31 @@ def label_bonus(h: Hotspot, opts: Mapping[str, Any]) -> float:
     return max((float(v) for word, v in opts["label_bonus"].items() if word in text), default=0.0)
 
 
+def _name(h: Hotspot) -> str:
+    return h.label or h.id
+
+
+def is_tiny_box(h: Hotspot, opts: Mapping[str, Any]) -> bool:
+    """Short side under ``pickup_min_side`` px: too small to be a believable pickup."""
+    x1, y1, x2, y2 = h.bbox
+    return min(x2 - x1, y2 - y1) < int(opts["pickup_min_side"])
+
+
+def pickup_bonus(h: Hotspot, opts: Mapping[str, Any]) -> float:
+    """``pickup_bonus`` when the label (else id) holds a pickup word as whole tokens, else 0.
+
+    Boxes whose short side is under ``pickup_min_side`` px are too small to be a believable pickup: no bonus.
+    """
+    if is_tiny_box(h, opts):
+        return 0.0
+    return float(opts["pickup_bonus"]) if has_any_phrase(_name(h), opts["pickup_words"]) else 0.0
+
+
+def decor_penalty(h: Hotspot, opts: Mapping[str, Any]) -> float:
+    """``decor_penalty`` when the label (else id) holds a decor word as whole tokens, else 0."""
+    return float(opts["decor_penalty"]) if has_any_phrase(_name(h), opts["decor_words"]) else 0.0
+
+
 def hotspot_score(
     world: WorldModel, h: Hotspot, options: Mapping[str, Any] | None = None, scene_id: str | None = None,
 ) -> float:
@@ -165,8 +211,14 @@ def hotspot_score(
     if h.kind == "ui" and not back:
         score -= float(opts["ui_penalty"])
     else:
-        score += float(opts["kind_prior"].get("door" if back else h.kind, 0.0))
-    score += label_bonus(h, opts)
+        kind = "door" if back else h.kind
+        tiny = not back and is_tiny_box(h, opts)
+        if tiny and kind == "item":
+            kind = "unknown"        # a tiny "item" box is most likely a detail (a rivet), not a pickup
+        score += float(opts["kind_prior"].get(kind, 0.0))
+        if tiny:
+            score -= float(opts["tiny_box_penalty"])
+    score += label_bonus(h, opts) + pickup_bonus(h, opts) - decor_penalty(h, opts)
     thr = float(opts["iou_threshold"])
     if is_novel(world, sid, h, thr):
         score += float(opts["novelty_bonus"])
