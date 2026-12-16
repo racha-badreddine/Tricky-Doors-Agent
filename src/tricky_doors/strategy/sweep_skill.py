@@ -38,13 +38,11 @@ from tricky_doors.contracts.feedback import Feedback
 from tricky_doors.contracts.goals import Goal
 from tricky_doors.contracts.skill import Proposal, SkillContext, SolverSkill, Termination
 from tricky_doors.core.registries import SKILLS
+from tricky_doors.exploration.exits import likely_exit
 from tricky_doors.exploration.sweep import Cell, is_closeup, sweep_cells, sweep_options, untried_objects
 from tricky_doors.memory.world_model import WorldModel
 
 OWN: dict[str, Any] = {
-    # A close-up whose only untried objects are big (the chest in a chest close-up) is swept first: tapping
-    # them often leads away (16 Dec: the chest opened its lock board, and the key next to it was never tried).
-    "exit_like_share": 0.08,  # untried objects at least this share of the screen do not hold the sweep back
     "max_taps": 40,          # taps per scene
     "order": "detail",       # detail: most detailed cells first, tap on their detail; centre: Member 3's grid as is
     "min_detail": 0.02,      # share of edge pixels a cell needs (order: detail; 0 = tap every cell)
@@ -143,14 +141,12 @@ class SweepSkill(SolverSkill):
         scored.sort(key=lambda t: (t[0], t[1]))         # most detail first; ties keep Member 3's order
         return [(c, p) for _, _, c, p in scored]
 
-    def _small_untried(self, world: WorldModel, here: str) -> list:
-        """Untried objects that must be tried before the sweep: all but the big ones (likely ways out)."""
-        size = self._size()
+    def _blocking_untried(self, world: WorldModel, here: str) -> list:
+        """Untried objects to try before the sweep: all but the likely exits (Member 3's ``exits``: the big
+        object of a close-up, doors, locks, boards...). 16 Dec: the chest was the only object of its close-up;
+        tapping it opened the lock board and the key lying next to it was never tried. Sweep first."""
         fresh = untried_objects(world, here, self.opts)
-        if size is None:
-            return fresh
-        limit = float(self.own["exit_like_share"]) * size[0] * size[1]
-        return [h for h in fresh if (h.bbox[2] - h.bbox[0]) * (h.bbox[3] - h.bbox[1]) < limit]
+        return [h for h in fresh if not likely_exit(world, here, h, self.opts, self._size())]
 
     def _budget_left(self, scene: str) -> bool:
         return len(self.taps.get(scene, [])) < int(self.own["max_taps"])
@@ -160,8 +156,8 @@ class SweepSkill(SolverSkill):
         here = world.scene_id
         if not here or world.puzzle_kind or not self._budget_left(here):
             return False
-        if not is_closeup(world, here) or self._small_untried(world, here):
-            return False                              # rooms: explore; small untried objects: explore first
+        if not is_closeup(world, here) or self._blocking_untried(world, here):
+            return False                              # rooms: explore; untried non-exits: explore first
         return bool(self.plan(world))
 
     def estimate_cost(self, world: WorldModel, goal: Goal) -> float:

@@ -134,4 +134,4 @@ def test_a_big_untried_object_does_not_hold_the_sweep_back():
     cells = [c for c, _ in s.plan(w)]
     assert cells and not any(c.bbox[0] >= 705 and c.bbox[2] <= 1618 and c.bbox[1] >= 129 and c.bbox[3] <= 430
                              for c in cells)                 # cells on the chest itself stay explore's
-    assert not _skill(exit_like_share=0.5).can_run(w, GOAL)     # a stricter limit: explore taps it first
+    assert not _skill(exit_threshold=0.9).can_run(w, GOAL)      # not a likely exit: explore taps it first
