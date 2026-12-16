@@ -85,3 +85,25 @@ def test_planner_plans_from_the_planning_snapshot(monkeypatch):
     monkeypatch.setattr(WorldModel, "to_planning_state", lambda self, **kw: snapshots.append(1) or real(self, **kw))
     next_planned_action(w)
     assert snapshots == [1]
+
+
+def test_exploration_counts_a_tapped_place_as_tried_after_the_old_id_drifted():
+    """Live case (15 Dec): perception re-uses the tapped object's id elsewhere for a frame, then shows
+    the object under a new id and label. Box-history aliases miss it; the box at tap time does not."""
+    from tricky_doors.exploration.scoring import explore_options, untried
+    from tricky_doors.exploration.spatial import attempts_for
+
+    def frame(step, spots):
+        return Observation(step=step, scene_id="hall",
+                           hotspots=[Hotspot(id=i, bbox=b, kind="container", label=lbl) for i, b, lbl in spots])
+
+    chair, elsewhere, shelf = (100, 100, 200, 200), (600, 600, 700, 700), (400, 100, 500, 200)
+    w = WorldModel()
+    w.update(observation=frame(0, [("a", chair, "chair"), ("s", shelf, "shelf")]))
+    tap = Feedback(step=1, action=Action(kind=ActionKind.TAP, target="a"), scene_before="hall",
+                   scene_after="hall", changed=False)
+    w.update(observation=frame(1, [("a", elsewhere, "chair"), ("s", shelf, "shelf")]), feedback=tap)
+    w.update(observation=frame(2, [("b", (102, 101, 201, 203), "wooden stool"), ("s", shelf, "shelf")]))
+    stool = next(h for h in w.hotspots() if h.id == "b")
+    assert [a.target for a in attempts_for(w, "hall", stool)] == ["a"]
+    assert [h.id for h in untried(w, "hall", explore_options())] == ["s"]

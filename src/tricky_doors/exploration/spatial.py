@@ -97,8 +97,17 @@ def same_object_ids(world: WorldModel, scene_id: str, h: Hotspot, threshold: flo
 
 
 def attempts_for(world: WorldModel, scene_id: str, h: Hotspot, threshold: float = DEFAULT_IOU) -> list:
-    """Attempts on ``h`` under any of its ids, oldest first."""
+    """Attempts on ``h`` under any of its ids, oldest first.
+
+    With M2's ``attempts_at`` it also gets attempts made at ``h``'s place under any other id: the
+    box at the time of the action counts, labels are ignored, and memory's own (stricter) overlap
+    threshold applies, so this only adds matches.
+    """
     out = [a for hid in same_object_ids(world, scene_id, h, threshold) for a in world.attempts_on(scene_id, hid)]
+    at_place = getattr(world, "attempts_at", None)
+    if at_place is not None:
+        seen = {id(a) for a in out}
+        out += [a for a in at_place(h, scene_id) if id(a) not in seen]
     return sorted(out, key=lambda a: a.step)
 
 
