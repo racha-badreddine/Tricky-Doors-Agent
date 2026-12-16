@@ -1,0 +1,210 @@
+{
+  "id": "obs_0009",
+  "perception_seconds": 49.046,
+  "step": 33,
+  "t": 958.28,
+  "attempt": 1,
+  "capture_seconds": 0.0,
+  "server_seconds": 46.656,
+  "prediction_reuse": {
+    "outcome": "disabled",
+    "reason": "disabled",
+    "check_seconds": 1.5599998732795939e-06,
+    "pipeline_seconds": 46.47430220699971,
+    "observation_seconds": 46.656019112999275
+  },
+  "inference": {
+    "path": "qwen_dino",
+    "qwen_seconds": 42.48533781199967,
+    "dino_seconds": 3.939512440000726,
+    "generic_dino_seconds": 0.0,
+    "reason": "baseline_mode"
+  },
+  "frame": "frames/obs_0009.png",
+  "id_stability": {
+    "objects": 11,
+    "same_id": 0,
+    "renamed": 1,
+    "unmatched": 10
+  },
+  "observation": {
+    "step": 33,
+    "scene_id": "scene_a221fdf9973f4f66923ab0dc9751d1db_0004",
+    "hotspots": [
+      {
+        "id": "hotspot_16ee12e7fb0958a903bdaa30",
+        "bbox": [
+          1143,
+          200,
+          1195,
+          250
+        ],
+        "kind": "unknown",
+        "label": "small button",
+        "state": null
+      },
+      {
+        "id": "hotspot_265f126d686cabe26bb93a97",
+        "bbox": [
+          1097,
+          120,
+          1244,
+          301
+        ],
+        "kind": "unknown",
+        "label": "large puzzle mechanism",
+        "state": null
+      },
+      {
+        "id": "hotspot_eb645dc18900e34566d55be9",
+        "bbox": [
+          1388,
+          301,
+          1538,
+          450
+        ],
+        "kind": "unknown",
+        "label": "large puzzle mechanism",
+        "state": null
+      },
+      {
+        "id": "hotspot_6addf55eae4d4d7de5fd89f8",
+        "bbox": [
+          1099,
+          218,
+          1242,
+          298
+        ],
+        "kind": "unknown",
+        "label": "small button",
+        "state": null
+      },
+      {
+        "id": "hotspot_c2d97a3e17bb4d8576df5bd3",
+        "bbox": [
+          803,
+          302,
+          953,
+          450
+        ],
+        "kind": "unknown",
+        "label": "large puzzle mechanism",
+        "state": null
+      },
+      {
+        "id": "hotspot_65b047c00cfa31f8d8ba1a44",
+        "bbox": [
+          1679,
+          301,
+          1829,
+          450
+        ],
+        "kind": "unknown",
+        "label": "large puzzle mechanism",
+        "state": null
+      },
+      {
+        "id": "hotspot_9c0d030e9a20075b94d9e8bb",
+        "bbox": [
+          511,
+          300,
+          661,
+          450
+        ],
+        "kind": "unknown",
+        "label": "large puzzle mechanism",
+        "state": null
+      },
+      {
+        "id": "hotspot_6fe3bbb89a35faee4d104f22",
+        "bbox": [
+          1389,
+          300,
+          1539,
+          351
+        ],
+        "kind": "unknown",
+        "label": "small button",
+        "state": null
+      },
+      {
+        "id": "hotspot_1f99519f76cc0ef4bb9d7815",
+        "bbox": [
+          1390,
+          301,
+          1539,
+          450
+        ],
+        "kind": "unknown",
+        "label": "small button",
+        "state": null
+      },
+      {
+        "id": "hotspot_4523a36d59f7bdbf63c0ccb9",
+        "bbox": [
+          1682,
+          301,
+          1829,
+          450
+        ],
+        "kind": "unknown",
+        "label": "small button",
+        "state": null
+      },
+      {
+        "id": "hotspot_7a707a9a541480ced1440cf1",
+        "bbox": [
+          1681,
+          301,
+          1830,
+          351
+        ],
+        "kind": "unknown",
+        "label": "small button",
+        "state": null
+      },
+      {
+        "id": "hotspot_ffdc396f23bb7f65b0870431",
+        "bbox": [
+          163,
+          939,
+          305,
+          1070
+        ],
+        "kind": "ui",
+        "label": "menu",
+        "state": null
+      },
+      {
+        "id": "hotspot_c31d3580019177aae1e84bd4",
+        "bbox": [
+          1848,
+          939,
+          1989,
+          1070
+        ],
+        "kind": "ui",
+        "label": "hint",
+        "state": null
+      },
+      {
+        "id": "hotspot_82000f0e4ed4a6f242e72f97",
+        "bbox": [
+          2098,
+          939,
+          2235,
+          1070
+        ],
+        "kind": "ui",
+        "label": "back",
+        "state": null
+      }
+    ],
+    "inventory": [],
+    "texts": [],
+    "puzzle_kind": null,
+    "puzzle_state": null,
+    "source": "Qwen/Qwen2.5-VL-3B-Instruct + IDEA-Research/grounding-dino-tiny",
+    "confidence": 0.0
+  }
+}

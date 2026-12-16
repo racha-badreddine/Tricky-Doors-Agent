@@ -1,0 +1,246 @@
+{
+  "id": "obs_0013",
+  "perception_seconds": 51.016,
+  "step": 50,
+  "t": 1504.97,
+  "attempt": 1,
+  "capture_seconds": 0.0,
+  "server_seconds": 48.271,
+  "prediction_reuse": {
+    "outcome": "disabled",
+    "reason": "disabled",
+    "check_seconds": 2.0529996618279256e-06,
+    "pipeline_seconds": 48.02764294899953,
+    "observation_seconds": 48.271290171000146
+  },
+  "inference": {
+    "path": "qwen_dino",
+    "qwen_seconds": 43.77793245799967,
+    "dino_seconds": 4.181485278000764,
+    "generic_dino_seconds": 0.0,
+    "reason": "baseline_mode"
+  },
+  "frame": "frames/obs_0013.png",
+  "id_stability": {
+    "objects": 14,
+    "same_id": 1,
+    "renamed": 0,
+    "unmatched": 13
+  },
+  "observation": {
+    "step": 50,
+    "scene_id": "scene_a221fdf9973f4f66923ab0dc9751d1db_0004",
+    "hotspots": [
+      {
+        "id": "hotspot_ee51e10061c85a6637a7186f",
+        "bbox": [
+          1143,
+          655,
+          1195,
+          707
+        ],
+        "kind": "unknown",
+        "label": "small button",
+        "state": null
+      },
+      {
+        "id": "hotspot_16ee12e7fb0958a903bdaa30",
+        "bbox": [
+          1143,
+          200,
+          1195,
+          252
+        ],
+        "kind": "unknown",
+        "label": "small button",
+        "state": null
+      },
+      {
+        "id": "hotspot_1e214f096edbf26e40dd23d0",
+        "bbox": [
+          2180,
+          687,
+          2231,
+          737
+        ],
+        "kind": "unknown",
+        "label": "small button",
+        "state": null
+      },
+      {
+        "id": "hotspot_5cc07269eaaa484f81a27e7a",
+        "bbox": [
+          117,
+          160,
+          165,
+          211
+        ],
+        "kind": "unknown",
+        "label": "small button",
+        "state": null
+      },
+      {
+        "id": "hotspot_90ef0c9e0379e43e33df0066",
+        "bbox": [
+          129,
+          642,
+          165,
+          678
+        ],
+        "kind": "unknown",
+        "label": "small button",
+        "state": null
+      },
+      {
+        "id": "hotspot_e18bec7a889a186cda2c876f",
+        "bbox": [
+          2173,
+          214,
+          2210,
+          251
+        ],
+        "kind": "unknown",
+        "label": "small button",
+        "state": null
+      },
+      {
+        "id": "hotspot_d9da562687eeb09081bf6f80",
+        "bbox": [
+          1242,
+          736,
+          1544,
+          893
+        ],
+        "kind": "unknown",
+        "label": "blue - tiled floor",
+        "state": null
+      },
+      {
+        "id": "hotspot_aa73561b346b17185d4a20dd",
+        "bbox": [
+          1988,
+          985,
+          2022,
+          1025
+        ],
+        "kind": "unknown",
+        "label": "small button",
+        "state": null
+      },
+      {
+        "id": "hotspot_9e64101dc23d9dc75c99e0ca",
+        "bbox": [
+          82,
+          57,
+          2289,
+          914
+        ],
+        "kind": "unknown",
+        "label": "metallic walls",
+        "state": null
+      },
+      {
+        "id": "hotspot_6569e8e5111299236cb6219b",
+        "bbox": [
+          443,
+          946,
+          481,
+          977
+        ],
+        "kind": "unknown",
+        "label": "small button",
+        "state": null
+      },
+      {
+        "id": "hotspot_b96e133f875592fc2985dc80",
+        "bbox": [
+          0,
+          412,
+          27,
+          461
+        ],
+        "kind": "unknown",
+        "label": "small button",
+        "state": null
+      },
+      {
+        "id": "hotspot_be0ec2ed965e8c055f7369a7",
+        "bbox": [
+          535,
+          952,
+          559,
+          975
+        ],
+        "kind": "unknown",
+        "label": "small button",
+        "state": null
+      },
+      {
+        "id": "hotspot_eb695b891cfc8c5ea508fa63",
+        "bbox": [
+          2305,
+          413,
+          2339,
+          462
+        ],
+        "kind": "unknown",
+        "label": "small button",
+        "state": null
+      },
+      {
+        "id": "hotspot_c9692a90fc0c7c05003e280f",
+        "bbox": [
+          62,
+          14,
+          658,
+          1052
+        ],
+        "kind": "unknown",
+        "label": "protective mechanism",
+        "state": null
+      },
+      {
+        "id": "hotspot_ffdc396f23bb7f65b0870431",
+        "bbox": [
+          163,
+          939,
+          305,
+          1070
+        ],
+        "kind": "ui",
+        "label": "menu",
+        "state": null
+      },
+      {
+        "id": "hotspot_c31d3580019177aae1e84bd4",
+        "bbox": [
+          1848,
+          939,
+          1989,
+          1070
+        ],
+        "kind": "ui",
+        "label": "hint",
+        "state": null
+      },
+      {
+        "id": "hotspot_82000f0e4ed4a6f242e72f97",
+        "bbox": [
+          2098,
+          939,
+          2235,
+          1070
+        ],
+        "kind": "ui",
+        "label": "back",
+        "state": null
+      }
+    ],
+    "inventory": [],
+    "texts": [],
+    "puzzle_kind": null,
+    "puzzle_state": null,
+    "source": "Qwen/Qwen2.5-VL-3B-Instruct + IDEA-Research/grounding-dino-tiny",
+    "confidence": 0.0
+  }
+}

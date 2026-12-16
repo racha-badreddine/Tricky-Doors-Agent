@@ -1,0 +1,234 @@
+{
+  "id": "obs_0003",
+  "perception_seconds": 53.437,
+  "step": 17,
+  "t": 418.8,
+  "attempt": 1,
+  "capture_seconds": 0.0,
+  "server_seconds": 50.183,
+  "prediction_reuse": {
+    "outcome": "disabled",
+    "reason": "disabled",
+    "check_seconds": 2.0380002752062865e-06,
+    "pipeline_seconds": 50.0160348229997,
+    "observation_seconds": 50.183293305999996
+  },
+  "inference": {
+    "path": "qwen_dino",
+    "qwen_seconds": 43.68807006899988,
+    "dino_seconds": 6.284838437000417,
+    "generic_dino_seconds": 0.0,
+    "reason": "baseline_mode"
+  },
+  "frame": "frames/obs_0003.png",
+  "id_stability": {
+    "objects": 13,
+    "same_id": 1,
+    "renamed": 2,
+    "unmatched": 10
+  },
+  "observation": {
+    "step": 17,
+    "scene_id": "scene_a221fdf9973f4f66923ab0dc9751d1db_0001",
+    "hotspots": [
+      {
+        "id": "hotspot_e446f03f19ed7c791b954ea6",
+        "bbox": [
+          1307,
+          259,
+          1582,
+          448
+        ],
+        "kind": "unknown",
+        "label": "heart diagram",
+        "state": null
+      },
+      {
+        "id": "hotspot_abbe88551e8c1b42ef4287d8",
+        "bbox": [
+          946,
+          162,
+          1169,
+          448
+        ],
+        "kind": "unknown",
+        "label": "small broom",
+        "state": null
+      },
+      {
+        "id": "hotspot_a996037d704c37c9cb687770",
+        "bbox": [
+          1306,
+          258,
+          1583,
+          447
+        ],
+        "kind": "unknown",
+        "label": "book with wolf illustration",
+        "state": null
+      },
+      {
+        "id": "hotspot_abedfeed9d95597c587cacd1",
+        "bbox": [
+          1763,
+          34,
+          1894,
+          311
+        ],
+        "kind": "unknown",
+        "label": "small broom",
+        "state": null
+      },
+      {
+        "id": "hotspot_410e294072d3b5d81d2c97b8",
+        "bbox": [
+          1246,
+          180,
+          1564,
+          320
+        ],
+        "kind": "unknown",
+        "label": "small heart diagram",
+        "state": null
+      },
+      {
+        "id": "hotspot_51f3e6e5610ab13f9f99090e",
+        "bbox": [
+          917,
+          148,
+          1168,
+          320
+        ],
+        "kind": "unknown",
+        "label": "small broom",
+        "state": null
+      },
+      {
+        "id": "hotspot_74de65b23d51c60636643eec",
+        "bbox": [
+          916,
+          146,
+          1170,
+          320
+        ],
+        "kind": "unknown",
+        "label": "small heart diagram",
+        "state": null
+      },
+      {
+        "id": "hotspot_653b092a86bdd6422f898c30",
+        "bbox": [
+          647,
+          34,
+          820,
+          281
+        ],
+        "kind": "unknown",
+        "label": "small heart diagram",
+        "state": null
+      },
+      {
+        "id": "hotspot_1dff513f3591d1b1e9c3de40",
+        "bbox": [
+          1374,
+          284,
+          1497,
+          320
+        ],
+        "kind": "unknown",
+        "label": "small heart diagram",
+        "state": null
+      },
+      {
+        "id": "hotspot_13468ecf8d16b53cb4f0289d",
+        "bbox": [
+          1246,
+          181,
+          1565,
+          320
+        ],
+        "kind": "unknown",
+        "label": "small broom",
+        "state": null
+      },
+      {
+        "id": "hotspot_50c2e32707d1738ed569f86b",
+        "bbox": [
+          1310,
+          259,
+          1563,
+          320
+        ],
+        "kind": "unknown",
+        "label": "small heart diagram",
+        "state": null
+      },
+      {
+        "id": "hotspot_5a768a9e56631be11a6192a7",
+        "bbox": [
+          1245,
+          207,
+          1295,
+          320
+        ],
+        "kind": "unknown",
+        "label": "small heart diagram",
+        "state": null
+      },
+      {
+        "id": "hotspot_2876b1a7a922f8758997ad8d",
+        "bbox": [
+          1105,
+          265,
+          1212,
+          351
+        ],
+        "kind": "unknown",
+        "label": "small heart diagram",
+        "state": null
+      },
+      {
+        "id": "hotspot_ffdc396f23bb7f65b0870431",
+        "bbox": [
+          163,
+          939,
+          305,
+          1070
+        ],
+        "kind": "ui",
+        "label": "menu",
+        "state": null
+      },
+      {
+        "id": "hotspot_c31d3580019177aae1e84bd4",
+        "bbox": [
+          1848,
+          939,
+          1989,
+          1070
+        ],
+        "kind": "ui",
+        "label": "hint",
+        "state": null
+      },
+      {
+        "id": "hotspot_82000f0e4ed4a6f242e72f97",
+        "bbox": [
+          2098,
+          939,
+          2235,
+          1070
+        ],
+        "kind": "ui",
+        "label": "back",
+        "state": null
+      }
+    ],
+    "inventory": [],
+    "texts": [],
+    "puzzle_kind": null,
+    "puzzle_state": null,
+    "source": "Qwen/Qwen2.5-VL-3B-Instruct + IDEA-Research/grounding-dino-tiny",
+    "confidence": 0.0
+  }
+}
