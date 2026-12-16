@@ -122,3 +122,16 @@ def test_status_tells_the_router_what_the_sweep_did_here():
     tap = Action(kind=ActionKind.TAP, xy=(1, 1))
     s.check_termination(w, Feedback(step=3, action=tap, scene_before="closeup", scene_after="closeup", changed=True))
     assert s.status(w) == "the sweep found something on this screen (2 grid taps)"
+
+
+def test_a_big_untried_object_does_not_hold_the_sweep_back():
+    """Chest close-up (16 Dec): the only object is the chest, and tapping it leads away. Sweep first."""
+    chest = Hotspot(id="chest", bbox=(705, 129, 1618, 430), label="wooden barrel")       # 11% of the screen
+    w = WorldModel()
+    w.update(observation=Observation(step=0, scene_id="closeup", hotspots=[chest, *HUD]))
+    s = _skill()
+    assert s.can_run(w, GOAL)
+    cells = [c for c, _ in s.plan(w)]
+    assert cells and not any(c.bbox[0] >= 705 and c.bbox[2] <= 1618 and c.bbox[1] >= 129 and c.bbox[3] <= 430
+                             for c in cells)                 # cells on the chest itself stay explore's
+    assert not _skill(exit_like_share=0.5).can_run(w, GOAL)     # a stricter limit: explore taps it first

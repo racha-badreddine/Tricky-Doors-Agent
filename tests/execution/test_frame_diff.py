@@ -112,6 +112,6 @@ def test_stable_frame_stops_at_a_visually_stable_pair():
 def test_a_message_line_at_the_top_is_not_a_change():
     """After a tap the game often prints a line at the top ("What an impressive magic book.")."""
     a = _room()
-    text = _paint(a, (700, 10, 1600, 50), (240, 240, 240))           # a line of text in the top band
+    text = _paint(a, (700, 10, 1600, 75), (240, 240, 240))           # a line of text and its shadow (7% high)
     c = compare(a, text, text)
     assert not c.changed and c.message_blocks >= 3 and c.game_blocks == 0

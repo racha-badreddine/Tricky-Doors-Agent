@@ -21,10 +21,13 @@ perception:
     reconnect_s: 120
     reconnect_wait_s: 5
 router:
-  skill_priority: [solve_puzzle, leave_puzzle, enter_code, plan_dependency, investigate, sweep, explore]
+  stuck_skill: leave_screen
+  skill_priority: [solve_puzzle, leave_puzzle, enter_code, plan_dependency, investigate, leave_screen, sweep, explore]
 skills:
   investigate: {level_affinity: false}   # evaluation: generic item/target pairs only, no World 01 pairs
   sweep:
     sweep_grid: [8, 5]
+    max_taps: 16             # detail order found the 15 Dec keys at taps 4 and 14
   explore:
     unproductive_wait_untried: true
+  leave_screen: {cap: 24}      # 24 actions on a screen without a new screen or item: tap back

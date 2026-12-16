@@ -39,8 +39,9 @@ DEFAULTS: dict[str, float] = {
     "inventory_x": (0.28, 0.72),   # the inventory strip, as a share of the width, inside the HUD band
     "min_blocks": 3,      # changed blocks needed to call it a change
     "max_animated": 0.15,  # more of the game area moving than this: the screen has not settled -> "changed"
-    "message_band": 0.06,  # top share of the screen where the game prints a line after a tap ("What an
-                           # impressive magic book."): counted apart, not a change (16 Dec phone run)
+    "message_band": 0.09,  # top share of the screen where the game prints a line after a tap ("What an
+                           # impressive magic book."): counted apart, not a change. The banner and its
+                           # shadow cover ~7.5% of the height (16 Dec phone run); 6% let 16-35 blocks through
 }
 
 
