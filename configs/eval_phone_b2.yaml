@@ -25,12 +25,15 @@ llm:
   call_budget: 200
   options: {base_url: "http://localhost:11434/v1", model: "qwen2.5:7b-instruct", temperature: 0.0, max_tokens: 300}
 router:
+  stuck_skill: leave_screen
   kind: llm
-  skill_priority: [solve_puzzle, leave_puzzle, enter_code, plan_dependency, investigate, sweep, explore]
+  skill_priority: [solve_puzzle, leave_puzzle, enter_code, plan_dependency, investigate, leave_screen, sweep, explore]
   options: {prompt: rich, reasoning: true}
 skills:
   investigate: {level_affinity: false}   # evaluation: generic item/target pairs only, no World 01 pairs
   sweep:
     sweep_grid: [8, 5]
+    max_taps: 16             # detail order found the 15 Dec keys at taps 4 and 14
   explore:
     unproductive_wait_untried: true
+  leave_screen: {cap: 24}      # 24 actions on a screen without a new screen or item: tap back

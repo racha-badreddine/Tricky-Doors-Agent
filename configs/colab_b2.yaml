@@ -26,11 +26,14 @@ llm:
   call_budget: 200
   options: {base_url: "http://localhost:11434/v1", model: "qwen2.5:7b-instruct", temperature: 0.0, max_tokens: 300}
 router:
+  stuck_skill: leave_screen
   kind: llm
-  skill_priority: [solve_puzzle, leave_puzzle, enter_code, plan_dependency, investigate, sweep, explore]
+  skill_priority: [solve_puzzle, leave_puzzle, enter_code, plan_dependency, investigate, leave_screen, sweep, explore]
   options: {prompt: rich, reasoning: true}
 skills:
   sweep:                       # taps a close-up's grid once detected objects are tried (strategy/sweep_skill.py)
     sweep_grid: [8, 5]         # 15 Dec frames: the two missed keys at taps 4 and 14
+    max_taps: 16             # then leave_screen's cap (24) can still take us out
   explore:
     unproductive_wait_untried: true   # leave a close-up only after the sweep (exploration/unproductive.py)
+  leave_screen: {cap: 24}      # 24 actions on a screen without a new screen or item: tap back

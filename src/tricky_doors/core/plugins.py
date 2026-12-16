@@ -9,6 +9,7 @@ BUILTIN_MODULES = [
     "tricky_doors.strategy.investigate_skill",
     "tricky_doors.strategy.leave_puzzle_skill",
     "tricky_doors.strategy.sweep_skill",
+    "tricky_doors.strategy.leave_screen_skill",
     "tricky_doors.strategy.enter_code_skill",
     "tricky_doors.strategy.llm_direct_skill",
     "tricky_doors.strategy.llm_client",
