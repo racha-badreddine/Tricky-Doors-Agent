@@ -158,7 +158,7 @@ def _git(*args: str) -> str | None:
         out = subprocess.run(["git", *args], capture_output=True, text=True, timeout=5, check=True).stdout
     except (OSError, subprocess.SubprocessError):
         return None
-    return out.strip()
+    return out.rstrip()          # not strip(): `git status --porcelain` lines start with a space
 
 
 def run_metadata() -> dict[str, Any]:
