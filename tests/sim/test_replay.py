@@ -16,6 +16,18 @@ B2 = FIXTURES / "colab_b2-20261215-173230"
 PERCEPTION = FIXTURES / "colab_perception-20261215-164855"
 
 
+# Steps where main's exploration now proposes something else than the phone did on 15 Dec, and why.
+# These changes are intended; a new difference means an exploration rule changed a phone decision.
+#   back:          leave-unproductive (#88): 4+ taps in the screen without progress -> tap back
+#   wooden barrel: pickup-words (#94): a 15 px "key" box gets no item prior; the barrel opened the lock on the phone
+B2_CHANGED = {7: "back"}
+PERCEPTION_CHANGED = {6: "back", 7: "back", 9: "wooden barrel"}
+
+
+def _changed(rr) -> dict[int, str]:
+    return {s.step: s.proposal_label for s in rr.steps if not s.same}
+
+
 @pytest.fixture
 def config(cfg_path):
     return cfg_path()
@@ -32,19 +44,21 @@ def perception_replay():
     return replay_run(PERCEPTION, Path(__file__).parents[2] / "configs" / "default.yaml")
 
 
-def test_b2_run_every_proposal_equals_the_phone_choice(b2_replay):
-    """The method check: main's exploration picks what the phone did, in 14 of 14 steps."""
+def test_b2_run_differs_from_the_phone_only_where_a_rule_changed(b2_replay):
+    """The method check: main's exploration picks what the phone did, except the steps in ``B2_CHANGED``."""
     rr = b2_replay
     assert len(rr.steps) == 14 and not rr.skipped
     assert [s.step for s in rr.steps] == list(range(1, 15))
-    assert rr.same_count == 14
-    assert all(s.proposal_target == s.phone_target and s.proposal_kind == "tap" for s in rr.steps)
+    assert _changed(rr) == B2_CHANGED and rr.same_count == 14 - len(B2_CHANGED)
+    assert all(s.proposal_target == s.phone_target and s.proposal_kind == "tap" for s in rr.steps if s.same)
+    assert "without progress" in rr.steps[6].rationale                       # step 7: the leave rule
     assert [s.phone_label for s in rr.steps][:3] == ["chest", "wooden barrel", "blue-tiled floor"]
 
 
 def test_perception_run_matches_and_skips_failed_captures(perception_replay):
     rr = perception_replay
-    assert len(rr.steps) == 11 and rr.same_count == 11
+    assert len(rr.steps) == 11 and _changed(rr) == PERCEPTION_CHANGED
+    assert rr.same_count == 11 - len(PERCEPTION_CHANGED)
     reasons = [s.reason for s in rr.skipped]
     assert len(reasons) == 3 and all("perception failed" in r and "failed_000" in r for r in reasons)
     assert rr.steps[-1].note.startswith("could not capture")                    # step 11: the phone tap failed
@@ -52,7 +66,7 @@ def test_perception_run_matches_and_skips_failed_captures(perception_replay):
 
 def test_table_lists_every_step_and_the_skipped_ones(perception_replay):
     text = format_table(perception_replay)
-    assert "11/11 proposals equal the phone's choice" in text
+    assert f"{11 - len(PERCEPTION_CHANGED)}/11 proposals equal the phone's choice" in text
     assert text.count("skipped step 11") == 3
     assert "| heart diagram" in text and "| yes" in text
 
@@ -64,7 +78,7 @@ def test_html_has_one_section_per_step(b2_replay, tmp_path):
     assert page.count("<section ") == 14
     assert all(f'id="step{i}"' in page for i in range(1, 15))
     assert page.count("<svg ") == 14 and page.count("<rect ") > 14
-    assert "14 of 14 proposals equal the phone" in page
+    assert f"{14 - len(B2_CHANGED)} of 14 proposals equal the phone" in page
     assert "<img" not in page                                                   # fixtures have no screenshots
 
 
@@ -92,7 +106,7 @@ def test_phone_and_proposal_boxes_are_drawn_apart_when_they_differ(config, tmp_p
     rows[0]["action"] = f"tap({rows[0]['action_detail']['target']})"
     (run / "steps.jsonl").write_text("\n".join(json.dumps(r) for r in rows), encoding="utf-8")
     rr = replay_run(run, config)
-    assert not rr.steps[0].same and rr.same_count == 13
+    assert not rr.steps[0].same and rr.same_count == 14 - len(B2_CHANGED) - 1
     page = write_html(rr, tmp_path / "x.html").read_text(encoding="utf-8")
     assert "different choice" in page and ">exploration<" in page and ">phone<" in page
 
@@ -126,5 +140,5 @@ def test_command_line(config, tmp_path, capsys):
     out = tmp_path / "cli.html"
     assert main([str(B2), "--config", str(config), "--html", str(out)]) == 0
     printed = capsys.readouterr().out
-    assert "14/14 proposals equal the phone's choice" in printed and out.is_file()
+    assert f"{14 - len(B2_CHANGED)}/14 proposals equal the phone's choice" in printed and out.is_file()
     assert main([str(tmp_path / "nothing")]) == 2

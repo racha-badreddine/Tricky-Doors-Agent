@@ -30,7 +30,10 @@ For every step of the run:
 So at every step the memory is what the phone run had, and the proposal is compared with the phone's action
 (same kind and target). With the exploration code the phone ran (`main` at `5908447`) the replay of
 `colab_b2-20261215-173230` gives the phone's choice in 14 of 14 steps; this is the check that the replay is built
-right (`tests/sim/test_replay.py`).
+right. Rules merged since then change a few decisions on purpose, and `tests/sim/test_replay.py` lists them
+(`B2_CHANGED`, `PERCEPTION_CHANGED`): the leave-unproductive rule (#88) taps back after 4 taps without progress,
+and pickup-words (#94) prefers the wooden barrel to a 15 px "key" box. A new difference makes the test fail, so a
+rule change that alters a phone decision is seen and written down there.
 
 ## What it shows
 

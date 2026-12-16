@@ -17,6 +17,14 @@ skills:                      # only listed skills are enabled; options go to the
     kind_prior: {item: 0.6, container: 0.5, puzzle: 0.4, door: 0.2, unknown: 0.0}
     label_bonus: {drawer: 0.4, cabinet: 0.4, box: 0.4, chest: 0.4, safe: 0.4, compartment: 0.4,
                   trunk: 0.3, cupboard: 0.3}
+    pickup_bonus: 0.5          # label/id holds a generic pickup word (whole tokens; exploration/words.py)
+    pickup_min_side: 30        # px: boxes with a shorter side get no pickup bonus (rivets labelled "key")
+    tiny_box_penalty: 0.2      # boxes under pickup_min_side also lose the item kind prior and pay this
+    pickup_words: [key, keys, keycard, coin, coins, note, notes, letter, letters, paper, map, maps, photo,
+                   photos, tool, tools, screwdriver, hammer, knife, scissors, battery, batteries, match,
+                   matches, lighter, fuse, card, cards, "playing card"]
+    decor_penalty: 0.5         # label/id holds a word of decor_words
+    decor_words: []            # empty: something is often hidden behind a painting or a book
     novelty_bonus: 1.0         # revealed inside/behind a hotspot whose last tap changed something
     attempt_penalty: 0.6       # per tap already made on the hotspot
     leave_penalty: 1.5         # back / known scene change while the scene has untried hotspots
@@ -29,6 +37,10 @@ skills:                      # only listed skills are enabled; options go to the
     max_box_area: 0.85         # boxes covering more of the estimated screen are not objects
     screen_min_controls: 2     # HUD controls needed to estimate the screen; fewer: no area rule
     retry_changed_once: true   # last tap "changed" (drawer opened) -> try once more
+    unproductive_taps: 4       # plain taps in a visit without a new scene or item -> tap back (0 = off)
+    unproductive_changed_is_progress: false   # true = a "changed" tap also counts as progress
+    unproductive_grace: 2      # the "novel / last untried object" exceptions delay the exit by this many taps at most
+    unproductive_wait_untried: false          # true = leave only once every detected object was tried (sweep)
   investigate:                # ranking options: exploration/candidates.py (walk: false = this room only)
     min_score: 0.5
     level_affinity: true      # false = generic item/target pairs only (set false for the final evaluation)

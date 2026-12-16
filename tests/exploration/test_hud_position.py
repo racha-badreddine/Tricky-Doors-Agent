@@ -206,13 +206,15 @@ def _scenes():
             yield pytest.param(path.stem, spots, id=f"{path.stem}/{name}")
 
 
-# live_like plants the live run's HUD mistakes: these labels are removed there, and only these.
+# live_like plants the live run's HUD mistakes, and sweep_closeup has a real HUD row (it is what lets
+# exploration estimate the screen): in these scenarios exactly these labels are removed.
 LIVE_LIKE_HUD = {"menu", "hint", "small light switch", "currency", "+"}
+WITH_HUD = {"live_like", "sweep_closeup"}
 
 
 @pytest.mark.parametrize(("scenario", "spots"), list(_scenes()))
 def test_sim_scenarios_have_no_hud_by_position(scenario, spots):
     """Behaviour in the simulator is unchanged: no hotspot of any scene is removed by position
-    (live_like: exactly its planted HUD controls, the mislabelled hint counter included)."""
-    want = {s.id for s in spots if s.label in LIVE_LIKE_HUD} if scenario == "live_like" else set()
+    (live_like and sweep_closeup: exactly their HUD controls, live_like's mislabelled hint counter included)."""
+    want = {s.id for s in spots if s.label in LIVE_LIKE_HUD} if scenario in WITH_HUD else set()
     assert hud_hits(spots, DEFAULTS) == want

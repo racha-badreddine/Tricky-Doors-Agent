@@ -150,7 +150,10 @@ def summarize_run(run: dict[str, Any]) -> dict[str, Any]:
     timing = [r.get("timing") or {} for r in acted]
     wall = result.get("wall_seconds")
     n_steps = result.get("steps", len(acted))
+    quick = [r["quick_check"] for r in acted if r.get("quick_check")]
     time_info = {
+        "fast_checks": len(quick),
+        "perception_skipped": sum(1 for q in quick if not q.get("changed")),
         "wall_s": wall,
         "per_step_s": round(wall / n_steps, 1) if wall and n_steps else None,
         "perception_s": _stats([o.get("perception_seconds") for o in good_obs]),
@@ -318,6 +321,8 @@ def render(summary: dict[str, Any], lines: list[str]) -> str:
 
     out.append("\n## Where the time went (seconds)")
     out.append(f"- wall {tm.get('wall_s')} s, {tm.get('per_step_s')} s per step")
+    if tm.get("fast_checks"):
+        out.append(f"- fast no-change checks: {tm['fast_checks']}, perception skipped {tm['perception_skipped']} times")
     for key, name in (("perception_s", "perception per frame (upload + model)"), ("server_model_s", "  model on server"),
                       ("screenshot_s", "screenshot (adb)"), ("decide_s", "decide (router + LLM + skill)"),
                       ("act_s", "act (adb taps)"), ("failed_perception_s", "failed perception attempts")):

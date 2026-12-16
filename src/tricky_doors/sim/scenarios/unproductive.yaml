@@ -1,0 +1,39 @@
+# Screens that give nothing (issue #87), as in the 15 December phone test.
+#
+# desk_closeup: eight objects, none does anything, and no hidden key: the agent should leave it.
+# block_board: a board of empty "block" hotspots that perception does not report as a puzzle
+# (no puzzle_kind), so the leave-puzzle rule (#74) cannot fire: the agent should leave it too.
+# The key is in the overview's plant, listed last; the overview has no back control.
+start: overview
+goal_scene: exit
+scenes:
+  overview:
+    hotspots:
+      - {id: exit_door, bbox: [700, 150, 1000, 800], kind: door, label: exit door, requires: key, state: locked,
+         state_after: open, goto: exit}
+      - {id: desk, bbox: [80, 900, 500, 1300], label: desk, goto: desk_closeup}
+      - {id: board, bbox: [80, 150, 500, 700], label: wooden board, goto: block_board}
+      - {id: plant, bbox: [600, 1000, 900, 1500], label: plant, gives: key}
+  desk_closeup:
+    hotspots:
+      - {id: pen, bbox: [60, 200, 300, 400], label: pen}
+      - {id: lamp, bbox: [340, 200, 600, 500], label: lamp}
+      - {id: mug, bbox: [640, 200, 900, 450], label: mug}
+      - {id: papers, bbox: [60, 600, 400, 850], label: papers}
+      - {id: stapler, bbox: [440, 600, 700, 800], label: stapler}
+      - {id: clock, bbox: [740, 600, 1000, 900], label: clock}
+      - {id: book, bbox: [60, 1000, 450, 1300], label: book}
+      - {id: photo, bbox: [500, 1000, 900, 1350], label: photo}
+      - {id: back, bbox: [880, 1560, 1040, 1680], kind: ui, label: back, goto: overview}
+  block_board:
+    hotspots:                                    # 3x3 blocks; nothing reports a puzzle here
+      - {id: block_1, bbox: [140, 300, 380, 540], label: block}
+      - {id: block_2, bbox: [420, 300, 660, 540], label: block}
+      - {id: block_3, bbox: [700, 300, 940, 540], label: block}
+      - {id: block_4, bbox: [140, 580, 380, 820], label: block}
+      - {id: block_5, bbox: [420, 580, 660, 820], label: block}
+      - {id: block_6, bbox: [700, 580, 940, 820], label: block}
+      - {id: block_7, bbox: [140, 860, 380, 1100], label: block}
+      - {id: block_8, bbox: [420, 860, 660, 1100], label: block}
+      - {id: block_9, bbox: [700, 860, 940, 1100], label: block}
+      - {id: back, bbox: [880, 1560, 1040, 1680], kind: ui, label: back, goto: overview}

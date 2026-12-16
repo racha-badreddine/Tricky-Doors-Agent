@@ -8,6 +8,10 @@ A hotspot that overlaps an earlier, no longer shown id (IoU >= ``iou_threshold``
 When a puzzle is open that ``solve_puzzle`` cannot handle (``core.puzzles.puzzle_unsolvable``, the rule
 Member 4's ``leave_puzzle`` uses), explore leaves it: it taps the back control, else sends the back key,
 and never taps the board. This matters when the router forces explore on STUCK (``router.stuck_skill``).
+
+After ``unproductive_taps`` plain taps in a screen without a new scene or item, explore taps its back
+control (``unproductive.leave_target``); without one it keeps exploring and never sends the back key.
+The frontier then skips that screen until an item is gained or no other frontier is left.
 """
 
 from __future__ import annotations
@@ -25,6 +29,7 @@ from .frontier import frontier_scenes
 from .navigation import first_hop
 from .scoring import candidates, explore_options, hotspot_score, is_back, untried
 from .spatial import remember
+from .unproductive import leave_target
 
 
 def unsolvable_open_puzzle(world: WorldModel) -> str | None:
@@ -73,6 +78,12 @@ class ExploreSkill(SolverSkill):
         kind = unsolvable_open_puzzle(world)
         if kind:                               # e.g. forced on STUCK: get out instead of tapping the board
             return leave_puzzle_proposal(world, kind)
+        back = leave_target(world, self.opts)
+        if back is not None:                   # this screen gave nothing for a while: leave it
+            n = int(self.opts["unproductive_taps"])
+            return Proposal(actions=[Action(kind=ActionKind.TAP, target=back.id)],
+                            rationale=f"{n}+ taps in {here} without progress; leaving via '{back.id}'",
+                            expected="back to the previous screen")
         fresh = untried(world, here, self.opts)
         if fresh:
             h = self._best(world, here, fresh)
