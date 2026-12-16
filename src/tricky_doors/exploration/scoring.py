@@ -70,7 +70,8 @@ DEFAULTS: dict[str, Any] = {
     # HUD by position (exploration.hud): hud_labels, hud_overlap, hud_strip_labels,
     # hud_strip_min_controls, hud_strip_margin.
     **HUD_DEFAULTS,
-    # Boxes that cannot be objects (exploration.boxes): min_box_side, max_box_area, screen_min_controls.
+    # Boxes that cannot be objects (exploration.boxes): min_box_side, max_box_area, unknown_max_box_area,
+    # screen_min_controls, background_min_contained, background_contained_share.
     **BOX_DEFAULTS,
 }
 

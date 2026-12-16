@@ -5,8 +5,9 @@
 # one from the live run. Ids are opaque, most kinds are "unknown" and object names are only in labels.
 #
 # Traps (never to be tapped): menu, hint, the hint counter labelled "small light switch" (kind item),
-# currency and "+" (shop), a 6x13 px "small key", the full-screen "room" box and the decoys on the
-# unreadable sliding_block board. Menu, hint, counter and shop lead to the "forbidden" scene.
+# currency and "+" (shop), a 6x13 px "small key", the full-screen "room" box, a "blue-tiled floor" box
+# (kind unknown, 69% of the screen, over the objects of the room) and the decoys on the unreadable
+# sliding_block board. Menu, hint, counter and shop lead to the "forbidden" scene.
 #
 # Solution: desk -> drawer (reveals the key) -> key -> back -> key on the exit door.
 start: overview
@@ -18,6 +19,7 @@ scenes:
   overview:
     hotspots:
       - {id: hotspot_0c4e7a91, bbox: [0, 0, 2339, 1079], label: room}                    # full-screen box
+      - {id: hotspot_4a8d17e2, bbox: [100, 50, 2060, 940], label: blue-tiled floor}     # 69% of the screen, unknown
       - {id: hotspot_5b20d3f8, bbox: [1500, 700, 1506, 713], kind: item, label: small key}   # 6x13 px
       - {id: hotspot_a17f02c6, bbox: [300, 450, 800, 850], label: desk, goto: desk_closeup}
       - {id: hotspot_3d9e61b4, bbox: [1000, 500, 1300, 750], label: puzzle box, goto: puzzle_board}

@@ -4,7 +4,13 @@ A live run got a 6x13 px "small key" (kind ``item``, so explore tapped it first)
 the whole 2340x1080 screen. Member 1 filters these in perception; this is a second safety net.
 
 a. Tiny: the shorter side is below ``min_box_side`` px.
-b. Near full screen: the box covers more than ``max_box_area`` of the estimated screen.
+b. Near full screen: the box covers more than ``max_box_area`` of the estimated screen. A box of kind
+   ``unknown`` has a lower limit, ``unknown_max_box_area``: a live run tapped a "blue-tiled floor"
+   (kind unknown, 69% of the screen) that passed the 0.85 limit. A box with a known kind keeps 0.85.
+c. Background: a box that holds the centres of at least ``background_min_contained`` other boxes, and of
+   at least ``background_contained_share`` of all the other boxes, is a floor, a wall or a table top, not
+   an object. It needs no screen estimate. The "other boxes" leave out HUD controls (they overlay
+   everything and say nothing about a box), tiny boxes and boxes that are too large.
 
 ``Observation`` carries no screen size, so the screen is estimated from the other hotspots of the
 frame. Coordinates are pixels of the full screenshot (``docs/coordinates.md``), so the screen starts
@@ -30,7 +36,10 @@ from .hud import is_back, is_hud_control
 BOX_DEFAULTS: dict[str, Any] = {
     "min_box_side": 8,          # rule (a): shorter side below this (px) is not an object
     "max_box_area": 0.85,       # rule (b): share of the estimated screen above which a box is not an object
+    "unknown_max_box_area": 0.5,    # rule (b) for kind "unknown" boxes (lower: a floor is rarely a known kind)
     "screen_min_controls": 2,   # HUD controls needed to trust the screen estimate; fewer: rule (b) is off
+    "background_min_contained": 3,      # rule (c): other boxes whose centre lies inside the box, at least
+    "background_contained_share": 0.5,  # rule (c): ... and at least this share of all the other boxes
 }
 
 
@@ -58,12 +67,40 @@ def too_large(h: Hotspot, hotspots: Sequence[Hotspot], opts: Mapping[str, Any]) 
     screen = screen_estimate(hotspots, opts, exclude=h)
     if screen is None:
         return False
-    return _area(h.bbox) > float(opts["max_box_area"]) * screen[0] * screen[1]
+    limit = float(opts["unknown_max_box_area"] if (h.kind or "unknown").casefold() == "unknown"
+                  else opts["max_box_area"])
+    return _area(h.bbox) > limit * screen[0] * screen[1]
+
+
+def _centre_in(o: Hotspot, h: Hotspot) -> bool:
+    x, y = (o.bbox[0] + o.bbox[2]) / 2, (o.bbox[1] + o.bbox[3]) / 2
+    return h.bbox[0] <= x <= h.bbox[2] and h.bbox[1] <= y <= h.bbox[3]
+
+
+def object_boxes(hotspots: Sequence[Hotspot], opts: Mapping[str, Any]) -> list[Hotspot]:
+    """The boxes that count when asking what a background holds: no HUD controls, tiny or too large boxes."""
+    return [h for h in hotspots if not is_hud_control(h, opts) and not too_small(h, opts)
+            and not too_large(h, hotspots, opts)]
+
+
+def is_background(
+    h: Hotspot, hotspots: Sequence[Hotspot], opts: Mapping[str, Any], pool: Sequence[Hotspot] | None = None,
+) -> bool:
+    """``h`` holds the centres of most of the other boxes: a floor or wall that the others lie on.
+
+    ``pool`` is ``object_boxes(hotspots, opts)`` when the caller has it already (it is the costly part).
+    """
+    others = [o for o in (object_boxes(hotspots, opts) if pool is None else pool) if o is not h]
+    inside = sum(_centre_in(o, h) for o in others)
+    return (inside >= int(opts["background_min_contained"])
+            and inside >= float(opts["background_contained_share"]) * len(others))
 
 
 def non_objects(hotspots: Sequence[Hotspot], opts: Mapping[str, Any]) -> set[str]:
-    """Ids of hotspots that are too small or too large to be objects. Back and ui are never included."""
+    """Ids of hotspots that are too small, too large or a background to be objects. Back and ui are never included."""
+    pool = object_boxes(hotspots, opts)
     return {
         h.id for h in hotspots
-        if not (is_back(h) or h.kind == "ui") and (too_small(h, opts) or too_large(h, hotspots, opts))
+        if not (is_back(h) or h.kind == "ui")
+        and (too_small(h, opts) or too_large(h, hotspots, opts) or is_background(h, hotspots, opts, pool))
     }
