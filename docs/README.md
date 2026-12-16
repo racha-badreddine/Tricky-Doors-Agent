@@ -16,6 +16,7 @@ Start with the [architecture](architecture.md); read the rest when you work on t
 | Read this | When |
 |---|---|
 | [exploration/candidate-pairs.md](exploration/candidate-pairs.md) | Which item to try on which target, the generic / World 01 affinity tables and `level_affinity` |
+| [exploration/sweep.md](exploration/sweep.md) | Grid cells and coverage for a close-up sweep (interface for the sweep skill) |
 
 ## Perception (Member 1)
 
