@@ -53,11 +53,12 @@ OLD = [s for s in scenario_names() if not s.startswith("unproductive") and s != 
 @pytest.mark.parametrize("unknown_kinds", [False, True])
 def test_old_scenarios_unchanged_or_faster(cfg_path, scenario, unknown_kinds):
     """Same run with the rule off, except clue_code: after typing the code, explore no longer taps
-    every keypad key, it leaves the kitchen after four (21 -> 15 steps)."""
+    every keypad key, it leaves the kitchen after four (21 -> 15 steps). dead_chain has a board that gives
+    nothing on purpose (issue #105), so it is faster too."""
     on, _ = _run(cfg_path, scenario, unknown_kinds)
     off, _ = _run(cfg_path, scenario, unknown_kinds, unproductive_taps=0)
     assert on.solved and off.solved
-    if scenario == "clue_code":
+    if scenario in ("clue_code", "dead_chain"):
         assert on.steps < off.steps
     else:
         assert (on.steps, on.taps, on.skill_counts) == (off.steps, off.taps, off.skill_counts)

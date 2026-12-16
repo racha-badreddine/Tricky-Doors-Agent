@@ -1,0 +1,258 @@
+{
+  "id": "obs_0005",
+  "perception_seconds": 52.719,
+  "step": 25,
+  "t": 642.98,
+  "attempt": 1,
+  "capture_seconds": 0.0,
+  "server_seconds": 50.866,
+  "prediction_reuse": {
+    "outcome": "disabled",
+    "reason": "disabled",
+    "check_seconds": 1.868000254034996e-06,
+    "pipeline_seconds": 50.69930375700005,
+    "observation_seconds": 50.86570779000067
+  },
+  "inference": {
+    "path": "qwen_dino",
+    "qwen_seconds": 45.13704633500038,
+    "dino_seconds": 5.5172230869993655,
+    "generic_dino_seconds": 0.0,
+    "reason": "baseline_mode"
+  },
+  "frame": "frames/obs_0005.png",
+  "id_stability": {
+    "objects": 15,
+    "same_id": 1,
+    "renamed": 4,
+    "unmatched": 10
+  },
+  "observation": {
+    "step": 25,
+    "scene_id": "scene_a221fdf9973f4f66923ab0dc9751d1db_0001",
+    "hotspots": [
+      {
+        "id": "hotspot_653b092a86bdd6422f898c30",
+        "bbox": [
+          577,
+          31,
+          819,
+          281
+        ],
+        "kind": "unknown",
+        "label": "small cauldron",
+        "state": null
+      },
+      {
+        "id": "hotspot_31a56ec98875eb7ed5c41c27",
+        "bbox": [
+          1529,
+          28,
+          1649,
+          187
+        ],
+        "kind": "unknown",
+        "label": "small cauldron",
+        "state": null
+      },
+      {
+        "id": "hotspot_cf265492b4636f8f088be58b",
+        "bbox": [
+          1763,
+          151,
+          1947,
+          310
+        ],
+        "kind": "unknown",
+        "label": "small broom",
+        "state": null
+      },
+      {
+        "id": "hotspot_fefa2c71d951bea6db431dd1",
+        "bbox": [
+          1796,
+          277,
+          1949,
+          428
+        ],
+        "kind": "unknown",
+        "label": "vase",
+        "state": null
+      },
+      {
+        "id": "hotspot_abbe88551e8c1b42ef4287d8",
+        "bbox": [
+          918,
+          151,
+          1168,
+          428
+        ],
+        "kind": "unknown",
+        "label": "small broom",
+        "state": null
+      },
+      {
+        "id": "hotspot_3de730530f9c4fdee41c7833",
+        "bbox": [
+          1529,
+          28,
+          1701,
+          186
+        ],
+        "kind": "unknown",
+        "label": "vase",
+        "state": null
+      },
+      {
+        "id": "hotspot_bcf65ddc558ed1d2af7e5030",
+        "bbox": [
+          1795,
+          277,
+          1949,
+          428
+        ],
+        "kind": "unknown",
+        "label": "small cauldron",
+        "state": null
+      },
+      {
+        "id": "hotspot_084fb547957ce55331b64fb2",
+        "bbox": [
+          1529,
+          151,
+          1638,
+          187
+        ],
+        "kind": "unknown",
+        "label": "small cauldron",
+        "state": null
+      },
+      {
+        "id": "hotspot_abedfeed9d95597c587cacd1",
+        "bbox": [
+          1764,
+          29,
+          1949,
+          310
+        ],
+        "kind": "unknown",
+        "label": "vase",
+        "state": null
+      },
+      {
+        "id": "hotspot_68c8eae9bf4ea569ba519cb8",
+        "bbox": [
+          1305,
+          258,
+          1580,
+          428
+        ],
+        "kind": "unknown",
+        "label": "magic book",
+        "state": null
+      },
+      {
+        "id": "hotspot_8836b000b9667c071454eed5",
+        "bbox": [
+          1842,
+          277,
+          1949,
+          305
+        ],
+        "kind": "unknown",
+        "label": "small cauldron",
+        "state": null
+      },
+      {
+        "id": "hotspot_d49391b273c0f3e11aab27ac",
+        "bbox": [
+          1246,
+          179,
+          1534,
+          371
+        ],
+        "kind": "unknown",
+        "label": "magic book",
+        "state": null
+      },
+      {
+        "id": "hotspot_6741e742c41c990aeb445394",
+        "bbox": [
+          1763,
+          151,
+          1947,
+          310
+        ],
+        "kind": "unknown",
+        "label": "small cauldron",
+        "state": null
+      },
+      {
+        "id": "hotspot_b5f51f04ab96daefd4541eee",
+        "bbox": [
+          577,
+          78,
+          819,
+          282
+        ],
+        "kind": "unknown",
+        "label": "vase",
+        "state": null
+      },
+      {
+        "id": "hotspot_b3c869f79690923354a78a77",
+        "bbox": [
+          1365,
+          284,
+          1525,
+          428
+        ],
+        "kind": "unknown",
+        "label": "small cauldron",
+        "state": null
+      },
+      {
+        "id": "hotspot_ffdc396f23bb7f65b0870431",
+        "bbox": [
+          163,
+          939,
+          305,
+          1070
+        ],
+        "kind": "ui",
+        "label": "menu",
+        "state": null
+      },
+      {
+        "id": "hotspot_c31d3580019177aae1e84bd4",
+        "bbox": [
+          1848,
+          939,
+          1989,
+          1070
+        ],
+        "kind": "ui",
+        "label": "hint",
+        "state": null
+      },
+      {
+        "id": "hotspot_82000f0e4ed4a6f242e72f97",
+        "bbox": [
+          2098,
+          939,
+          2235,
+          1070
+        ],
+        "kind": "ui",
+        "label": "back",
+        "state": null
+      }
+    ],
+    "inventory": [],
+    "texts": [],
+    "puzzle_kind": null,
+    "puzzle_state": null,
+    "source": "Qwen/Qwen2.5-VL-3B-Instruct + IDEA-Research/grounding-dino-tiny",
+    "confidence": 0.0
+  }
+}

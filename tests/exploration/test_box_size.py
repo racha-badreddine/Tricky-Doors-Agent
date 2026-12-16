@@ -136,7 +136,8 @@ def test_without_hud_the_area_rule_is_off():
     painting = h("hotspot_z", (100, 50, 2200, 1050), label="painting")
     knob = h("hotspot_n", (150, 100, 210, 160), label="knob")
     w = world([FULL, painting, knob])
-    assert ids(candidates(w, "room", DEFAULTS)) == {FULL.id, painting.id, knob.id}
+    # painting and FULL are nearly the same box (IoU 0.83), so merging is off: only the area rule is meant here
+    assert ids(candidates(w, "room", {**DEFAULTS, "merge_duplicates": False})) == {FULL.id, painting.id, knob.id}
 
 
 def test_max_box_area_and_screen_min_controls_are_options():

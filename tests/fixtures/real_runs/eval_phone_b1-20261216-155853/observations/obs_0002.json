@@ -1,0 +1,138 @@
+{
+  "id": "obs_0002",
+  "perception_seconds": 47.062,
+  "step": 16,
+  "t": 347.3,
+  "attempt": 1,
+  "capture_seconds": 0.0,
+  "server_seconds": 43.999,
+  "prediction_reuse": {
+    "outcome": "disabled",
+    "reason": "disabled",
+    "check_seconds": 1.9740000425372273e-06,
+    "pipeline_seconds": 43.77726014100017,
+    "observation_seconds": 43.99915452100004
+  },
+  "inference": {
+    "path": "qwen_dino",
+    "qwen_seconds": 43.206771355,
+    "dino_seconds": 0.5351809510002568,
+    "generic_dino_seconds": 0.0,
+    "reason": "baseline_mode"
+  },
+  "frame": "frames/obs_0002.png",
+  "id_stability": {
+    "objects": 4,
+    "same_id": 2,
+    "renamed": 0,
+    "unmatched": 2
+  },
+  "observation": {
+    "step": 16,
+    "scene_id": "scene_a221fdf9973f4f66923ab0dc9751d1db_0001",
+    "hotspots": [
+      {
+        "id": "hotspot_37da4f9076c7b29f82274f77",
+        "bbox": [
+          1310,
+          259,
+          1581,
+          445
+        ],
+        "kind": "unknown",
+        "label": "heart diagram",
+        "state": null
+      },
+      {
+        "id": "hotspot_2876b1a7a922f8758997ad8d",
+        "bbox": [
+          1105,
+          264,
+          1211,
+          350
+        ],
+        "kind": "unknown",
+        "label": "green cloth",
+        "state": null
+      },
+      {
+        "id": "hotspot_fecb0f612ff9d3e9a89d9f00",
+        "bbox": [
+          1246,
+          179,
+          1532,
+          377
+        ],
+        "kind": "unknown",
+        "label": "book",
+        "state": null
+      },
+      {
+        "id": "hotspot_9d6736e8fe308bed4e893c56",
+        "bbox": [
+          1363,
+          285,
+          1521,
+          436
+        ],
+        "kind": "unknown",
+        "label": "heart diagram",
+        "state": null
+      },
+      {
+        "id": "hotspot_ffdc396f23bb7f65b0870431",
+        "bbox": [
+          163,
+          939,
+          305,
+          1070
+        ],
+        "kind": "ui",
+        "label": "menu",
+        "state": null
+      },
+      {
+        "id": "hotspot_c31d3580019177aae1e84bd4",
+        "bbox": [
+          1848,
+          939,
+          1989,
+          1070
+        ],
+        "kind": "ui",
+        "label": "hint",
+        "state": null
+      },
+      {
+        "id": "hotspot_82000f0e4ed4a6f242e72f97",
+        "bbox": [
+          2098,
+          939,
+          2235,
+          1070
+        ],
+        "kind": "ui",
+        "label": "back",
+        "state": null
+      },
+      {
+        "id": "hotspot_c8ac44fedf7140ad0afd22e3",
+        "bbox": [
+          2248,
+          0,
+          2322,
+          74
+        ],
+        "kind": "ui",
+        "label": "currency_plus",
+        "state": null
+      }
+    ],
+    "inventory": [],
+    "texts": [],
+    "puzzle_kind": null,
+    "puzzle_state": null,
+    "source": "Qwen/Qwen2.5-VL-3B-Instruct + IDEA-Research/grounding-dino-tiny",
+    "confidence": 0.0
+  }
+}

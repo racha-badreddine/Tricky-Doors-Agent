@@ -1,0 +1,57 @@
+# The dead chain of the 16 Dec phone run (issue #105): a room with 12 objects, a chest that leads to a
+# barrel close-up, and the barrel leads to a board perception does not report as a puzzle (many "small
+# light switch" boxes and unnamed boxes that all do nothing). The agent has to get out of the chain, go
+# back to the room, try the other objects and not walk in again: the key is in one of them (the urn), and
+# it opens the exit door. Landscape 2340x1080 like the phone, with its HUD (screen estimate, back control).
+start: room
+goal_scene: exit
+screen:
+  size: [2340, 1080]
+  inventory: {bbox: [652, 900, 1686, 1080], first_xy: [760, 992], step: 137}
+scenes:
+  room:
+    hotspots:
+      - {id: exit_door, bbox: [1600, 40, 1950, 500], kind: door, label: exit door, requires: key,
+         state: locked, state_after: open, goto: exit}
+      - {id: chest, bbox: [1690, 525, 2150, 887], kind: container, label: chest, goto: chest_closeup}
+      - {id: fireplace, bbox: [1029, 212, 1594, 644], label: stone fireplace}
+      - {id: cabinet, bbox: [10, 409, 522, 784], label: wooden cabinet}
+      - {id: bookshelf, bbox: [10, 10, 522, 390], label: bookshelf}
+      - {id: table, bbox: [560, 660, 970, 880], label: table}
+      - {id: broom, bbox: [2180, 361, 2330, 880], label: broom}
+      - {id: web, bbox: [1990, 10, 2200, 250], label: spider web}
+      - {id: bottle, bbox: [640, 420, 720, 520], label: small bottle}
+      - {id: spoon, bbox: [760, 540, 840, 640], label: small spoon}
+      - {id: book, bbox: [720, 300, 860, 380], label: book}
+      - {id: urn, bbox: [1080, 700, 1260, 880], label: clay urn, gives: key}
+      - {id: menu, bbox: [163, 939, 305, 1070], kind: ui, label: menu}
+      - {id: hint, bbox: [1848, 939, 1989, 1070], kind: ui, label: hint}
+      - {id: currency, bbox: [2126, 0, 2324, 75], kind: ui, label: currency}
+      - {id: plus, bbox: [2251, 4, 2317, 72], kind: ui, label: "+"}
+  chest_closeup:
+    hotspots:
+      - {id: barrel, bbox: [705, 129, 1618, 430], label: wooden barrel, goto: board}
+      - {id: menu, bbox: [163, 939, 305, 1070], kind: ui, label: menu}
+      - {id: hint, bbox: [1848, 939, 1989, 1070], kind: ui, label: hint}
+      - {id: back, bbox: [2098, 939, 2235, 1070], kind: ui, label: back, goto: room}
+      - {id: currency, bbox: [2126, 0, 2324, 75], kind: ui, label: currency}
+      - {id: plus, bbox: [2251, 4, 2317, 72], kind: ui, label: "+"}
+  board:
+    hotspots:
+      - {id: switch1, bbox: [364, 11, 805, 158], label: small light switch}
+      - {id: switch2, bbox: [1097, 0, 1242, 300], label: small light switch}
+      - {id: switch3, bbox: [1533, 6, 1978, 161], label: small light switch}
+      - {id: switch4, bbox: [511, 301, 661, 724], label: small light switch}
+      - {id: switch5, bbox: [803, 301, 950, 724], label: small light switch}
+      - {id: switch6, bbox: [1390, 301, 1537, 724], label: small light switch}
+      - {id: switch7, bbox: [1682, 301, 1829, 724], label: small light switch}
+      - {id: switch8, bbox: [656, 739, 1103, 897], label: small light switch}
+      - {id: switch9, bbox: [1101, 598, 1241, 890], label: small light switch}
+      - {id: blank1, bbox: [117, 160, 165, 211]}
+      - {id: blank2, bbox: [129, 642, 165, 678]}
+      - {id: blank3, bbox: [2180, 687, 2231, 737]}
+      - {id: menu, bbox: [163, 939, 305, 1070], kind: ui, label: menu}
+      - {id: hint, bbox: [1848, 939, 1989, 1070], kind: ui, label: hint}
+      - {id: back, bbox: [2098, 939, 2235, 1070], kind: ui, label: back, goto: chest_closeup}
+      - {id: currency, bbox: [2126, 0, 2324, 75], kind: ui, label: currency}
+      - {id: plus, bbox: [2251, 4, 2317, 72], kind: ui, label: "+"}

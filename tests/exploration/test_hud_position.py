@@ -207,14 +207,15 @@ def _scenes():
 
 
 # live_like plants the live run's HUD mistakes, and sweep_closeup has a real HUD row (it is what lets
-# exploration estimate the screen): in these scenarios exactly these labels are removed.
+# exploration estimate the screen): in these scenarios exactly these labels are removed (dead_chain too).
 LIVE_LIKE_HUD = {"menu", "hint", "small light switch", "currency", "+"}
-WITH_HUD = {"live_like", "sweep_closeup"}
+WITH_HUD = {"dead_chain", "live_like", "sweep_closeup"}
 
 
 @pytest.mark.parametrize(("scenario", "spots"), list(_scenes()))
 def test_sim_scenarios_have_no_hud_by_position(scenario, spots):
     """Behaviour in the simulator is unchanged: no hotspot of any scene is removed by position
     (live_like and sweep_closeup: exactly their HUD controls, live_like's mislabelled hint counter included)."""
-    want = {s.id for s in spots if s.label in LIVE_LIKE_HUD} if scenario in WITH_HUD else set()
+    hud = LIVE_LIKE_HUD - ({"small light switch"} if scenario == "dead_chain" else set())    # real switches there
+    want = {s.id for s in spots if s.label in hud} if scenario in WITH_HUD else set()
     assert hud_hits(spots, DEFAULTS) == want
