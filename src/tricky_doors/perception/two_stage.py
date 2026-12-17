@@ -218,7 +218,79 @@ def _probe_grid(foreground_objects: list[str]) -> GridHint | None:
     return None
 
 
-class TwoStagePerceiver:
+class PredictionHUD:
+    """Shared classical HUD, inventory and prediction-refresh behavior."""
+
+    def __init__(self, hud_filter, collectible_recovery, inventory_recognizer, fixed_ui_regions=()):
+        self.fixed_ui_regions = fixed_ui_regions
+        self.inventory_recognizer = inventory_recognizer
+        self.hud_filter = hud_filter or HudFilterConfig()
+        self.collectible_recovery = collectible_recovery or CollectibleRecoveryConfig()
+        self.stage = nullcontext
+
+    def _inspect_hud(
+        self, image: Image.Image,
+    ) -> tuple[list[HudDetection], list[HudDetection], dict[str, bool], list[PixelBox]]:
+        geometry = ScreenGeometry(image.size)
+        if not all(geometry.contains_bbox(region) for region in self.fixed_ui_regions):
+            raise ValueError("fixed UI regions must be nonempty boxes inside the screenshot")
+        with self.stage("hud_inventory"):
+            detect = inspect_positioned_hud if self.hud_filter.enabled else inspect_hud
+            ui, inventory, visibility = detect(image)
+        protected = ui + inventory if self.hud_filter.enabled or self.collectible_recovery.enabled else ui
+        masks = list(dict.fromkeys((*self.fixed_ui_regions, *(obj.bbox for obj in protected))))
+        return ui, inventory, visibility, masks
+
+    def _world_clearance(
+        self, size: PixelPoint, masks: list[PixelBox], decisions: list[dict], source: str,
+    ) -> Callable[[GroundedObject], bool]:
+        if not self.hud_filter.enabled:
+            return _hud_clearance(size, masks)
+        regions = tuple(masks)
+
+        def clear(obj: GroundedObject) -> bool:
+            rejected = hud_box_rejection(obj.bbox, regions, self.hud_filter.overlap_fraction, source=source,
+                                         label=obj.label, model_label=obj.model_label)
+            if rejected is not None:
+                decisions.append(rejected)
+            return rejected is None
+
+        return clear
+
+    def _hud_audit(self, decisions: list[dict], masks: list[PixelBox]) -> dict:
+        if not self.hud_filter.enabled:
+            return {}
+        return {"hud_filter": {"overlap_fraction": self.hud_filter.overlap_fraction,
+                               "regions": [list(box) for box in masks], "rejections": decisions}}
+
+    def _hud_records(
+        self, image: Image.Image, ui: list[HudDetection], inventory: list[HudDetection],
+        visibility: dict[str, bool], masks: list[PixelBox],
+    ) -> dict:
+        with self.stage("hud_inventory"):
+            return {
+                "ui_detections": [obj.record() for obj in ui],
+                "ui_visibility": visibility,
+                "inventory_detections": inventory_records(image, inventory, self.inventory_recognizer),
+                "excluded_ui_regions": masks,
+            }
+
+    def refresh_hud(
+        self, image: Image.Image, prediction: TwoStagePrediction, *, rejections: list[dict] | None = None,
+    ) -> TwoStagePrediction | None:
+        """Read current HUD and inventory if the world prediction's masks still apply."""
+        ui, inventory, visibility, masks = self._inspect_hud(image)
+        unsafe = False
+        if self.hud_filter.enabled:
+            clear = self._world_clearance(image.size, masks, rejections if rejections is not None else [], "cache")
+            validations = [clear(obj) for obj in prediction.world]
+            unsafe = not all(validations)
+        if unsafe or masks != prediction.records["excluded_ui_regions"] or ui != prediction.ui:
+            return None
+        records = {**prediction.records, **self._hud_records(image, ui, inventory, visibility, masks)}
+        return replace(prediction, records=records, ui=ui, inventory=inventory)
+
+class TwoStagePerceiver(PredictionHUD):
     def __init__(
         self,
         analyzer: SceneAnalyzer,
@@ -237,12 +309,8 @@ class TwoStagePerceiver:
         self.grounder = grounder
         self.refinement = refinement
         self.max_refinements = max_refinements
-        self.fixed_ui_regions = fixed_ui_regions
         self.retry_missed = retry_missed
-        self.inventory_recognizer = inventory_recognizer
-        self.hud_filter = hud_filter or HudFilterConfig()
-        self.collectible_recovery = collectible_recovery or CollectibleRecoveryConfig()
-        self.stage = nullcontext
+        super().__init__(hud_filter, collectible_recovery, inventory_recognizer, fixed_ui_regions)
 
     def _ground(
         self, image: Image.Image, prompts: tuple[str, ...], region: PixelBox | None = None, *, grid_pass: bool = False,
@@ -451,68 +519,6 @@ class TwoStagePerceiver:
         marks = [replace(obj, label=f"cell {cell.row + 1},{cell.column + 1}")
                  for cell, obj in zip(layout, ordered, strict=True)]
         return {"status": "located", "panel": panel.record(), "cells": records}, [panel, *marks], panels
-
-    def _inspect_hud(
-        self, image: Image.Image,
-    ) -> tuple[list[HudDetection], list[HudDetection], dict[str, bool], list[PixelBox]]:
-        geometry = ScreenGeometry(image.size)
-        if not all(geometry.contains_bbox(region) for region in self.fixed_ui_regions):
-            raise ValueError("fixed UI regions must be nonempty boxes inside the screenshot")
-        with self.stage("hud_inventory"):
-            detect = inspect_positioned_hud if self.hud_filter.enabled else inspect_hud
-            ui, inventory, visibility = detect(image)
-        protected = ui + inventory if self.hud_filter.enabled or self.collectible_recovery.enabled else ui
-        masks = list(dict.fromkeys((*self.fixed_ui_regions, *(obj.bbox for obj in protected))))
-        return ui, inventory, visibility, masks
-
-    def _world_clearance(
-        self, size: PixelPoint, masks: list[PixelBox], decisions: list[dict], source: str,
-    ) -> Callable[[GroundedObject], bool]:
-        if not self.hud_filter.enabled:
-            return _hud_clearance(size, masks)
-        regions = tuple(masks)
-
-        def clear(obj: GroundedObject) -> bool:
-            rejected = hud_box_rejection(obj.bbox, regions, self.hud_filter.overlap_fraction, source=source,
-                                         label=obj.label, model_label=obj.model_label)
-            if rejected is not None:
-                decisions.append(rejected)
-            return rejected is None
-
-        return clear
-
-    def _hud_audit(self, decisions: list[dict], masks: list[PixelBox]) -> dict:
-        if not self.hud_filter.enabled:
-            return {}
-        return {"hud_filter": {"overlap_fraction": self.hud_filter.overlap_fraction,
-                               "regions": [list(box) for box in masks], "rejections": decisions}}
-
-    def _hud_records(
-        self, image: Image.Image, ui: list[HudDetection], inventory: list[HudDetection],
-        visibility: dict[str, bool], masks: list[PixelBox],
-    ) -> dict:
-        with self.stage("hud_inventory"):
-            return {
-                "ui_detections": [obj.record() for obj in ui],
-                "ui_visibility": visibility,
-                "inventory_detections": inventory_records(image, inventory, self.inventory_recognizer),
-                "excluded_ui_regions": masks,
-            }
-
-    def refresh_hud(
-        self, image: Image.Image, prediction: TwoStagePrediction, *, rejections: list[dict] | None = None,
-    ) -> TwoStagePrediction | None:
-        """Read current HUD and inventory if the world prediction's masks still apply."""
-        ui, inventory, visibility, masks = self._inspect_hud(image)
-        unsafe = False
-        if self.hud_filter.enabled:
-            clear = self._world_clearance(image.size, masks, rejections if rejections is not None else [], "cache")
-            validations = [clear(obj) for obj in prediction.world]
-            unsafe = not all(validations)
-        if unsafe or masks != prediction.records["excluded_ui_regions"] or ui != prediction.ui:
-            return None
-        records = {**prediction.records, **self._hud_records(image, ui, inventory, visibility, masks)}
-        return replace(prediction, records=records, ui=ui, inventory=inventory)
 
     def predict_generic(
         self, image: Image.Image, *, deduplicate_world: bool = True, budget: InferenceBudget | None = None,

@@ -1,0 +1,144 @@
+﻿"""Native grounding and live delivery tests using CPU frames and stub generations."""
+import json
+from io import BytesIO
+from pathlib import Path
+from zipfile import ZipFile
+
+import pytest
+from PIL import Image
+
+from tricky_doors.contracts.observation import Observation
+from tricky_doors.core.geometry import ScreenGeometry
+from tricky_doors.perception.hud import HudDetection
+from tricky_doors.perception.model_observe import ModelPerceiver
+from tricky_doors.perception.qwen3 import QWEN3_REVISIONS, Qwen3Pipeline, parse_native
+from tricky_doors.perception.qwen_scene import QwenSceneAnalyzer
+from tricky_doors.perception.remote import PerceptionService, RemotePerceiver, build_perceiver
+from tricky_doors.perception.scene_analysis import SceneJSONError
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+def reply(rows=(), **fields):
+    return json.dumps({"scene_description": "The current view", "view_type": "room",
+                       "actionable_boxes": list(rows), **fields})
+
+
+def box(label, edges, collectible=False):
+    return {"label": label, "bbox_2d": edges, "collectible": collectible}
+
+
+def stub(monkeypatch, pipeline, responses):
+    raw = iter(responses)
+
+    def generate(image, prompt, limit, attempt):
+        attempt.update(invoked=True, input_tokens=200, output_tokens=30)
+        return next(raw)
+
+    monkeypatch.setattr(pipeline.analyzer, "generate", generate)
+
+
+def hud(monkeypatch, pipeline):
+    masks = [(230, 110, 260, 130)]
+    inventory = HudDetection("inventory_strip", masks[0], "test")
+    monkeypatch.setattr(pipeline, "_inspect_hud",
+                        lambda image: ([], [], {"inventory_strip": True}, [inventory.bbox]))
+
+
+def test_normalized_coordinates_and_rejected_entries():
+    scene, objects, rejected = parse_native(reply([
+        box("key", [125, 200, 900, 990], True),
+        box("outside", [-1, 2, 500, 800]),
+        box("reversed", [200, 2, 100, 800]),
+        box("boolean", [True, 2, 400, 800]),
+    ]), ScreenGeometry((1000, 500), (120, 20, 520, 200)))
+    assert objects[0].bbox == (170, 56, 480, 199)
+    assert len(rejected) == 3 and not scene.foreground_objects
+    with pytest.raises(SceneJSONError):
+        parse_native(reply([box("key", [0, 5, 1001, 20], True)]), ScreenGeometry((120, 80)))
+
+
+@pytest.mark.parametrize("model", tuple(QWEN3_REVISIONS))
+def test_native_live_config_uses_no_dino_even_with_hybrid(monkeypatch, model):
+    config = ROOT / "configs/live_perception_server.yaml"
+    perceiver, kind = build_perceiver(config, model)
+    assert kind == "qwen_dino"  # backwards-compatible config entry point
+    assert isinstance(perceiver.pipeline, Qwen3Pipeline)
+    assert not hasattr(perceiver.pipeline, "grounder")
+    perceiver.inference_mode = "hybrid"
+    hud(monkeypatch, perceiver.pipeline)
+    stub(monkeypatch, perceiver.pipeline, [reply([
+        box("silver key", [170, 250, 212, 300], True),
+        box("key", [171, 251, 213, 301], True),
+        box("brass key", [245, 250, 278, 300], True),
+        box("drawer", [650, 240, 790, 600]),
+        box("coin", [775, 835, 800, 930], True),
+    ])])
+    bitmap = Image.effect_noise((300, 135), 38).convert("RGB")
+    service = PerceptionService(lambda: perceiver, "test", kind)
+    client = RemotePerceiver(token="test", reset_on_start=False)
+    monkeypatch.setattr(client, "_request", lambda method, path, payload:
+                        json.loads(json.dumps(service.observe(payload, int(path.split("=")[1])))))
+    observed = client.observe(bitmap, 1)
+    assert observed.source == model and Observation.model_validate_json(observed.model_dump_json()) == observed
+    assert [h.label for h in observed.hotspots if h.kind == "item"] == ["silver key", "brass key"]
+    assert client.last_inference["model_calls"] == {"qwen_generations": 1, "dino_batches": 0, "recovery_batches": 0}
+    assert client.last_inference["fallback_reason"] == "hybrid_uses_native_only"
+    assert client.last_inference["backend"]["revision"] == QWEN3_REVISIONS[model]
+    assert len(client.last_inference["direct_grounding"]["duplicates"]) == 1
+    assert client.last_inference["qwen_attempts"][0]["raw_response"]
+    assert client.observe(bitmap, 2).hotspots == observed.hotspots
+    assert client.last_inference["path"] == "cache_hit"
+    assert client.last_inference["model_calls"]["qwen_generations"] == 0
+
+
+def test_crop_targets_missing_item_and_maps_back(monkeypatch):
+    p = ModelPerceiver(model=next(iter(QWEN3_REVISIONS)), collectible_recovery={"enabled": True})
+    hud(monkeypatch, p.pipeline)
+    stub(monkeypatch, p.pipeline, [
+        reply([box("chest", [200, 180, 650, 650])],
+              view_type="close_up", foreground_region=[180, 150, 720, 710],
+              small_objects=[{"label": "key", "parent": "chest"}]),
+        reply([box("key", [200, 250, 300, 380], True)]),
+    ])
+    result = p.pipeline.predict(Image.new("RGB", (400, 200)))
+    crop = tuple(result.records["collectible_recovery"]["crop"])
+    assert crop == (75, 31, 265, 135)
+    keys = [obj for obj in result.world if obj.label == "key"]
+    assert keys[0].bbox == (113, 57, 132, 71)
+    assert len(p.pipeline.attempts) == 2
+
+
+def test_malformed_envelope_consumes_retry_and_skips_crop(monkeypatch):
+    p = ModelPerceiver(model=next(iter(QWEN3_REVISIONS)), collectible_recovery={"enabled": True})
+    hud(monkeypatch, p.pipeline)
+    stub(monkeypatch, p.pipeline, ["garbled", reply(view_type="close_up", foreground_region=[200, 100, 750, 850])])
+    result = p.pipeline.predict(Image.new("RGB", (400, 200)))
+    assert [attempt["stage"] for attempt in p.pipeline.attempts] == ["full", "retry"]
+    assert p.pipeline.attempts[0]["error"]["kind"] == "missing_json"
+    assert result.records["collectible_recovery"]["reason"] == "generation_budget_spent"
+
+
+def test_live_config_fallback_is_explicit_and_bad_model_fails(monkeypatch):
+    config = ROOT / "configs/live_perception_server.yaml"
+    p, _ = build_perceiver(config, QwenSceneAnalyzer.model_id)
+    assert p.pipeline.grounder.model_id == "IDEA-Research/grounding-dino-tiny"
+    assert p.pipeline.analyzer.direct_grounding and p.pipeline.collectible_recovery.enabled
+    with pytest.raises(ValueError, match="Unsupported"):
+        build_perceiver(config, "unknown/model")
+    monkeypatch.setenv("TD_PERCEPTION_URL", "https://example.com/")
+    assert RemotePerceiver(url_env="TD_PERCEPTION_URL").url == "https://example.com"
+
+
+def test_sliding_block_recognized_with_native_scene_semantics_absent(monkeypatch):
+    archive = ROOT.parent / "Tricky-Doors-Dataset/live-runs/eval_phone_b1-20261216-154459.zip"
+    if not archive.exists():
+        pytest.skip("external phone recording unavailable")
+    with ZipFile(archive) as capture:
+        frame = capture.read("eval_phone_b1-20261216-155853/frames/obs_0009.png")
+    p = ModelPerceiver(model=next(iter(QWEN3_REVISIONS)))
+    hud(monkeypatch, p.pipeline)
+    stub(monkeypatch, p.pipeline, [reply()])
+    with Image.open(BytesIO(frame)) as bitmap:
+        observation = p.observe(bitmap, 0)
+    assert observation.puzzle_kind == "sliding_block" and observation.puzzle_state is None

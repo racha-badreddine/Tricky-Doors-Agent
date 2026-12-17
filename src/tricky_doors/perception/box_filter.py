@@ -7,7 +7,12 @@ from math import ceil
 
 from tricky_doors.core.geometry import ScreenGeometry
 
-from .collectibles import COLLECTIBLE_CLASSES, CONFIRMED_COLLECTIBLE_PROVENANCE, collectible_key
+from .collectibles import (
+    COLLECTIBLE_CLASSES,
+    CONFIRMED_COLLECTIBLE_PROVENANCE,
+    NATIVE_COLLECTIBLE_PROVENANCE,
+    collectible_key,
+)
 from .grounding_labels import WORLD_HOTSPOT_KINDS, grounding_subject
 from .small_objects import class_key
 from .two_stage import SMALL_GROUNDING_CONFIDENCE, GroundedObject, TwoStagePrediction, _area, _iou
@@ -40,7 +45,9 @@ def _direct_name(obj: GroundedObject) -> bool:
 
 
 def _strong_name(obj: GroundedObject) -> bool:
-    return _direct_name(obj) and (obj.confidence or 0) >= SMALL_GROUNDING_CONFIDENCE
+    return _direct_name(obj) and (
+        obj.provenance == NATIVE_COLLECTIBLE_PROVENANCE or (obj.confidence or 0) >= SMALL_GROUNDING_CONFIDENCE
+    )
 
 
 def _cropped(obj: GroundedObject, geometry: ScreenGeometry) -> bool:
@@ -108,7 +115,7 @@ def filter_world(prediction: TwoStagePrediction, geometry: ScreenGeometry, confi
         left, top, right, bottom = obj.bbox
         w, h = right - left, bottom - top
         if w < minimum[0] or h < minimum[1]:
-            tiny_collectible = class_key(obj.label) in _COLLECTIBLES or (
+            tiny_collectible = class_key(obj.label) in _COLLECTIBLES or obj.provenance == NATIVE_COLLECTIBLE_PROVENANCE or (
                 obj.provenance == CONFIRMED_COLLECTIBLE_PROVENANCE and class_key(obj.label) in COLLECTIBLE_CLASSES
             )
             if (tiny_collectible and _strong_name(obj)
@@ -146,7 +153,7 @@ def filter_world(prediction: TwoStagePrediction, geometry: ScreenGeometry, confi
     world, kinds = [], []
     for index, obj in sorted(kept.items()):
         key = class_key(obj.label)
-        recovered = obj.provenance == CONFIRMED_COLLECTIBLE_PROVENANCE
+        recovered = obj.provenance in {CONFIRMED_COLLECTIBLE_PROVENANCE, NATIVE_COLLECTIBLE_PROVENANCE}
         kind = "item" if recovered else WORLD_HOTSPOT_KINDS.get(key, "unknown")
         if obj.label != "unknown" and (index in disputed or not _direct_name(obj)):
             reason = "conflicting_duplicate_labels" if index in disputed else "unconfirmed_decoded_label"

@@ -1,0 +1,25 @@
+extends: default.yaml
+name: live_phone_b1
+device:
+  kind: android
+  options:
+    _replace: true
+    serial: null
+    package: null
+    reset_mode: manual
+run: {max_steps: 120, perception_retries: 3, perception_retry_wait_s: 2.0}
+plugins: [tricky_doors.perception.remote]
+perception:
+  kind: remote
+  options:
+    url: https://CHANGE-ME.trycloudflare.com
+    url_env: TD_PERCEPTION_URL
+    token_env: TD_PERCEPTION_TOKEN
+    timeout: 300
+    reset_on_start: true
+    reconnect_s: 120
+    reconnect_wait_s: 5
+text_feedback:
+  enabled: true
+skills:
+  investigate: {level_affinity: false}

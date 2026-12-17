@@ -9,6 +9,7 @@ from .grounding_labels import grounding_subject
 CLOSE_UP_PROMPTS = ("key", "magnet", "fuse", "coin")
 COLLECTIBLE_CLASSES = frozenset((*CLOSE_UP_PROMPTS, "rope", "chess piece", "token", "chip", "matchstick"))
 CONFIRMED_COLLECTIBLE_PROVENANCE = "collectible_recovery"
+NATIVE_COLLECTIBLE_PROVENANCE = "qwen3_collectible"
 _DESCRIPTIVE_PREFIX = re.compile(
     r"^(?:(?:large|loose|ornate|rusty|brass|metal|gold|golden|silver|colored|red|blue|green|yellow|purple|small|tiny) )+"
 )

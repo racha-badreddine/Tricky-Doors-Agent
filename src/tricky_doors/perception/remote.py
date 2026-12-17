@@ -11,6 +11,7 @@ import time
 import urllib.error
 import urllib.request
 from collections.abc import Callable
+from contextlib import nullcontext
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from io import BytesIO
 from pathlib import Path
@@ -47,11 +48,12 @@ class RemotePerceptionError(RuntimeError):
 
 
 # ----------------------------------------------------------------------------------------- server
-def build_perceiver(config_path: str | Path) -> tuple[Any, str]:
+def build_perceiver(config_path: str | Path, model: str | None = None) -> tuple[Any, str]:
     from tricky_doors.core.config import load_config  # noqa: PLC0415
     from tricky_doors.core.plugins import load_components  # noqa: PLC0415
 
-    cfg = load_config(config_path)
+    overrides = {"perception": {"options": {"model": model}}} if model else None
+    cfg = load_config(config_path, overrides)
     load_components(cfg.plugins)
     if cfg.perception.kind == "remote":
         raise ValueError("the server needs a real perceiver config (e.g. configs/model_perception.yaml), not 'remote'")
@@ -118,8 +120,10 @@ def make_handler(service: PerceptionService) -> type[BaseHTTPRequestHandler]:
         def do_GET(self) -> None:  # noqa: N802
             if urlparse(self.path).path != "/health":
                 return self._send(404, {"error": "not found"})
+            profile = getattr(service.perceiver, "profile", None)
             self._send(200, {"status": "ok", "perceiver": service.kind, "requests": service.requests,
-                             "failures": service.failures, "uptime_s": round(time.time() - service.started)})
+                             "failures": service.failures, "uptime_s": round(time.time() - service.started),
+                             **({"backend": profile()} if profile else {})})
 
         def do_POST(self) -> None:  # noqa: N802
             url = urlparse(self.path)
@@ -159,12 +163,15 @@ def make_handler(service: PerceptionService) -> type[BaseHTTPRequestHandler]:
     return Handler
 
 
-def serve(config: str, host: str = "127.0.0.1", port: int = 8765, token: str = "", warmup: str = "") -> None:
+def serve(
+    config: str, host: str = "127.0.0.1", port: int = 8765, token: str = "", warmup: str = "", *,
+    model: str | None = None, smoke_frames: tuple[str, ...] = (),
+) -> None:
     token = token or os.environ.get(TOKEN_ENV, "") or secrets.token_urlsafe(16)
     kind_holder: dict[str, str] = {}
 
     def factory():
-        perceiver, kind = build_perceiver(config)
+        perceiver, kind = build_perceiver(config, model) if model else build_perceiver(config)
         kind_holder["kind"] = kind
         return perceiver
 
@@ -179,8 +186,27 @@ def serve(config: str, host: str = "127.0.0.1", port: int = 8765, token: str = "
             print(f"warm-up frame not observed ({type(e).__name__}: {e}); models may still be loaded", flush=True)
         service.reset()
         service.requests = service.failures = 0
-    print(f"perception server ({service.kind}) on http://{host}:{port}  token: {token}", flush=True)
-    HTTPServer((host, port), make_handler(service)).serve_forever()
+    resident = service.perceiver.live_resident() if smoke_frames else nullcontext()
+    with resident:
+        if smoke_frames:
+            print(json.dumps({"backend": service.perceiver.profile()}), flush=True)
+            for step, path in enumerate(smoke_frames):
+                result = service.observe(Path(path).read_bytes(), step)
+                obs = result["observation"]
+                print(json.dumps({
+                    "smoke_frame": Path(path).name, "seconds": result["seconds"],
+                    "puzzle_kind": obs["puzzle_kind"], "inventory_known": obs["inventory_known"],
+                    "key_candidates": [h for h in obs["hotspots"] if "key" in (h["label"] or "").casefold().split()],
+                    "model_calls": result.get("inference", {}).get("model_calls"),
+                    "gpu_memory": result.get("inference", {}).get("gpu_memory"),
+                }), flush=True)
+            service.reset()
+            service.requests = service.failures = 0
+        print(f"perception server ({service.kind}) on http://{host}:{port}", flush=True)
+        if not smoke_frames:
+            print(f"token: {token}", flush=True)
+        with HTTPServer((host, port), make_handler(service)) as server:
+            server.serve_forever()
 
 
 # ----------------------------------------------------------------------------------------- client
@@ -203,9 +229,10 @@ class RemotePerceiver:
     def __init__(
         self, url: str = "http://127.0.0.1:8765", token: str = "", token_env: str = TOKEN_ENV,
         timeout: float = 300.0, reset_on_start: bool = True, reconnect_s: float = 120.0,
-        reconnect_wait_s: float = 5.0, **_: Any,
+        reconnect_wait_s: float = 5.0, url_env: str | None = None, **_: Any,
     ) -> None:
-        self.url = url.rstrip("/")
+        configured_url = os.environ.get(url_env, "").strip() if url_env else ""
+        self.url = (configured_url or url).rstrip("/")
         self.token = token or os.environ.get(token_env, "")
         self.timeout, self.reset_on_start = timeout, reset_on_start
         # When the server is unreachable, keep checking /health for up to reconnect_s seconds (waits
@@ -335,11 +362,15 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--port", type=int, default=8765)
     s.add_argument("--token", default="", help=f"shared secret (default: ${TOKEN_ENV}, else a random one is printed)")
     s.add_argument("--warmup", default="", help="a screenshot to load the models with before serving")
+    s.add_argument("--model", help="override the configured perception model without fallback")
+    s.add_argument("--smoke-frame", action="append", default=[],
+                   help="require successful observation of this screenshot before serving and keep models resident")
     h = sub.add_parser("health", help="check a running server (from the local PC)")
     h.add_argument("--url", required=True)
     args = ap.parse_args(argv)
     if args.cmd == "serve":
-        serve(args.config, args.host, args.port, args.token, args.warmup)
+        serve(args.config, args.host, args.port, args.token, args.warmup,
+              model=args.model, smoke_frames=tuple(args.smoke_frame))
         return 0
     print(json.dumps(RemotePerceiver(url=args.url).health(), indent=2))
     return 0

@@ -38,6 +38,7 @@ class SceneAnalysis(BaseModel):
     foreground_region_invalid: bool = False
     qwen_scene_attempts: list[dict] = Field(default_factory=list, exclude=True)
     collectible_boxes: object = Field(default=None, exclude=True)
+    actionable_boxes: object = Field(default=None, exclude=True)
     direct_groundings: tuple[Detection, ...] = Field(default=(), exclude=True)
     direct_grounding_audit: dict = Field(default_factory=dict, exclude=True)
 
@@ -122,7 +123,7 @@ def _reject_constant(value: str) -> None:
     raise SceneJSONError("malformed_json", f"{value} is not a JSON value")
 
 
-def parse_analysis(text: str, *, direct_grounding: bool = False) -> SceneAnalysis:
+def parse_analysis(text: str, *, direct_grounding: bool = False, native_grounding: bool = False) -> SceneAnalysis:
     """Decode one scene object, without repairing it or searching inside invalid JSON."""
     fences = list(_CODE_FENCE.finditer(text))
     if fences:
@@ -165,6 +166,8 @@ def parse_analysis(text: str, *, direct_grounding: bool = False) -> SceneAnalysi
         value.pop("direct_grounding_audit", None)
         if not direct_grounding:
             value.pop("collectible_boxes", None)
+        if not native_grounding:
+            value.pop("actionable_boxes", None)
         # Reject lone surrogate escapes before writing predictions as UTF-8.
         json.dumps(value, ensure_ascii=False).encode("utf-8")
         return SceneAnalysis.model_validate(value)

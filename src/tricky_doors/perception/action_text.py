@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from io import BytesIO
+from os import environ
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 
@@ -34,7 +35,8 @@ class StripOCR:
         try:
             from tesserocr import OEM, PSM, PyTessBaseAPI  # noqa: PLC0415 (optional local dependency)
 
-            options = {"path": self.cfg.tessdata} if self.cfg.tessdata else {}
+            tessdata = self.cfg.tessdata or environ.get("TESSDATA_PREFIX")
+            options = {"path": tessdata} if tessdata else {}
             self._api = PyTessBaseAPI(lang=self.cfg.language, oem=OEM.LSTM_ONLY, psm=PSM.SINGLE_BLOCK, **options)
         except (ImportError, OSError, RuntimeError, ValueError):
             self._unavailable = True
