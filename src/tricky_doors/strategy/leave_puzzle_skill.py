@@ -26,7 +26,8 @@ class LeavePuzzleSkill(SolverSkill):
     name = "leave_puzzle"
 
     def can_run(self, world: WorldModel, goal: Goal) -> bool:
-        return unsolvable_open_puzzle(world) is not None
+        kind = unsolvable_open_puzzle(world)
+        return kind is not None and bool(leave_puzzle_proposal(world, kind).actions)
 
     def explain(self, world: WorldModel, goal: Goal) -> str:
         kind = world.puzzle_kind

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from enum import Enum
 from subprocess import SubprocessError
 
@@ -42,6 +43,7 @@ class Executor:
         *,
         observed_size: PixelPoint | None | _ObservationSize = _ObservationSize.UNSPECIFIED,
         target_box: PixelBox | None = None,
+        on_before: Callable[[object], None] | None = None,
     ) -> None:
         """Check coordinates against a fresh frame; optionally reject a stale observation.
 
@@ -60,10 +62,12 @@ class Executor:
             key(ANDROID_BACK)
             return
 
-        geometry = self._geometry(observed_size)
+        geometry = self._geometry(observed_size, on_before)
         if k == ActionKind.TAP:
             self._tap(self._xy(action, obs, geometry, target_box))
         elif k == ActionKind.USE_ITEM:
+            if not obs.inventory_known:
+                raise ExecutionError("inventory is hidden in the current observation")
             item = next((i for i in obs.inventory if i.id == action.item), None)
             if item is None:
                 raise ExecutionError(f"item '{action.item}' not in inventory")
@@ -77,20 +81,25 @@ class Executor:
             self.sent.append({"swipe": [*start, *end]})
             self.device.swipe(*start, *end)
 
-    def _geometry(self, observed_size: PixelPoint | None | _ObservationSize) -> ScreenGeometry:
+    def _geometry(
+        self, observed_size: PixelPoint | None | _ObservationSize, on_before: Callable[[object], None] | None = None,
+    ) -> ScreenGeometry:
         if observed_size is None:
             raise FrameGeometryError("observation frame dimensions are unknown")
         recent = getattr(self.device, "recent_size", None)
-        size = recent() if callable(recent) else None       # a screenshot of the last seconds: no new one
+        size = recent() if on_before is None and callable(recent) else None
         if size is None:
             try:
-                size = frame_size(self.device.screenshot())
+                frame = self.device.screenshot()
+                size = frame_size(frame)
             except (OSError, SubprocessError) as exc:
                 raise FrameGeometryError("could not capture current frame dimensions") from exc
         if size is None:
             raise FrameGeometryError("current frame dimensions are unknown")
         if observed_size is not _ObservationSize.UNSPECIFIED and size != observed_size:
             raise FrameGeometryError(f"frame size changed from {observed_size} to {size}; recapture and replan")
+        if on_before is not None:
+            on_before(frame)
         return ScreenGeometry(size)
 
     @staticmethod

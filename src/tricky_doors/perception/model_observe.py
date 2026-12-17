@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from contextlib import contextmanager, nullcontext
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass, replace
 from hashlib import blake2s
 from itertools import chain
 from pathlib import Path
@@ -18,7 +18,13 @@ from tricky_doors.core.geometry import PixelBox, ScreenGeometry
 from tricky_doors.core.registries import PERCEIVERS
 
 from .box_filter import BoxFilterConfig, filter_world
-from .grounding_dino import GroundingDinoBackend
+from .collectibles import (
+    CONFIRMED_COLLECTIBLE_PROVENANCE,
+    NATIVE_COLLECTIBLE_PROVENANCE,
+    CollectibleRecoveryConfig,
+    InferenceBudget,
+)
+from .grounding_dino import DINO_BATCH_SIZE, GENERIC_V1_PROMPTS, GroundingDinoBackend
 from .grounding_labels import WORLD_HOTSPOT_KINDS
 from .hotspot_diff import probe_image
 from .hotspot_history import (
@@ -35,13 +41,15 @@ from .hud_guard import HudFilterConfig
 from .hybrid import RoomReference
 from .identity_session import IdentityEvidence, InventoryEvidence, OnlineIdentitySession
 from .inventory_identity import InventoryRecognizer, PerceptualHashInventoryRecognizer, TemplateInventoryRecognizer
+from .puzzle_recognition import PuzzleRecognition, recognize_puzzle
 from .puzzle_state import PuzzleEvidence, PuzzleExtraction, extract_puzzle
-from .qwen_scene import QwenSceneAnalyzer
+from .qwen3 import QWEN3_REVISIONS, Qwen3Analyzer, Qwen3Pipeline
+from .qwen_scene import QwenSceneAnalyzer, QwenSceneResponseError
 from .refinement import RefinementConfig
 from .scene_identifier import Frame, SceneIdentifier
 from .small_objects import class_key
 from .targeted_inspection import InspectionRequest, InspectionResult, inspect_target
-from .two_stage import GroundedObject, TwoStagePerceiver, TwoStagePrediction
+from .two_stage import GroundedObject, TwoStagePerceiver, TwoStagePrediction, collectible_object_key
 from .validator import validate
 
 _UI_CONTROLS = {"menu", "hint", "back", "currency_plus"}
@@ -58,6 +66,7 @@ class _InferredFrame:
     scene_id: str
     prediction: TwoStagePrediction
     world_ids: tuple[str, ...]
+    puzzle_kind: str | None
 
     def compare(self, image: Image.Image, scene_id: str, allow_near: bool) -> tuple[bool, str]:
         if self.image.size != image.size:
@@ -71,9 +80,10 @@ class _InferredFrame:
         if delta > _MAX_NOISE_PER_CHANNEL:
             return False, "pixels_changed"
         records = self.prediction.records
-        if (not allow_near or records["view_type"] != "room"
+        if (not allow_near or self.puzzle_kind is not None or records["view_type"] != "room"
                 or records["puzzle"]["type_evidence"] or records["puzzle_hints"]
-                or records["grid_geometry"]["status"] != "not_requested"):
+                or records["grid_geometry"]["status"] != "not_requested"
+                or records.get("collectible_recovery", {}).get("accepted")):
             return False, "exact_required"
         return True, "minor_noise"
 
@@ -150,6 +160,8 @@ def _world_hotspot(obj: GroundedObject, kind: str | None = None) -> tuple[PixelB
     label = obj.label if obj.label_status != "unknown" and obj.label != "unknown" else None
     if kind is None:
         kind = WORLD_HOTSPOT_KINDS.get(class_key(label), "unknown") if label else "unknown"
+        if label and obj.provenance in {CONFIRMED_COLLECTIBLE_PROVENANCE, NATIVE_COLLECTIBLE_PROVENANCE}:
+            kind = "item"
     return obj.bbox, label, kind
 
 
@@ -183,6 +195,10 @@ class ModelPerceiver:
         inference_mode: InferenceMode = "qwen_dino",
         box_filter: dict | None = None,
         hud_filter: dict | None = None,
+        direct_grounding: bool = False,
+        collectible_recovery: dict | None = None,
+        model: str = QwenSceneAnalyzer.model_id,
+        live_telemetry: bool = False,
     ) -> None:
         if prediction_reuse not in ("off", "exact", "near"):
             raise ValueError("prediction_reuse must be 'off', 'exact' or 'near'.")
@@ -210,15 +226,56 @@ class ModelPerceiver:
         self.last_prediction_reuse: dict[str, str | float] | None = None
         self._inferred_frame: _InferredFrame | None = None
         self.inference_mode = inference_mode
+        self.live_telemetry = live_telemetry or model in QWEN3_REVISIONS
         self.box_filter = BoxFilterConfig(**(box_filter or {}))
         self.last_inference: InferenceStats | None = None
         self._room_references: dict[str, RoomReference] = {}
         self.stage = nullcontext
-        self.pipeline = TwoStagePerceiver(
-            QwenSceneAnalyzer(device, visual_tokens), GroundingDinoBackend(device), RefinementConfig(24),
-            retry_missed=2, inventory_recognizer=_recognizer(inventory_templates, inventory_method),
+        settings = dict(
+            inventory_recognizer=_recognizer(inventory_templates, inventory_method),
             hud_filter=HudFilterConfig(**(hud_filter or {})),
+            collectible_recovery=CollectibleRecoveryConfig(**(collectible_recovery or {})),
         )
+        if model in QWEN3_REVISIONS:
+            self.pipeline = Qwen3Pipeline(Qwen3Analyzer(model, device, visual_tokens), **settings)
+        elif model == QwenSceneAnalyzer.model_id:
+            self.pipeline = TwoStagePerceiver(
+                QwenSceneAnalyzer(device, visual_tokens, direct_grounding=direct_grounding),
+                GroundingDinoBackend(device), RefinementConfig(24), retry_missed=2, **settings,
+            )
+        else:
+            raise ValueError(f"Unsupported live perception model: {model!r}")
+
+    def profile(self) -> dict:
+        analyzer = self.pipeline.analyzer
+        native = isinstance(self.pipeline, Qwen3Pipeline)
+        grounder = None if native else self.pipeline.grounder
+        runtime = getattr(analyzer, "_runtime", None)
+        precision = getattr(analyzer, "runtime_info", {})
+        if runtime and not native:
+            precision = {"device": str(runtime[3]), "dtype": str(runtime[2].dtype)}
+        return {
+            "model": analyzer.model_id, "revision": analyzer.revision,
+            "grounder": grounder.model_id if grounder else None,
+            "grounder_revision": grounder.revision if grounder else None,
+            "inference_mode": "native" if native else self.inference_mode,
+            "visual_tokens": analyzer.visual_tokens,
+            "direct_grounding": native or analyzer.direct_grounding,
+            "collectible_recovery": asdict(self.pipeline.collectible_recovery),
+            "box_filter": asdict(self.box_filter), "hud_filter": asdict(self.pipeline.hud_filter),
+            "prediction_reuse": self.prediction_reuse, **precision,
+        }
+
+    @contextmanager
+    def live_resident(self):
+        """Load the exact selected pipeline before serving any live requests."""
+        if isinstance(self.pipeline, Qwen3Pipeline):
+            self.pipeline.analyzer.load()
+            yield
+        else:
+            with self.pipeline.analyzer.resident():
+                self.pipeline.grounder._load()
+                yield
 
     def _load_session(self, resume: bool) -> OnlineIdentitySession:
         if resume:
@@ -242,7 +299,21 @@ class ModelPerceiver:
                 image = Image.fromarray(probe_image(frame)[:, :, ::-1])
         except (OSError, ValueError, Image.DecompressionBombError):
             return InspectionResult("invalid_request", ("unreadable_screenshot",))
+        if isinstance(self.pipeline, Qwen3Pipeline):
+            request = replace(request, budget=replace(request.budget, max_calls=min(1, request.budget.max_calls)))
         return inspect_target(self.pipeline, image, request)
+
+    def _gpu_snapshot(self, *, reset=False):
+        runtime = getattr(self.pipeline.analyzer, "_runtime", None)
+        if runtime is None or not str(runtime[3]).startswith("cuda"):
+            return None
+        torch, _, _, device = runtime
+        cuda_device = torch.device(device)
+        torch.cuda.synchronize(cuda_device)
+        if reset:
+            torch.cuda.reset_peak_memory_stats(cuda_device)
+        return {"peak_allocated_bytes": torch.cuda.max_memory_allocated(cuda_device),
+                "peak_reserved_bytes": torch.cuda.max_memory_reserved(cuda_device)}
 
     def observe(self, frame: Frame, step: int) -> Observation:
         self.last_identity_evidence = None
@@ -253,6 +324,8 @@ class ModelPerceiver:
         started = perf_counter()
         session = self._session.fork() if self._session is not None else None
         observation = None
+        if self.live_telemetry:
+            self._gpu_snapshot(reset=True)
         try:
             observation = self._observe(frame, step, session)
             return observation
@@ -261,6 +334,11 @@ class ModelPerceiver:
                 self.last_identity_evidence = IdentityEvidence(None, exc.inventory)
             raise
         finally:
+            if self.live_telemetry and self.last_inference is not None:
+                self.last_inference["backend"] = self.profile()
+                self.last_inference["perception_seconds"] = perf_counter() - started
+                if memory := self._gpu_snapshot():
+                    self.last_inference["gpu_memory"] = memory
             if observation is None:
                 self._inferred_frame = None
             if self._session is not None and self._session is not session:
@@ -284,10 +362,26 @@ class ModelPerceiver:
         geometry = ScreenGeometry(image.size)
         allow_near = self.prediction_reuse == "near" and scene.status != "provisional"
         prediction, association = self._predict(image, geometry, scene.scene_id, scene.status, step, allow_near)
+        started = perf_counter()
+        with self.stage("puzzle_recognition"):
+            recognition = _recognize_prediction(image, prediction)
+        recognition_seconds = perf_counter() - started
         with self.stage("puzzle_extraction"):
-            self.last_puzzle_extraction = _puzzle_from_prediction(image, prediction)
+            puzzle = self.last_puzzle_extraction = _puzzle_from_prediction(image, prediction, recognition)
+        if self.last_inference is not None:
+            self.last_inference["puzzle"] = {
+                **asdict(recognition), "confidence": recognition.confidence, "recognition_seconds": recognition_seconds,
+                "extraction_status": puzzle.status if puzzle else "not_attempted",
+                "extraction_reason": puzzle.reason if puzzle else None,
+                "extraction_source": puzzle.provenance if puzzle else None,
+            }
         with self.stage("observation_construction"):
-            if session is None:
+            hidden = puzzle is not None and not prediction.records["ui_visibility"]["inventory_strip"]
+            if hidden:
+                items, inventory = [], InventoryEvidence("unavailable")
+                if session is not None:
+                    session.inventory.previous.clear()
+            elif session is None:
                 items, inventory = _manual_inventory(prediction, geometry), None
             else:
                 items, inventory = _online_inventory(image, prediction, geometry, session)
@@ -296,8 +390,8 @@ class ModelPerceiver:
             )
             if matching and matching.hud_rejections and self.last_inference is not None:
                 self.last_inference["hud_history"] = {"rejections": matching.hud_rejections}
-            observation = _observation(prediction, geometry, scene.scene_id, step, items, hotspots,
-                                       self.last_puzzle_extraction)
+            observation = _observation(prediction, geometry, scene.scene_id, step, items, hotspots, puzzle,
+                                       inventory_known=not hidden)
         if session is not None:
             if self._session_path:
                 try:
@@ -309,11 +403,11 @@ class ModelPerceiver:
             self.last_identity_evidence = IdentityEvidence(scene, inventory)
         self.last_hotspot_match = matching
         if self._inferred_frame is None and self.prediction_reuse != "off":
-            self._inferred_frame = _InferredFrame(image, scene.scene_id, prediction, _world_ids(hotspots))
+            self._inferred_frame = _InferredFrame(image, scene.scene_id, prediction, _world_ids(hotspots), recognition.kind)
         if (self.inference_mode == "hybrid" and scene.status != "provisional"
                 and self.last_inference is not None and self.last_inference["path"] == "qwen_dino"):
             self._room_references.pop(scene.scene_id, None)
-            self._room_references[scene.scene_id] = RoomReference(image, prediction)
+            self._room_references[scene.scene_id] = RoomReference(image, prediction, recognition.kind)
             if len(self._room_references) > _MAX_ROOM_REFERENCES:
                 del self._room_references[next(iter(self._room_references))]
         return observation
@@ -346,6 +440,14 @@ class ModelPerceiver:
                                 self.last_inference["box_filter"] = {**audit, "reused": True}
                             if audit := refreshed.records.get("hud_filter"):
                                 self.last_inference["hud_filter"] = {**audit, "reused": True}
+                            for name in ("direct_grounding", "collectible_recovery"):
+                                if audit := refreshed.records.get(name):
+                                    self.last_inference[name] = {**audit, "reused": True}
+                            config = self.pipeline.collectible_recovery
+                            if config.enabled:
+                                self.last_inference["model_calls"] = InferenceBudget(
+                                    config.max_model_calls, config.max_recovery_calls,
+                                ).record()
                             self.last_prediction_reuse = {
                                 "outcome": "hit", "reason": reason, "check_seconds": perf_counter() - started,
                                 "pipeline_seconds": 0.0,
@@ -374,7 +476,25 @@ class ModelPerceiver:
             "path": "qwen_dino", "qwen_seconds": 0.0, "dino_seconds": 0.0, "generic_dino_seconds": 0.0,
         }
         self.last_inference = stats
-        with self._time_model_stages(stats):
+        if isinstance(self.pipeline, Qwen3Pipeline):
+            stats.update(path="qwen3_native", reason="native_grounding",
+                         fallback_reason="hybrid_uses_native_only" if self.inference_mode == "hybrid" else None)
+            with self._time_model_stages(stats, None):
+                try:
+                    prediction = self.pipeline.predict(image)
+                finally:
+                    attempts = self.pipeline.attempts
+                    stats["qwen_attempts"] = attempts
+                    stats["model_calls"] = {
+                        "qwen_generations": sum(bool(row.get("invoked")) for row in attempts),
+                        "dino_batches": 0,
+                        "recovery_batches": sum(row["stage"] == "recovery" and bool(row.get("invoked")) for row in attempts),
+                    }
+            return self._record_prediction(prediction, geometry, stats)
+        config = self.pipeline.collectible_recovery
+        budget = InferenceBudget(config.max_model_calls, config.max_recovery_calls) if config.enabled else None
+        collectible_hints: tuple[str, ...] = ()
+        with self._time_model_stages(stats, budget):
             if self.inference_mode == "qwen_dino":
                 stats["reason"] = "baseline_mode"
             elif scene_status == "registered":
@@ -385,12 +505,29 @@ class ModelPerceiver:
                 stats["reason"] = "known_scene"
                 reference = self._room_references.get(scene_id)
                 fallback = reference.fallback_reason(geometry) if reference else "missing_scene_semantics"
+                if budget is not None and reference is not None:
+                    collectible_hints = tuple(dict.fromkeys(
+                        key for obj in reference.prediction.world
+                        if obj.label_status == "supported" and (key := collectible_object_key(obj))
+                    ))
+                    generic_batches = (len(GENERIC_V1_PROMPTS) + DINO_BATCH_SIZE - 1) // DINO_BATCH_SIZE
+                    if collectible_hints:
+                        fallback = "collectibles_need_fresh_check"
+                    elif budget.remaining < generic_batches + 4:
+                        fallback = fallback or "collectible_budget_reserved"
                 if reference is not None and fallback is None:
                     stats["path"] = "generic_dino"
-                    generic = self._model_prediction(image, geometry, stats, generic=True)
-                    prediction, fallback = reference.corroborate(image, generic, scene_id, self.hotspot_match_config)
-                    if prediction is not None:
-                        return prediction
+                    generic = self._model_prediction(image, geometry, stats, generic=True, budget=budget)
+                    if budget is not None:
+                        collectible_hints = tuple(dict.fromkeys(
+                            key for obj in generic.puzzle_world or generic.world if (key := collectible_object_key(obj))
+                        ))
+                    if collectible_hints:
+                        fallback = "generic_collectibles_need_confirmation"
+                    else:
+                        prediction, fallback = reference.corroborate(image, generic, scene_id, self.hotspot_match_config)
+                        if prediction is not None:
+                            return prediction
                     if "box_filter" in stats:
                         stats["generic_box_filter"] = stats.pop("box_filter")
                     if "hud_filter" in stats:
@@ -398,14 +535,34 @@ class ModelPerceiver:
                     stats["path"] = "qwen_dino"
                 if fallback is not None:
                     stats["fallback_reason"] = fallback
-            return self._model_prediction(image, geometry, stats)
+            return self._model_prediction(image, geometry, stats, budget=budget, collectible_hints=collectible_hints)
 
     def _model_prediction(
         self, image: Image.Image, geometry: ScreenGeometry, stats: InferenceStats, *, generic: bool = False,
+        budget: InferenceBudget | None = None, collectible_hints: tuple[str, ...] = (),
     ) -> TwoStagePrediction:
         predict = self.pipeline.predict_generic if generic else self.pipeline.predict
         options = {"deduplicate_world": False} if self.box_filter.enabled else {}
-        prediction = predict(image, **options)
+        if budget is not None:
+            options["budget"] = budget
+        if collectible_hints:
+            options["collectible_hints"] = collectible_hints
+        try:
+            prediction = predict(image, **options)
+        except QwenSceneResponseError as exc:
+            if self.live_telemetry:
+                stats["qwen_attempts"] = exc.attempts
+            raise
+        if self.live_telemetry:
+            stats["qwen_attempts"] = prediction.records.get("qwen_scene_attempts", [])
+        return self._record_prediction(prediction, geometry, stats)
+
+    def _record_prediction(
+        self, prediction: TwoStagePrediction, geometry: ScreenGeometry, stats: InferenceStats,
+    ) -> TwoStagePrediction:
+        for name in ("direct_grounding", "collectible_recovery"):
+            if audit := prediction.records.get(name):
+                stats[name] = {**audit, "reused": False}
         if audit := prediction.records.get("hud_filter"):
             stats["hud_filter"] = {**audit, "reused": False}
         if not self.box_filter.enabled:
@@ -416,7 +573,7 @@ class ModelPerceiver:
         return prediction
 
     @contextmanager
-    def _time_model_stages(self, stats: InferenceStats) -> Iterator[None]:
+    def _time_model_stages(self, stats: InferenceStats, budget: InferenceBudget | None = None) -> Iterator[None]:
         stage = self.pipeline.stage
 
         @contextmanager
@@ -427,7 +584,7 @@ class ModelPerceiver:
                     yield
                 finally:
                     if name == "qwen":
-                        stats["qwen_seconds"] = perf_counter() - started
+                        stats["qwen_seconds"] += perf_counter() - started
                     elif name in {"dino", "generic_dino"}:
                         elapsed = perf_counter() - started
                         stats["dino_seconds"] += elapsed
@@ -439,6 +596,8 @@ class ModelPerceiver:
             yield
         finally:
             self.pipeline.stage = stage
+            if budget is not None:
+                stats["model_calls"] = budget.record()
 
     def _associate_hotspots(
         self, prediction: TwoStagePrediction, geometry: ScreenGeometry, scene_id: str, step: int,
@@ -486,45 +645,46 @@ class ModelPerceiver:
         return output, matching
 
 
-def _puzzle_from_prediction(image: Image.Image, prediction: TwoStagePrediction) -> PuzzleExtraction | None:
-    records = prediction.records
-    if records.get("view_type") not in {"puzzle", "close_up"}:
+def _recognize_prediction(image: Image.Image, prediction: TwoStagePrediction) -> PuzzleRecognition:
+    world = prediction.world if prediction.puzzle_world is None else prediction.puzzle_world
+    return recognize_puzzle(image, prediction.records, (part.label for part in world if part.label_status != "unknown"))
+
+
+def _puzzle_from_prediction(
+    image: Image.Image, prediction: TwoStagePrediction, recognition: PuzzleRecognition | None = None,
+) -> PuzzleExtraction | None:
+    recognition = recognition or _recognize_prediction(image, prediction)
+    kind = recognition.kind
+    if kind is None:
         return None
-    puzzle = records["puzzle"]
-    grid = records["grid_geometry"]
-    kind = puzzle.get("solver_kind_candidate", puzzle["type"])
-    if kind == "unknown" and grid["status"] == "located":
-        kind = "keypad"
-    if kind == "unknown" and records["view_type"] != "puzzle":
-        return None
-    panel = puzzle.get("panel")
-    region = panel["bbox"] if panel else records.get("foreground_bbox")
-    # A full-frame foreground fallback does not locate a sliding panel.
-    if region == (0, 0, *image.size):
-        region = None
     boxes = ()
     if kind in {"queens", "chessboard"}:
         puzzle_world = prediction.puzzle_world if prediction.puzzle_world is not None else prediction.world
         boxes = tuple(obj.bbox for obj in puzzle_world if obj.label_status != "unknown"
                       and class_key(obj.label) in {"queen", "chess queen", "chess piece"})
-    evidence = PuzzleEvidence(kind, region, tuple(row["bbox"] for row in grid["cells"]), boxes)
+    grid_cells = prediction.records.get("grid_geometry", {}).get("cells", ())
+    cells = tuple(row["bbox"] for row in grid_cells) if kind == "keypad" else ()
+    evidence = PuzzleEvidence(kind, recognition.region, cells, boxes)
     return extract_puzzle(image, evidence)
 
 
 def _observation(
     prediction: TwoStagePrediction, geometry: ScreenGeometry, scene_id: str, step: int,
     inventory: list[InventoryItem], hotspots: list[Hotspot], puzzle: PuzzleExtraction | None,
+    *, inventory_known: bool,
 ) -> Observation:
     analyzer = prediction.records["analyzer"]["model"]
     grounder = prediction.records["grounder"]["model"]
+    source = analyzer if analyzer == grounder else f"{analyzer} + {grounder}" if analyzer else f"{grounder} (generic v1)"
     observation = Observation(
         step=step,
         scene_id=scene_id,
         hotspots=hotspots,
         inventory=inventory,
-        puzzle_kind=puzzle.kind if puzzle and puzzle.status == "ready" else None,
+        inventory_known=inventory_known,
+        puzzle_kind=puzzle.kind if puzzle and puzzle.status != "finished" else None,
         puzzle_state=puzzle.state if puzzle and puzzle.status == "ready" else None,
-        source=f"{analyzer} + {grounder}" if analyzer else f"{grounder} (generic v1)",
+        source=source,
         # The contract requires a number. No observation-wide score has been calibrated.
         confidence=0.0,
     )

@@ -12,6 +12,7 @@ dependencies = ["pydantic>=2.5", "pyyaml>=6.0"]
 
 [project.optional-dependencies]
 vision = ["numpy", "opencv-python", "pillow"]      # Member 1
+text-feedback = ["numpy", "opencv-python", "pillow", "tesserocr>=2.9,<3"]
 solvers = ["z3-solver"]                             # Member 5 (optional CSP backend)
 llm = ["anthropic"]                                 # Member 4 (optional)
 dev = ["pytest", "ruff", "pillow"]

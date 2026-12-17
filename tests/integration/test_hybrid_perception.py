@@ -47,6 +47,64 @@ def changed(path=KITCHEN, xy=(500, 250)):
     return frame
 
 
+def test_collectible_reference_demands_fresh_pixels_and_history_cannot_restore_a_key(hybrid):
+    from tricky_doors.core.geometry import ScreenGeometry
+    from tricky_doors.perception.hotspot_history import (
+        HotspotContext,
+        HotspotFrame,
+        HotspotHistory,
+        HotspotHistoryInput,
+        HotspotSample,
+    )
+
+    perceiver, analyze, ground = hybrid(
+        prediction_reuse="near", collectible_recovery={"enabled": True, "max_recovery_calls": 1},
+        box_filter={"enabled": True}, hud_filter={"enabled": True},
+    )
+    key = Detection("key", (320, 280, 355, 320), 0.92, "key")
+    analyze.return_value = ROOM.model_copy(update={"direct_groundings": (key,)})
+    ground.side_effect = lambda image, prompts, **settings: (key,) if prompts == ("key",) else (
+        Detection("door", DOOR, 0.9, "door"),
+    )
+    first = perceiver.observe(KITCHEN, 0)
+    [item] = [h for h in first.hotspots if h.kind == "item"]
+    assert item.bbox == key.bbox
+    context = HotspotContext(first.scene_id, "room", "same_state")
+    previous = HotspotFrame(context, ScreenGeometry((1600, 720)), 0)
+    history = HotspotHistory(item.id, HotspotSample(previous, item.bbox, item.kind, item.label))
+    perceiver.hotspot_history_provider = lambda query: HotspotHistoryInput(context, (history,))
+
+    analyze.return_value = ROOM
+    ground.side_effect = lambda image, prompts, **settings: () if prompts == ("key",) else (
+        Detection("door", DOOR, 0.9, "door"),
+    )
+    frame = changed(xy=(330, 290))
+    second = perceiver.observe(frame, 1)
+    assert second.scene_id == first.scene_id
+    assert all(h.kind != "item" and h.id != item.id for h in second.hotspots)
+    assert perceiver.last_inference["fallback_reason"] == "collectibles_need_fresh_check"
+    assert perceiver.last_inference["collectible_recovery"]["supplemental_prompt_classes"] == ("key",)
+    assert ground.call_args.args[1] == ("key",)
+    assert analyze.call_count == 2
+
+
+def test_collectible_budget_is_shared_with_generic_hybrid_pass(hybrid):
+    perceiver, analyze, ground = hybrid(collectible_recovery={"enabled": True, "max_model_calls": 7})
+    perceiver.observe(KITCHEN, 0)
+    analyze.return_value = ROOM.model_copy(update={"qwen_scene_attempts": [{}, {}]})
+    key = Detection("key", (320, 280, 355, 320), 0.92, "key")
+    ground.side_effect = lambda image, prompts, **settings: (key,) if settings else (
+        Detection("door", DOOR, 0.9, "door"),
+    )
+    second = perceiver.observe(changed(), 1)
+    assert not any(h.kind == "item" for h in second.hotspots)
+    assert perceiver.last_inference["fallback_reason"] == "generic_collectibles_need_confirmation"
+    calls = perceiver.last_inference["model_calls"]
+    assert calls["dino_batches"] + calls["qwen_generations"] <= 7
+    assert calls["dino_batches"] == 5 and calls["qwen_generations"] == 2
+    assert perceiver.last_inference["collectible_recovery"]["supplemental_prompt_classes"] == ("key",)
+
+
 def test_hybrid_uses_frozen_v1_settings_and_preserves_association_on_current_boxes(hybrid):
     from tricky_doors.core.geometry import ScreenGeometry
     from tricky_doors.perception.hotspot_history import (

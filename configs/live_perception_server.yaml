@@ -1,0 +1,17 @@
+extends: default.yaml
+name: live_perception_server
+plugins: [tricky_doors.perception.model_observe]
+perception:
+  kind: qwen_dino
+  options:
+    model: Qwen/Qwen3-VL-4B-Instruct
+    device: cuda
+    visual_tokens: 640
+    identity_mode: online
+    prediction_reuse: exact
+    inference_mode: qwen_dino
+    direct_grounding: true
+    live_telemetry: true
+    collectible_recovery: {enabled: true, max_model_calls: 12, max_recovery_calls: 4}
+    box_filter: {enabled: true}
+    hud_filter: {enabled: true}

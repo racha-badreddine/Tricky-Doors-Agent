@@ -108,6 +108,8 @@ class OpenPuzzle(BaseModel):
     moves: int = 0             # board moves only (how a solver acts)
     missing: int = 0           # observations in a row of its scene that did not show it
     rewarded: bool = False     # the latest action on it gained an item (strong evidence it was solved)
+    exit_tap_attempted: bool = False
+    exit_key_attempted: bool = False
 
 
 class WorldState(BaseModel):
@@ -115,6 +117,7 @@ class WorldState(BaseModel):
     scene_id: str | None = None
     scenes: dict[str, SceneRecord] = Field(default_factory=dict)
     inventory: list[str] = Field(default_factory=list)
+    inventory_known: bool = True    # inventory stores the last confirmed list across hidden views
     attempts: list[Attempt] = Field(default_factory=list)
     transitions: dict[str, str] = Field(default_factory=dict)   # "scene/hotspot" -> scene
     facts: dict[str, Fact] = Field(default_factory=dict)        # "subject|predicate" -> Fact

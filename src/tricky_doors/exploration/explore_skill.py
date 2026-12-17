@@ -27,7 +27,7 @@ from tricky_doors.memory.world_model import WorldModel
 
 from .frontier import frontier_scenes
 from .navigation import first_hop
-from .scoring import candidates, explore_options, hotspot_score, is_back, untried
+from .scoring import explore_options, hotspot_score, is_back, tap_candidates, untried
 from .spatial import remember
 from .unproductive import leave_target
 
@@ -43,15 +43,19 @@ def unsolvable_open_puzzle(world: WorldModel) -> str | None:
 
 
 def leave_puzzle_proposal(world: WorldModel, kind: str) -> Proposal:
-    """Tap the on-screen back control, else send the back key; never a hotspot on the board."""
-    back = next((h for h in world.hotspots() if is_back(h)), None)
-    if back is not None:
-        return Proposal(actions=[Action(kind=ActionKind.TAP, target=back.id)],
-                        rationale=f"leave unsolvable '{kind}' puzzle via '{back.id}'",
+    """Use each exit control at most once per encounter."""
+    attempt = world.state.open_puzzle
+    if attempt is None or not attempt.exit_tap_attempted:
+        back = next((h for h in world.hotspots() if is_back(h)), None)
+        if back is not None:
+            return Proposal(actions=[Action(kind=ActionKind.TAP, target=back.id)],
+                            rationale=f"leave unsolvable '{kind}' puzzle via '{back.id}'",
+                            expected="the puzzle closes")
+    if attempt is None or not attempt.exit_key_attempted:
+        return Proposal(actions=[Action(kind=ActionKind.BACK)],
+                        rationale=f"leave unsolvable '{kind}' puzzle with the back key",
                         expected="the puzzle closes")
-    return Proposal(actions=[Action(kind=ActionKind.BACK)],
-                    rationale=f"leave unsolvable '{kind}' puzzle with the back key",
-                    expected="the puzzle closes")
+    return Proposal(actions=[], rationale=f"exit attempts exhausted for '{kind}' puzzle")
 
 
 @SKILLS.register("explore")
@@ -63,7 +67,9 @@ class ExploreSkill(SolverSkill):
         self.opts = explore_options(self.options)
 
     def can_run(self, world: WorldModel, goal: Goal) -> bool:
-        return bool(world.hotspots())      # always eligible when anything is on screen
+        if kind := unsolvable_open_puzzle(world):
+            return bool(leave_puzzle_proposal(world, kind).actions)
+        return bool(world.hotspots())
 
     def estimate_cost(self, world: WorldModel, goal: Goal) -> float:
         return 3.0
@@ -92,14 +98,14 @@ class ExploreSkill(SolverSkill):
                 rationale=f"untried hotspot '{h.id}' in {here}",
             )
         for scene in frontier_scenes(world, self.opts):
-            hop = first_hop(world, here, scene, threshold=float(self.opts["iou_threshold"]))
+            hop = first_hop(world, here, scene, threshold=float(self.opts["iou_threshold"]), avoid_unready_puzzles=True)
             if hop:
                 return Proposal(
                     actions=[Action(kind=ActionKind.TAP, target=hop)],
                     rationale=f"walking to frontier scene '{scene}' via '{hop}'",
                 )
         # Nothing new: retry the best (= least tried) safe hotspot (STUCK recovery relies on this).
-        safe = candidates(world, here, self.opts)
+        safe = tap_candidates(world, here, self.opts)
         if not safe:
             return Proposal(actions=[Action(kind=ActionKind.WAIT)], rationale="only blocked ui on screen")
         h = self._best(world, here, safe)

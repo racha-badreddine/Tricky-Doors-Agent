@@ -16,6 +16,7 @@ GENERIC_V1_PROMPTS = (
 )
 GENERIC_V1_BOX_THRESHOLD = 0.28
 GENERIC_V1_TEXT_THRESHOLD = 0.24
+DINO_BATCH_SIZE = 8
 
 
 class Grounder(Protocol):
@@ -65,8 +66,8 @@ class GroundingDinoBackend:
         if self._model is None:
             self._load()
         detections = []
-        for start in range(0, len(prompts), 8):
-            phrases = list(prompts[start:start + 8])
+        for start in range(0, len(prompts), DINO_BATCH_SIZE):
+            phrases = list(prompts[start:start + DINO_BATCH_SIZE])
             inputs = self._processor(images=image, text=[phrases], return_tensors="pt").to(self.device)
             with self._torch.inference_mode():
                 outputs = self._model(**inputs)

@@ -357,9 +357,11 @@ def test_smoke_records_hidden_inventory_and_keeps_classical_controls_separate(to
     monkeypatch.setattr(adapter.pipeline.grounder, "ground", lambda image, prompts: ())
     events = []
     result = smoke.exercise(ROOT, "puzzle", adapter, experiments.FrameProfiler(), events.append)
-    assert events[0]["status"] == "hidden_inventory_abstention"
-    assert "observation" not in events[0]
+    assert events[0]["status"] == "observed"
+    assert not events[0]["observation"]["inventory_known"]
+    assert events[0]["observation"]["puzzle_kind"] == "queens"
     assert events[0]["identity"]["inventory"]["visibility"] == "unavailable"
     assert events[0]["puzzle"]["reason"] == "occupied_queens_layout"
+    assert result["checks"]["hidden_queens_inventory_safe"]
     assert result["checks"]["synthetic_sliding_control_ready"]
     assert not result["checks"]["synthetic_sliding_observation_ready"]

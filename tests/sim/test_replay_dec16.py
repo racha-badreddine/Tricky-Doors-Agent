@@ -132,4 +132,3 @@ def test_frames_of_the_15_dec_run_are_not(ref):
     obs = load_observation(RUN.parent / "colab_perception-20261215-164855", ref)
     world.update(observation=obs)
     assert not unrecognized_puzzle(world, obs.scene_id)
-

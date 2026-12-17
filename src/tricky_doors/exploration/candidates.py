@@ -144,6 +144,8 @@ def candidate_pairs(
     Several boxes of one object give one pair; an attempt on any of them counts.
     Ties keep (distance, discovery order), so the result is deterministic.
     """
+    if not world.state.inventory_known:
+        return []
     opts = candidate_options(options)
     here = world.scene_id or ""
     thr = float(opts["iou_threshold"])

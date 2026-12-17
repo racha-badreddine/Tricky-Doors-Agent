@@ -9,11 +9,13 @@ from __future__ import annotations
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from tricky_doors.contracts.actions import ActionKind
+from tricky_doors.contracts.actions import Action, ActionKind
 from tricky_doors.contracts.facts import Fact, FactStatus, Source
 from tricky_doors.contracts.feedback import Feedback
 from tricky_doors.contracts.goals import GoalChange
 from tricky_doors.contracts.observation import Hotspot, InventoryItem, Observation
+from tricky_doors.contracts.text_feedback import ActionTextEvent
+from tricky_doors.exploration.hud import is_back
 
 from . import ids, rules
 from .persistence import load_state, save_state
@@ -70,6 +72,8 @@ class WorldModel:
         self._fresh: list[Contradiction] = []        # found by the latest update() call
         self._logged = 0                              # how many of _fresh are in short-term memory
         self.short_term = ShortTermMemory(short_term_size)   # last N update() events, never persisted
+        self._game_messages: list[ActionTextEvent] = []
+        self.text_prompt_exposures: list[dict] = []
         # Level-independent knowledge, loaded before the episode. Read-only here: only
         # LongTermMemory.consolidate(world), called after the episode, writes it. None = disabled.
         self.long_term = long_term
@@ -90,7 +94,8 @@ class WorldModel:
         self._fresh, self._logged = [], 0
         attempt, used = None, None
         if feedback is not None:
-            outcome = self._apply_feedback(feedback)
+            self._game_messages = [*self._game_messages, *feedback.text_events][-50:]
+            outcome = self._apply_feedback(feedback, observation)
             attempt = self.state.attempts[-1] if outcome is not None else None
             used = feedback.action.item
             self._remember("feedback", feedback.step, feedback.scene_before, feedback.action.describe(),
@@ -100,7 +105,7 @@ class WorldModel:
             self._apply_observation(observation, used_item=used)
             if attempt is not None and attempt.message is None and observation.scene_id == attempt.scene_id:
                 # The game's reply to a tap shows up as screen text perception had not read before it.
-                said = [t for t in observation.texts if t not in texts_before]
+                said = [t for t in self.state.screen_texts if t not in texts_before]
                 attempt.message = " ".join(said) or None
             seen = f"{len(observation.hotspots)} hotspots"
             if observation.puzzle_kind:
@@ -187,11 +192,16 @@ class WorldModel:
             else:
                 hist.recent = [*hist.recent, h.bbox][-BOX_HISTORY:]
                 hist.seen = [*hist.seen, s.clock][-BOX_HISTORY:]
-        self._apply_inventory(obs.inventory, used_item)
+        s.inventory_known = obs.inventory_known
+        if obs.inventory_known:
+            self._apply_inventory(obs.inventory, used_item)
         s.puzzle_kind = obs.puzzle_kind
         s.puzzle_state = obs.puzzle_state
-        s.screen_texts = list(obs.texts)
-        for text in obs.texts:
+        # The feedback strip is the game's reply to the last action: untrusted OCR evidence handled by
+        # text_events (game_messages), not a clue and not part of what the screen shows.
+        strip = obs.feedback_strip.text if obs.feedback_strip is not None else None
+        s.screen_texts = [t for t in obs.texts if t != strip]
+        for text in s.screen_texts:
             if not any(c.text == text and c.scene_id == obs.scene_id for c in s.clues):
                 s.clues.append(Clue(step=obs.step, scene_id=obs.scene_id, text=text))
 
@@ -242,19 +252,36 @@ class WorldModel:
             if a.item == old:
                 a.item = new
 
-    def _apply_feedback(self, fb: Feedback) -> str | None:
+    def _apply_feedback(self, fb: Feedback, after: Observation | None) -> str | None:
         """Record the attempt and what it proved; returns its outcome (None for executor errors)."""
+        s = self.state
+        op = s.open_puzzle
+        leaving = op is not None and fb.scene_before == op.scene_id and self.is_puzzle_exit(fb.action, fb.scene_before)
+        still_in_puzzle = leaving and op is not None and after is not None and after.puzzle_kind == op.kind
+        if leaving and op is not None:
+            if fb.action.kind == ActionKind.BACK:
+                op.exit_key_attempted = True
+            else:
+                op.exit_tap_attempted = True
         if fb.error:            # executor/ADB failure: says nothing about the game, must not block retries
             return None
-        s = self.state
         target = fb.action.target or "-"
         key = ids.target_key(fb.scene_before, target)
+        rec = s.scenes.get(fb.scene_before)
+        hs = rec.hotspots.get(target) if rec else None
         if (op := s.open_puzzle) is not None and fb.scene_before == op.scene_id:   # pre-action state
-            op.actions += 1
-            op.rewarded = bool(fb.gained_items)
-            if not fb.action.target and fb.action.kind in _BOARD_MOVES:
-                op.moves += 1
-        if fb.scene_after != fb.scene_before:
+            if leaving:
+                if still_in_puzzle and after is not None:
+                    # A rerender can change the visual scene ID without closing the board.
+                    op.scene_id = after.scene_id
+                elif fb.scene_after != fb.scene_before or after is not None:
+                    self._close_puzzle(fb.step, solved=False, record=op.moves > 0)
+            else:
+                op.actions += 1
+                op.rewarded = bool(fb.gained_items)
+                if not fb.action.target and fb.action.kind in _BOARD_MOVES:
+                    op.moves += 1
+        if fb.scene_after != fb.scene_before and not still_in_puzzle:
             outcome = f"moved:{fb.scene_after}"
             self._record_transition(key, fb)
         elif fb.gained_items:
@@ -265,8 +292,6 @@ class WorldModel:
             outcome = "no_change"
         # Works whether the post-action observation was applied already or not.
         inv_before = sorted((set(s.inventory) - set(fb.gained_items)) | set(fb.lost_items))
-        rec = s.scenes.get(fb.scene_before)
-        hs = rec.hotspots.get(target) if rec else None
         s.attempts.append(
             Attempt(
                 step=fb.step,
@@ -399,6 +424,7 @@ class WorldModel:
         """The game was reset: keep knowledge (facts, map, clues, boxes), drop per-episode state."""
         s = self.state
         s.attempts, s.opened, s.inventory = [], [], []
+        s.inventory_known = True
         s.solved_puzzles, s.puzzle_outcomes, s.open_puzzle = [], [], None
         s.provisional_items, s.items_seen, s.item_xy, s.screen_texts = [], [], {}, []
         s.step, s.puzzle_kind, s.puzzle_state, s.scene_id = 0, None, None, None
@@ -406,6 +432,13 @@ class WorldModel:
             rec.visits = 0
         self._fresh, self._logged = [], 0
         self.short_term.clear()
+        self._game_messages.clear()
+        self.text_prompt_exposures.clear()
+
+    def game_messages(self, scene_id: str | None = None) -> list[ActionTextEvent]:
+        """Recent episode evidence, optionally retrieved by either endpoint scene."""
+        return [event for event in self._game_messages
+                if scene_id is None or scene_id in (event.scene_before, event.scene_after)]
 
     # ----------------------------------------------------------------- queries
     @property
@@ -423,6 +456,15 @@ class WorldModel:
     @property
     def puzzle_kind(self) -> str | None:
         return self.state.puzzle_kind
+
+    def is_puzzle_exit(self, action: Action, scene_id: str | None = None) -> bool:
+        if not self.puzzle_kind:
+            return False
+        if action.kind == ActionKind.BACK:
+            return True
+        return action.kind == ActionKind.TAP and any(
+            hotspot.id == action.target and is_back(hotspot) for hotspot in self.hotspots(scene_id)
+        )
 
     def hotspots(self, scene_id: str | None = None) -> list[Hotspot]:
         rec = self.state.scenes.get(scene_id or self.state.scene_id or "")

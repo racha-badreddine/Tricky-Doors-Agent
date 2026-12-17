@@ -24,6 +24,8 @@ from tricky_doors.core.registries import SKILLS
 from tricky_doors.exploration.scoring import candidates, explore_options
 from tricky_doors.memory.world_model import WorldModel
 
+from .memory_view import game_message_context, log_game_message_prompt
+
 _ANSWER = re.compile(r"answer\s*[:=]\s*(\d+)(?:\s+(?:with|using)\s+([\w\- ]+))?", re.IGNORECASE)
 
 
@@ -61,6 +63,9 @@ class LLMDirectSkill(SolverSkill):
             names = {h.id: h.label or h.kind for h in world.hotspots(here)}
             lines.append("Your last actions here: " + "; ".join(
                 f"{names.get(a.target, 'object')}{' with ' + a.item if a.item else ''} -> {a.outcome}" for a in recent))
+        text_context, _ = game_message_context(world)
+        if text_context:
+            lines.append(text_context)
         lines.append("Reply with one line: 'ANSWER: <number>' to tap an object, "
                      "or 'ANSWER: <number> with <item>' to use an inventory item on it.")
         return "\n".join(lines)
@@ -82,7 +87,10 @@ class LLMDirectSkill(SolverSkill):
     def propose(self, world: WorldModel, goal: Goal) -> Proposal:
         objects = safe_objects(world, int(self.options.get("max_objects", 30)))
         llm = self.ctx.llm
+        calls_before = getattr(llm, "calls", None)
         choice = self._parse(llm.complete(self.prompt(world, objects)), objects, world.inventory) if llm else None
+        if llm is not None:
+            log_game_message_prompt(world, llm, calls_before, self.name)
         if choice is None:
             if llm is not None and hasattr(llm, "record_abstention"):
                 llm.record_abstention()

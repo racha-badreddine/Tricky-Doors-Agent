@@ -93,6 +93,37 @@ def test_off_by_default_perceives_after_every_action(tmp_path, cfg_path):
     assert seen.calls == 3 and not any("quick_check" in s for s in steps)
 
 
+def test_message_only_change_keeps_ocr_without_an_extra_model_call(tmp_path, cfg_path):
+    from types import SimpleNamespace
+
+    from tricky_doors.contracts.text_feedback import VisibleGameText
+    from tricky_doors.perception.action_text import StripRead
+
+    cfg = load_config(cfg_path("default"), {"run": {
+        "max_steps": 1, "fast_no_change": True, "fast_wait_s": 0, "fast_animation_gap_s": 0}})
+    parts = build(cfg)
+    parts.device = phone = Phone()
+    parts.perceiver = seen = CountingPerceiver(phone)
+    with Image.open(BytesIO(phone.screens["room"])) as image:
+        image.paste((235, 235, 235), (900, 20, 1350, 39))
+        out = BytesIO()
+        image.save(out, format="PNG")
+    message_frame = out.getvalue()
+    phone.tap = lambda x, y: phone.screens.update(room=message_frame)
+    message = VisibleGameText(text="The lamp is locked.", bbox=(900, 20, 1350, 39), confidence=0.99)
+    recorder = RunRecorder(tmp_path / "ocr-fast", cfg, save_frames=False)
+    agent = Agent(cfg, parts, recorder=recorder)
+    agent._ocr = SimpleNamespace(
+        cfg=cfg.text_feedback,
+        read=lambda frame: StripRead("read", message) if frame == message_frame else StripRead("clear"),
+    )
+    agent.run()
+    steps = [json.loads(line) for line in (recorder.dir / "steps.jsonl").read_text().splitlines()]
+    action = next(step for step in steps if "feedback" in step)
+    assert seen.calls == 1
+    assert action["feedback"]["message"] == message.text
+
+
 def test_sweep_pauses_the_stuck_counter(tmp_path, cfg_path):
     """A long sweep of no-effect taps must not trigger STUCK half way (stuck_after is 12 by default)."""
     cfg = load_config(cfg_path("default"), {

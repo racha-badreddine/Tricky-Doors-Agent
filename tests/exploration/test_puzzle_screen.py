@@ -63,4 +63,3 @@ def test_no_grace_on_a_puzzle_screen():
         for step, s in enumerate(shown[:5], 1):
             tap(w, step, s.id, "c")
         assert (leave_target(w, explore_options()) is not None) is leaves
-

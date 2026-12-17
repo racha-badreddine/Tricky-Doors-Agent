@@ -15,6 +15,8 @@ from typing import Any
 
 from tricky_doors.contracts.facts import FactStatus
 from tricky_doors.contracts.observation import Hotspot
+from tricky_doors.core.puzzles import puzzle_unsolvable
+from tricky_doors.memory.ids import context_sig
 from tricky_doors.memory.world_model import WorldModel
 
 from .boxes import BOX_DEFAULTS, non_objects
@@ -229,17 +231,45 @@ def candidates(world: WorldModel, scene_id: str, opts: Mapping[str, Any]) -> lis
     return [h for h in world.hotspots(scene_id) if h.id in reps]
 
 
+def _puzzle_entry(world: WorldModel, scene_id: str, hotspot: Hotspot, threshold: float) -> bool | None:
+    """Return whether a known unsupported puzzle entrance deserves another plain tap."""
+    if is_back(hotspot):
+        return None
+    destination = transition_of(world, scene_id, hotspot, threshold)
+    if destination is None:
+        return None
+    kind, board = world.scene_puzzle(destination)
+    if not puzzle_unsolvable(kind, board):
+        return None
+    context = context_sig(world.inventory, hotspot.state)
+    visits = [a.step for a in attempts_for(world, scene_id, hotspot, threshold)
+              if a.item is None and a.outcome == f"moved:{destination}" and a.context == context]
+    if not visits:
+        return True
+    return kind == "keypad" and any(clue.step > visits[-1] for clue in world.clues())
+
+
+def tap_candidates(world: WorldModel, scene_id: str, opts: Mapping[str, Any]) -> list[Hotspot]:
+    """Plain exploration taps, with repeat unsupported puzzle entrances suppressed."""
+    threshold = float(opts["iou_threshold"])
+    return [h for h in candidates(world, scene_id, opts) if _puzzle_entry(world, scene_id, h, threshold) is not False]
+
+
 def untried(world: WorldModel, scene_id: str, opts: Mapping[str, Any]) -> list[Hotspot]:
     """Never tapped, or tapped once with a "changed" result (see ``retry_once``).
 
     Taps made under an earlier id of the same object count (``spatial``: box overlap).
     """
     thr = float(opts["iou_threshold"])
-    return [
-        h for h in candidates(world, scene_id, opts)
-        if not _taps(world, scene_id, h, thr, opts)
-        or (opts["retry_changed_once"] and retry_once(world, scene_id, h, thr, opts))
-    ]
+    fresh = []
+    for h in candidates(world, scene_id, opts):
+        revisit = _puzzle_entry(world, scene_id, h, thr)
+        if revisit is True or (revisit is None and (
+            not _taps(world, scene_id, h, thr, opts)
+            or (opts["retry_changed_once"] and retry_once(world, scene_id, h, thr, opts))
+        )):
+            fresh.append(h)
+    return fresh
 
 
 def _inside(inner: tuple[int, int, int, int], outer: tuple[int, int, int, int]) -> bool:

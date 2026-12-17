@@ -226,7 +226,11 @@ def exercise(root: Path, case: str, adapter: ModelPerceiver, profiler: FrameProf
     elif case == "puzzle":
         checks = {
             "occupied_queens_geometry": controls[QUEENS].reason == "occupied_queens_layout",
-            "hidden_queens_inventory_abstention": frames[0]["status"] == "hidden_inventory_abstention",
+            "hidden_queens_inventory_safe": bool(
+                observations[0] and observations[0]["puzzle_kind"] == "queens"
+                and observations[0]["puzzle_state"] is None and not observations[0]["inventory_known"]
+                and not observations[0]["inventory"]
+            ),
             "keypad_geometry_only": controls[KEYPAD].reason == "no_keypad_solver",
             "synthetic_sliding_control_ready": controls[SYNTHETIC_SLIDING].status == "ready",
             "synthetic_sliding_observation_ready": bool(

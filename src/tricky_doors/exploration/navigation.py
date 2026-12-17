@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections import deque
 
+from tricky_doors.core.puzzles import puzzle_unsolvable
 from tricky_doors.memory.world_model import WorldModel
 
 from .scoring import is_back
@@ -61,6 +62,7 @@ def _shown(world: WorldModel, scene_id: str, hotspot_id: str, threshold: float) 
 
 def first_hop(
     world: WorldModel, src: str, dst: str, infer_back: bool = False, threshold: float = DEFAULT_IOU,
+    *, avoid_unready_puzzles: bool = False,
 ) -> str | None:
     """Hotspot id in ``src`` that starts the shortest known path to ``dst`` (BFS).
 
@@ -83,6 +85,8 @@ def first_hop(
                 continue
             if nxt == dst:
                 return f
+            if avoid_unready_puzzles and puzzle_unsolvable(*world.scene_puzzle(nxt)):
+                continue
             seen.add(nxt)
             queue.append((nxt, f))
     return None

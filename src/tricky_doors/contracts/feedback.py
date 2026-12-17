@@ -5,6 +5,7 @@ from __future__ import annotations
 from pydantic import BaseModel, Field
 
 from .actions import Action
+from .text_feedback import ActionTextEvent
 
 
 class Feedback(BaseModel):
@@ -16,4 +17,5 @@ class Feedback(BaseModel):
     gained_items: list[str] = Field(default_factory=list)
     lost_items: list[str] = Field(default_factory=list)
     message: str | None = None                 # text shown by the game, if read
+    text_events: list[ActionTextEvent] = Field(default_factory=list)
     error: str | None = None                   # executor/ADB failure, not a game outcome

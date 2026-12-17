@@ -4,7 +4,9 @@ from __future__ import annotations
 
 from typing import Any
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
+
+from .text_feedback import VisibleGameText
 
 
 class Hotspot(BaseModel):
@@ -30,8 +32,16 @@ class Observation(BaseModel):
     scene_id: str                            # stable room/screen identifier
     hotspots: list[Hotspot] = Field(default_factory=list)
     inventory: list[InventoryItem] = Field(default_factory=list)
-    texts: list[str] = Field(default_factory=list)        # OCR / VLM-read text (clues)
+    inventory_known: bool = True             # False when the strip is hidden and no slots can be reported
+    texts: list[str] = Field(default_factory=list)        # currently visible text, including the feedback strip
+    feedback_strip: VisibleGameText | None = None       # tagged separately from environmental clues
     puzzle_kind: str | None = None           # "queens" | "sliding" | ... when a mini-game is open
     puzzle_state: dict[str, Any] | None = None            # parsed board, if available
     source: str = "unknown"                  # which extractor produced it (for trust ordering)
     confidence: float = 1.0
+
+    @model_validator(mode="after")
+    def _validate_inventory(self) -> Observation:
+        if not self.inventory_known and self.inventory:
+            raise ValueError("An observation with unknown inventory cannot include item tap positions.")
+        return self

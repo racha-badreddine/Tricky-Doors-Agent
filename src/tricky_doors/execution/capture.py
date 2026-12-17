@@ -3,24 +3,31 @@
 from __future__ import annotations
 
 import time
+from collections.abc import Callable
 from typing import Any
 
 from tricky_doors.core.protocols import Device
 from tricky_doors.execution import frame_diff
 
 
-def stable_frame(device: Device, tries: int = 4, interval_s: float = 0.0) -> Any:
-    """Screenshots until two in a row show the same screen; the last one, or the last of ``tries + 1``.
+def stable_frame(
+    device: Device, tries: int = 4, interval_s: float = 0.0, *,
+    on_capture: Callable[[Any, float, float], None] | None = None,
+) -> Any:
+    """Capture a settled frame and optionally sample the actual screenshot stream."""
+    def capture():
+        if on_capture is None:
+            return device.screenshot()
+        started = time.monotonic()
+        frame = device.screenshot()
+        on_capture(frame, started, time.monotonic())
+        return frame
 
-    "The same" is byte-equal, or (real screenshots) visually equal: at most a small share of the game
-    area changed (``frame_diff.looks_stable``). Animated scenery (water, flames) is never byte-equal, so
-    byte equality alone took all five screenshots on the phone (~20 s, 16 Dec).
-    """
-    prev = device.screenshot()
+    prev = capture()
     for _ in range(tries):
         if interval_s:
             time.sleep(interval_s)
-        cur = device.screenshot()
+        cur = capture()
         if cur == prev or frame_diff.looks_stable(prev, cur):
             return cur
         prev = cur

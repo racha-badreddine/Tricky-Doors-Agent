@@ -149,6 +149,8 @@ class EnterCodeSkill(SolverSkill):
         return [c for c in codes if (here, c) not in self._tried and set(c) <= set(keys)]
 
     def can_run(self, world: WorldModel, goal: Goal) -> bool:
+        if world.puzzle_kind not in {None, "keypad"}:
+            return False
         here = world.scene_id or ""
         if here in self._solved or self._rejected.get(here, 0) >= int(self.options.get("max_codes", 3)):
             return False
