@@ -103,3 +103,34 @@ def test_a_screen_with_nothing_to_tap_is_waited_out_then_ends_cleanly(tmp_path, 
     result = Agent(cfg, parts, recorder=rec, judge=lambda r: asked.append(r) or True).run()
     assert result.steps >= 1 and result.solved_by == "human"     # reached the empty exit screen
     assert _done(rec)["end_reason"].startswith("nothing to do") and asked[0].startswith("nothing to do")
+
+
+def test_ctrl_c_at_the_solved_question_counts_as_not_solved():
+    from tricky_doors.app.supervisor import ask_if_solved
+
+    def ctrl_c(_prompt):
+        raise KeyboardInterrupt
+
+    assert ask_if_solved("interrupted", ask=ctrl_c, say=lambda _m: None) is False
+
+
+def test_ctrl_c_while_saving_only_prints_a_note():
+    import os
+    import signal
+
+    from tricky_doors.app.supervisor import ctrl_c_deferred
+
+    notes = []
+    before = signal.getsignal(signal.SIGINT)
+    with ctrl_c_deferred(say=notes.append):
+        signal.raise_signal(signal.SIGINT) if hasattr(signal, "raise_signal") else os.kill(os.getpid(), signal.SIGINT)
+    assert notes and "saving the run" in notes[0]
+    assert signal.getsignal(signal.SIGINT) is before
+
+
+def test_json_files_are_written_whole(tmp_path):
+    from tricky_doors.strategy.episode_log import _write_json
+
+    _write_json(tmp_path / "result.json", {"steps": 3})
+    assert [p.name for p in tmp_path.iterdir()] == ["result.json"]
+    assert (tmp_path / "result.json").read_text(encoding="utf-8").startswith("{")

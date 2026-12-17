@@ -75,6 +75,13 @@ class LeaveScreenSkill(SolverSkill):
     def explain(self, world: WorldModel, goal: Goal) -> str:
         return f"{visit_actions(world)} actions on this screen without a new screen or item (limit {self.cap})"
 
+    def status(self, world: WorldModel) -> str | None:
+        """Note for the LLM router (B2): how close this screen is to the limit."""
+        n = visit_actions(world)
+        if not world.scene_id or n < max(1, self.cap // 2):
+            return None
+        return f"{n} actions on this screen without a new screen or item (leave_screen leaves at {self.cap})"
+
     def propose(self, world: WorldModel, goal: Goal) -> Proposal:
         n = visit_actions(world)
         back = self._back(world)

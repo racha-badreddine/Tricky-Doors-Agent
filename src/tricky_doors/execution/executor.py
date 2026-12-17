@@ -80,10 +80,13 @@ class Executor:
     def _geometry(self, observed_size: PixelPoint | None | _ObservationSize) -> ScreenGeometry:
         if observed_size is None:
             raise FrameGeometryError("observation frame dimensions are unknown")
-        try:
-            size = frame_size(self.device.screenshot())
-        except (OSError, SubprocessError) as exc:
-            raise FrameGeometryError("could not capture current frame dimensions") from exc
+        recent = getattr(self.device, "recent_size", None)
+        size = recent() if callable(recent) else None       # a screenshot of the last seconds: no new one
+        if size is None:
+            try:
+                size = frame_size(self.device.screenshot())
+            except (OSError, SubprocessError) as exc:
+                raise FrameGeometryError("could not capture current frame dimensions") from exc
         if size is None:
             raise FrameGeometryError("current frame dimensions are unknown")
         if observed_size is not _ObservationSize.UNSPECIFIED and size != observed_size:

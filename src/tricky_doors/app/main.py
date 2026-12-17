@@ -39,7 +39,15 @@ def preflight(parts, ok: list[str] | None = None) -> list[str]:
     and returns the problems, so a phone run stops in seconds instead of at the first screenshot.
     """
     problems = []
-    for name, part in (("device", parts.device), ("perception", parts.perceiver)):
+    # The LLM is checked only when the run uses it (B2 router, B0 llm_direct) and its client can be asked.
+    llm = getattr(parts, "llm", None)
+    llm_used = (type(getattr(parts, "router", None)).__name__ == "LLMRouter"
+                or "llm_direct" in (getattr(parts, "skills", None) or {}))
+    llm_checkable = callable(getattr(getattr(llm, "inner", llm), "preflight", None))
+    checks = [("device", parts.device), ("perception", parts.perceiver)]
+    if llm_used and llm_checkable:
+        checks.append(("llm", llm))
+    for name, part in checks:
         check = getattr(part, "preflight", None)
         if check is None:
             continue

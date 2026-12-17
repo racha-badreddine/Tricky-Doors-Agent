@@ -19,6 +19,7 @@ from collections import Counter
 from tricky_doors.contracts.goals import Goal
 from tricky_doors.exploration.frontier import frontier_scenes
 from tricky_doors.exploration.hud import is_back, is_blocked
+from tricky_doors.exploration.puzzle_screen import unrecognized_puzzle
 from tricky_doors.exploration.scoring import explore_options, untried
 from tricky_doors.exploration.sweep import is_closeup
 from tricky_doors.exploration.unproductive import left_unproductive
@@ -131,6 +132,9 @@ def render(world: WorldModel, goal: Goal, max_chars: int = 1500) -> str:
                      + "; ".join(left[:4]))
     if world.puzzle_kind:
         lines.append(f"Open puzzle: {world.puzzle_kind}")
+    elif unrecognized_puzzle(world, here, opts):
+        lines.append("This screen looks like a puzzle the agent has no solver for: tapping around rarely helps "
+                     "here; leave it unless an item to use is in the inventory")
     facts = [f"{_target(world, f.subject)} {f.predicate.replace('_', ' ')} {f.value} [{f.status.value}]"
              for f in world.state.facts.values()]
     if facts:

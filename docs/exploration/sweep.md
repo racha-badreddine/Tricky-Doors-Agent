@@ -148,16 +148,16 @@ The value is the strongest signal that applies:
 A box with a pickup word (key, map...) never counts as the big exit. Without a screen size (no `screen`
 and fewer than `screen_min_controls` HUD controls) the size signal is off.
 
-Suggested use in `SweepSkill`, in place of the area test of `_small_untried` (`exit_like_share`):
+`SweepSkill` uses it (`_blocking_untried`, which replaced the area test `exit_like_share`):
 
 ```python
-def _small_untried(self, world, here):
+def _blocking_untried(self, world, here):
     return [h for h in untried_objects(world, here, self.opts)
-            if not likely_exit(world, here, h, self.opts, screen=self._size())]
+            if not likely_exit(world, here, h, self.opts, self._size())]
 ```
 
 On the 16 Dec barrel close-up (`obs_0007`) the barrel is a likely exit; the small things of the table
-close-up (`obs_0001`) are not. `options` are explore's options, so pass the `exit_*` keys there.
+close-up (`obs_0001`) are not. In `SweepSkill` the `exit_*` keys go under `skills.sweep`.
 
 ## Limits
 

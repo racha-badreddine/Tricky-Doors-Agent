@@ -89,10 +89,121 @@ def _target_name(rec: dict[str, Any]) -> str:
     return str(ident or label or rec.get("action", "?"))
 
 
+def short_scene(scene: str | None) -> str:
+    """``scene_<hash>_0004`` -> ``#0004`` (the screen's number in this run)."""
+    if not scene:
+        return "?"
+    tail = scene.rsplit("_", 1)[-1]
+    return f"#{tail}" if tail.isdigit() else scene
+
+
+def _scene_of(r: dict[str, Any]) -> str:
+    return r.get("scene_before") or (r.get("feedback") or {}).get("scene_before") or r.get("scene") or "?"
+
+
+def _left_how(r: dict[str, Any]) -> str:
+    """Which rule took us off a screen with this action."""
+    skill, why = r.get("skill", "?"), r.get("rationale") or ""
+    if skill == "explore" and "without progress; leaving" in why:
+        return "explore: leave rule (taps without progress)"
+    if skill == "explore" and "leave unsolvable" in why:
+        return "explore: unsolvable puzzle"
+    if skill == "explore" and why.startswith("walking to frontier"):
+        return "explore: walking to another screen"
+    return skill
+
+
+def screen_visits(acted: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The run as a list of visits: consecutive actions on one screen, and how each visit ended."""
+    visits: list[dict[str, Any]] = []
+    for r in acted:
+        scene = _scene_of(r)
+        if not visits or visits[-1]["scene"] != scene or visits[-1].get("_closed"):
+            visits.append({"scene": scene, "first_step": r.get("step"), "obs": r.get("obs_before"),
+                           "actions": 0, "changed": 0, "items": [], "skills": Counter(), "sweep_taps": 0,
+                           "stuck": 0, "t0": r.get("t"), "t1": r.get("t"), "ended": "run ended here"})
+        v = visits[-1]
+        fb = r.get("feedback") or {}
+        v["actions"] += 1
+        v["changed"] += bool(r.get("changed"))
+        v["items"] += list(fb.get("gained_items") or [])
+        v["skills"][r.get("skill", "?")] += 1
+        v["sweep_taps"] += r.get("skill") == "sweep"
+        v["stuck"] += r.get("trigger") == "stuck"
+        v["last_step"], v["t1"] = r.get("step"), r.get("t", v["t1"])
+        after = fb.get("scene_after")
+        if after and after != scene:
+            v["ended"] = f"to {short_scene(after)} via {_target_name(r)} ({_left_how(r)})"
+            v["_closed"] = True
+    out = []
+    for i, v in enumerate(visits):           # time on a screen: until the next screen's first action
+        t0, t1 = v.pop("t0"), v.pop("t1")
+        if i + 1 < len(visits):
+            t1 = visits[i + 1]["t0"]
+        v.pop("_closed", None)
+        v["seconds"] = round(t1 - t0, 1) if isinstance(t0, (int, float)) and isinstance(t1, (int, float)) else None
+        v["skills"] = dict(v["skills"].most_common())
+        out.append(v)
+    return out
+
+
+def rules_fired(acted: list[dict[str, Any]]) -> dict[str, Any]:
+    """How often the rules made for the 16 Dec problems acted, and whether it worked."""
+    def moved(r: dict[str, Any]) -> bool:
+        fb = r.get("feedback") or {}
+        return bool(fb.get("scene_after")) and fb.get("scene_after") != fb.get("scene_before")
+
+    leave = [r for r in acted if r.get("skill") == "leave_screen"]
+    explore_leave = [r for r in acted if r.get("skill") == "explore"
+                     and "without progress; leaving" in (r.get("rationale") or "")]
+    sweep = [r for r in acted if r.get("skill") == "sweep"]
+    stuck = [r for r in acted if r.get("trigger") == "stuck"]
+    return {
+        "leave_screen": {"actions": len(leave), "left": sum(map(moved, leave)),
+                         "back_key": sum(1 for r in leave if (r.get("action_detail") or {}).get("kind") == "back")},
+        "explore_leave_rule": {"actions": len(explore_leave), "left": sum(map(moved, explore_leave))},
+        "sweep": {"taps": len(sweep), "changed": sum(1 for r in sweep if r.get("changed")),
+                  "items": sum(len((r.get("feedback") or {}).get("gained_items") or []) for r in sweep),
+                  "screens": len({_scene_of(r) for r in sweep})},
+        "stuck": {"events": len(stuck), "recovery_skills": dict(Counter(r.get("skill") for r in stuck))},
+    }
+
+
+def llm_use(acted: list[dict[str, Any]], result: dict[str, Any], cfg: dict[str, Any]) -> dict[str, Any] | None:
+    """Was the LLM asked, and when not, why (16 Dec: never called, one skill was eligible at every choice)."""
+    router = (cfg.get("router") or {}).get("kind")
+    direct = sum(1 for r in acted if r.get("skill") == "llm_direct")
+    if router != "llm" and not direct:
+        return None
+    asked = [r for r in acted if _router_kind(r.get("why", "")) in ("llm", "llm abstained -> priority")]
+    choices = [r for r in acted if r.get("why") != "sticky"]
+    return {
+        "calls": result.get("llm_calls"), "errors": result.get("llm_errors"), "last_error": result.get("llm_last_error"),
+        "decisions_by_llm": sum(1 for r in asked if _router_kind(r.get("why", "")) == "llm"),
+        "abstained": sum(1 for r in asked if _router_kind(r.get("why", "")) != "llm"),
+        "choices": len(choices),
+        "one_option": sum(1 for r in choices if _router_kind(r.get("why", "")) == "only option"),
+        "stuck_recovery": sum(1 for r in choices if _router_kind(r.get("why", "")) == "stuck recovery"),
+        "llm_direct_actions": direct,
+        "picked": dict(Counter(r.get("skill") for r in asked if _router_kind(r.get("why", "")) == "llm")),
+    }
+
+
+def _fallback_result(acted: list[dict[str, Any]]) -> dict[str, Any]:
+    """Outcome from steps.jsonl when result.json is missing or empty (the run was killed before saving)."""
+    scenes = {s for r in acted for s in (_scene_of(r), (r.get("feedback") or {}).get("scene_after")) if s}
+    last_t = next((r["t"] for r in reversed(acted) if isinstance(r.get("t"), (int, float))), None)
+    return {"solved": None, "end_reason": "not saved (the run was stopped before saving its result)",
+            "steps": len(acted), "scenes_seen": len(scenes), "wall_seconds": last_t,
+            "taps": sum(1 for r in acted if (r.get("action_detail") or {}).get("kind") in ("tap", "use_item"))}
+
+
 def summarize_run(run: dict[str, Any]) -> dict[str, Any]:
     meta, result, cfg = run["meta"], run["result"], run["config"]
     steps = run["steps"]
     acted = [r for r in steps if "changed" in r and "skill" in r]                     # actions sent and seen
+    if not result:
+        result = _fallback_result(acted)
     good_obs = [o for o in run["observations"] if "observation" in o]
     failed_obs = [o for o in run["observations"] if "error" in o and "observation" not in o]
 
@@ -174,7 +285,8 @@ def summarize_run(run: dict[str, Any]) -> dict[str, Any]:
                   "router": (cfg.get("router") or {}).get("kind"), "llm_model": result.get("llm_model") or None,
                   "step_mode": meta.get("step_mode")},
         "outcome": {k: result.get(k) for k in ("solved", "solved_by", "end_reason", "steps", "taps", "scenes_seen",
-                                               "llm_calls", "llm_abstentions")},
+                                               "llm_calls", "llm_abstentions", "llm_errors", "llm_last_error")},
+        "llm": llm_use(acted, result, cfg),
         "time": time_info,
         "perception": {
             "frames": len(good_obs), "failed": len(failed_obs), "failures_by_cause": dict(failures),
@@ -196,6 +308,8 @@ def summarize_run(run: dict[str, Any]) -> dict[str, Any]:
             "loops": loops,
         },
         "progress": {"scene_changes": moves, "items_gained": items},
+        "screens": screen_visits(acted),
+        "rules": rules_fired(acted),
     }
 
 
@@ -319,6 +433,14 @@ def render(summary: dict[str, Any], lines: list[str]) -> str:
                f" - end: `{o.get('end_reason')}`")
     out.append(f"- steps {o.get('steps')}, taps {o.get('taps')}, scenes seen {o.get('scenes_seen')}, "
                f"LLM calls {o.get('llm_calls')} (abstained {o.get('llm_abstentions')})")
+    lm = s.get("llm")
+    if lm:
+        out.append(f"- LLM: {lm['calls']} calls, {lm['errors'] or 0} failed"
+                   + (f" (last: `{lm['last_error']}`)" if lm.get("last_error") else "")
+                   + f"; of {lm['choices']} skill choices: {lm['decisions_by_llm']} by the LLM {lm['picked'] or ''}, "
+                   f"{lm['abstained']} abstained, {lm['one_option']} had one option, "
+                   f"{lm['stuck_recovery']} stuck recovery"
+                   + (f"; llm_direct actions {lm['llm_direct_actions']}" if lm["llm_direct_actions"] else ""))
     out.append(f"- actions that changed the screen: {ef['changed']}/{ef['actions']}"
                + (f" ({ef['changed_rate']:.0%})" if ef["changed_rate"] is not None else ""))
 
@@ -371,6 +493,26 @@ def render(summary: dict[str, Any], lines: list[str]) -> str:
                f"contradictions {dc['contradictions']}")
     if dc["supervisor"]:
         out.append(f"- supervisor (step mode): {dc['supervisor']}")
+
+    if s.get("screens"):
+        out.append("\n## Screens (each visit, in order)")
+        out.append("| # | screen | steps | actions | seconds | changed | items | sweep taps | stuck | skills | ended |")
+        out.append("|---|---|---|---|---|---|---|---|---|---|---|")
+        for i, v in enumerate(s["screens"], 1):
+            skills = ", ".join(f"{k} {n}" for k, n in v["skills"].items())
+            out.append(f"| {i} | {short_scene(v['scene'])} ({v.get('obs') or '-'}) | {v['first_step']}-{v.get('last_step')} "
+                       f"| {v['actions']} | {v['seconds']} | {v['changed']} | {', '.join(v['items']) or '-'} "
+                       f"| {v['sweep_taps']} | {v['stuck']} | {skills} | {v['ended']} |")
+    rl = s.get("rules")
+    if rl:
+        ls, el, sw, sk = rl["leave_screen"], rl["explore_leave_rule"], rl["sweep"], rl["stuck"]
+        out.append("\n## Rules for the 16 Dec problems")
+        out.append(f"- leave_screen (24 actions without progress): {ls['actions']} actions, left the screen "
+                   f"{ls['left']} times, back key {ls['back_key']} times")
+        out.append(f"- explore's leave rule: {el['actions']} actions, left {el['left']} times")
+        out.append(f"- sweep: {sw['taps']} taps on {sw['screens']} screens, {sw['changed']} changed the screen, "
+                   f"{sw['items']} items")
+        out.append(f"- STUCK: {sk['events']} times, recovery ran {sk['recovery_skills'] or '-'}")
 
     out.append("\n## Effect of actions")
     out.append("| scene | target | taps | changed |")

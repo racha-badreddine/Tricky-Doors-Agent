@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from tricky_doors.app.build import Components
-from tricky_doors.app.supervisor import Decision, StepSupervisor
+from tricky_doors.app.supervisor import Decision, StepSupervisor, ctrl_c_deferred
 from tricky_doors.contracts.skill import Event, Termination
 from tricky_doors.core.config import AppConfig
 from tricky_doors.core.frame import frame_size
@@ -39,6 +39,8 @@ class EpisodeResult:
     llm_abstentions: int = 0                 # LLM answers that were missing/invalid -> router used its rules
     llm_model: str = ""                     # which model produced the LLM decisions (for fair comparisons)
     solved_by: str = ""                     # "device" (simulator oracle) | "human" (judged on a real phone) | ""
+    llm_errors: int = 0                      # LLM calls that failed (server down, timeout...): rules decided
+    llm_last_error: str = ""
 
 
 class Agent:
@@ -312,28 +314,30 @@ class Agent:
             failure = str(e)
         except KeyboardInterrupt:                 # Ctrl+C: stop now, but still record the run
             interrupted = True
-        if self.cfg.memory.save_on_end and self.cfg.memory.path:
-            world.save(self.cfg.memory.path)
-        if world.long_term is not None:                   # memory.long_term.enabled
-            try:
-                world.long_term.consolidate(world, solver_for=lambda kind: kind if kind in SOLVERS else None)
-            except EpisodeLeak as e:                      # nothing was written (memory logged a warning)
-                self.log.write(step=step, warning=f"long-term memory write cancelled: {e}")
-        taps = getattr(p.device, "taps", step)
-        reason = (
-            "solved" if p.device.is_done() else "level marked solved" if human_done
-            else (failure if failure.startswith("nothing to do") else f"perception_failed: {failure}") if failure
-            else "interrupted" if interrupted
-            else "quit" if quit_requested
-            else "max_steps" if step >= self.cfg.run.max_steps else "stopped"
-        )
-        solved_by = "device" if p.device.is_done() else "human" if human_done else ""
-        if not solved_by and self.judge is not None and self.judge(reason):
-            solved_by = "human"
-        result = EpisodeResult(
-            solved=bool(solved_by), solved_by=solved_by, steps=step, taps=taps, scenes_seen=len(world.state.scenes),
-            llm_calls=getattr(p.llm, "calls", 0), skill_counts=counts,
-            llm_model=str(getattr(p.llm, "model", "")), llm_abstentions=getattr(p.llm, "abstentions", 0),
-        )
-        self.log.finish(result, world, reason)
-        return result
+        with ctrl_c_deferred():                   # a second Ctrl+C must not cut the saving of the run
+            if self.cfg.memory.save_on_end and self.cfg.memory.path:
+                world.save(self.cfg.memory.path)
+            if world.long_term is not None:                   # memory.long_term.enabled
+                try:
+                    world.long_term.consolidate(world, solver_for=lambda kind: kind if kind in SOLVERS else None)
+                except EpisodeLeak as e:                      # nothing was written (memory logged a warning)
+                    self.log.write(step=step, warning=f"long-term memory write cancelled: {e}")
+            taps = getattr(p.device, "taps", step)
+            reason = (
+                "solved" if p.device.is_done() else "level marked solved" if human_done
+                else (failure if failure.startswith("nothing to do") else f"perception_failed: {failure}") if failure
+                else "interrupted" if interrupted
+                else "quit" if quit_requested
+                else "max_steps" if step >= self.cfg.run.max_steps else "stopped"
+            )
+            solved_by = "device" if p.device.is_done() else "human" if human_done else ""
+            if not solved_by and self.judge is not None and self.judge(reason):
+                solved_by = "human"
+            result = EpisodeResult(
+                solved=bool(solved_by), solved_by=solved_by, steps=step, taps=taps, scenes_seen=len(world.state.scenes),
+                llm_calls=getattr(p.llm, "calls", 0), skill_counts=counts,
+                llm_model=str(getattr(p.llm, "model", "")), llm_abstentions=getattr(p.llm, "abstentions", 0),
+                llm_errors=int(getattr(p.llm, "errors", 0) or 0), llm_last_error=str(getattr(p.llm, "last_error", "") or ""),
+            )
+            self.log.finish(result, world, reason)
+            return result

@@ -14,7 +14,9 @@ Every decision is written to the run log, so a supervised run can be read back l
 
 from __future__ import annotations
 
+import signal
 from collections.abc import Callable
+from contextlib import contextmanager
 from enum import Enum
 
 from tricky_doors.contracts.actions import Action, ActionKind
@@ -79,9 +81,27 @@ def ask_if_solved(reason: str, ask: Callable[[str], str] = input, say: Callable[
     while True:
         try:
             answer = ask("Was the level solved on the phone? [y/n] > ").strip().lower()
-        except EOFError:
+        except (EOFError, KeyboardInterrupt):          # no answer: not counted as solved; the run is still saved
             return False
         if answer in ("y", "yes"):
             return True
         if answer in ("n", "no"):
             return False
+
+
+@contextmanager
+def ctrl_c_deferred(say: Callable[[str], None] = print):
+    """While the run is being saved, Ctrl+C prints a note instead of stopping (16 Dec: the run's result was
+    lost). Outside the main thread signals cannot be set: nothing changes there."""
+    def note(signum, frame):  # noqa: ARG001 (signal handler signature)
+        say("\nsaving the run, one moment (Ctrl+C is ignored until it is saved)")
+
+    try:
+        previous = signal.signal(signal.SIGINT, note)
+    except ValueError:                                # not the main thread
+        yield
+        return
+    try:
+        yield
+    finally:
+        signal.signal(signal.SIGINT, previous)
