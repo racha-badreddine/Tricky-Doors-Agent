@@ -76,8 +76,9 @@ def test_explore_never_taps_a_second_box_of_a_tapped_object():
 
 
 def test_the_next_frame_brings_back_almost_nothing():
-    """The same table seen later, under other labels. Two boxes look new (known limits of issue #105):
-    a narrow box of a bottle whose full box is relabelled, and a detail nested in the book."""
+    """The same table seen later, under other labels. One box looks new (known limit of issue #105):
+    a detail nested in the book. The narrow box of the bottle ("small cauldron", 1529,28,1649,187) is
+    tried by place: the tap on its full box ("jar", 1529,28,1696,186) landed in it and changed nothing."""
     world, scene = look("obs_0001")
     opts = ExploreSkill().opts
     tapped = objects(world, scene, opts)
@@ -85,7 +86,7 @@ def test_the_next_frame_brings_back_almost_nothing():
         tap(world, step, h.id, scene)
     look("obs_0005", world)
     again = {tuple(h.bbox) for h in untried(world, scene, opts) if not is_back(h)}
-    assert again == {(1529, 28, 1649, 187), (1365, 284, 1525, 428)}
+    assert again == {(1365, 284, 1525, 428)}
     assert len(objects(world, scene, opts)) == 9
 
 

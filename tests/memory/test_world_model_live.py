@@ -56,13 +56,24 @@ def test_attempt_stays_with_its_own_object_while_that_is_on_screen():
     assert w.attempts_at(cushion) == []               # two objects on screen are never merged
 
 
-def test_attempt_goes_to_the_visible_object_overlapping_it_best():
+def test_a_tap_that_changed_something_goes_to_the_visible_object_overlapping_it_best():
+    w = WorldModel()
+    w.update(observation=room(("chair",), {"chair": CHAIR}))
+    worse = (110, 110, 210, 210)
+    tap(w, 1, "chair", room(("a", "b"), {"a": worse, "b": NUDGED}, step=1), changed=True)
+    a, b = sorted(w.hotspots(), key=lambda h: h.id)
+    assert w.attempts_at(a) == [] and len(w.attempts_at(b)) == 1
+
+
+def test_a_tap_without_effect_counts_for_every_box_at_its_place():
+    """Two boxes, two labels, one spot (15 Dec b2 step 13: "jar with blue liquid" / "broom with green
+    cloth", both 1762,38,1949,31x): tapping either lands where the tap without effect landed."""
     w = WorldModel()
     w.update(observation=room(("chair",), {"chair": CHAIR}))
     worse = (110, 110, 210, 210)
     tap(w, 1, "chair", room(("a", "b"), {"a": worse, "b": NUDGED}, step=1))
-    a, b = sorted(w.hotspots(), key=lambda h: h.id)
-    assert w.attempts_at(a) == [] and len(w.attempts_at(b)) == 1
+    assert all(w.tapped_at(h) for h in w.hotspots())
+    assert w.untried_hotspots() == []
 
 
 def test_places_are_per_scene_and_per_episode_and_survive_save_load(tmp_path):
@@ -191,3 +202,149 @@ def test_provisional_item_settles_under_its_own_name_or_goes_when_lost():
     w.update(feedback=fb(4, "box", changed=True, gained=("orb",)))
     w.start_episode()
     assert w.provisional_items() == [] and w.inventory == []
+
+
+# ------------------------------------------------------------------ 16 Dec: region memory, messages, xy
+TABLE = (600, 300, 1400, 800)                     # a close-up's table; objects on it change label every look
+
+
+def test_small_objects_relabelled_on_every_look_stay_tried_by_place():
+    """16 Dec: the same table read as vases, then heart diagrams, then cauldrons, all with new ids.
+    Boxes move by more than IoU 0.7 allows, but each new box's centre is where the old tap went."""
+    w = WorldModel()
+    vase = (700, 400, 760, 480)                   # 60 x 80
+    w.update(observation=room(("vase_1", "vase_2"), {"vase_1": vase, "vase_2": (1100, 400, 1160, 480)},
+                              scene="table"))
+    tap(w, 1, "vase_1", room(("heart_7", "heart_8"), {"heart_7": (690, 410, 750, 500),
+                                                      "heart_8": (1100, 400, 1160, 480)}, step=1, scene="table"),
+        before="table", after="table")
+    heart_7, heart_8 = w.hotspots()
+    assert w.state.attempts[-1].xy == (730, 440)
+    assert w.tapped_at(heart_7) and not w.tapped_at(heart_8)
+    w.update(observation=room(("cauldron_3",), {"cauldron_3": (705, 395, 770, 470)}, step=2, scene="table"))
+    assert w.tapped_at(w.hotspots()[0])
+
+
+def test_a_big_box_does_not_swallow_the_small_objects_on_it():
+    w = WorldModel()
+    w.update(observation=room(("table",), {"table": TABLE}, scene="t"))
+    tap(w, 1, "table", room(("cup", "table2"), {"cup": (650, 350, 700, 400), "table2": TABLE}, step=1, scene="t"),
+        before="t", after="t")
+    cup = next(h for h in w.hotspots() if h.id == "cup")
+    assert not w.tapped_at(cup)                   # its centre is far from the middle of the table
+    assert w.tapped_at(next(h for h in w.hotspots() if h.id == "table2"))
+
+
+def test_a_neighbour_overlapping_half_a_box_is_not_the_same_place():
+    w = WorldModel()
+    w.update(observation=room(("chair",), {"chair": CHAIR}))
+    tap(w, 1, "chair", room(("lamp",), {"lamp": (150, 100, 250, 200)}, step=1))
+    assert not w.tapped_at(w.hotspots()[0])
+
+
+def test_what_a_tap_revealed_at_its_place_is_untried():
+    """A drawer opened ("changed") and a key appeared where the tap went: the key is new."""
+    w = WorldModel()
+    drawer = (100, 600, 400, 800)
+    w.update(observation=room(("drawer",), {"drawer": drawer}))
+    tap(w, 1, "drawer", room(("key",), {"key": (200, 650, 280, 720)}, step=1), changed=True)
+    assert not w.tapped_at(w.hotspots()[0])
+
+
+def test_coordinate_taps_keep_their_point_and_cover_boxes_around_it():
+    from tricky_doors.contracts.actions import ActionKind
+    w = WorldModel()
+    w.update(observation=room(("menu",), {"menu": (0, 900, 50, 950)}, scene="t"))
+    sweep = fb(1, None, before="t", after="t", kind=ActionKind.TAP)
+    sweep.action.xy = (1000, 500)
+    w.update(observation=room(("menu", "coin", "rug"), {"menu": (0, 900, 50, 950), "coin": (980, 480, 1020, 520),
+                                                        "rug": (900, 450, 1500, 1000)}, step=1, scene="t"),
+             feedback=sweep)
+    a = w.state.attempts[-1]
+    assert (a.target, a.box, a.xy) == ("-", None, (1000, 500))
+    assert w.tapped_points("t") == [(1000, 500)]
+    assert [r.xy for r in w.tapped_regions("t")] == [(1000, 500)]
+    assert {h.id for h in w.untried_hotspots("t")} == {"menu", "rug"}   # the point is off the rug's middle half
+
+
+def test_back_and_swipes_have_no_tap_point():
+    from tricky_doors.contracts.actions import ActionKind
+    w = WorldModel()
+    w.update(observation=room(("chair",), {"chair": CHAIR}))
+    w.update(feedback=fb(1, None, kind=ActionKind.BACK))
+    swipe = fb(2, None, kind=ActionKind.SWIPE)
+    swipe.action.xy, swipe.action.xy2 = (10, 10), (90, 10)
+    w.update(feedback=swipe)
+    assert [a.xy for a in w.state.attempts] == [None, None]
+    assert w.tapped_regions() == [] and w.tapped_points() == []
+
+
+def test_a_hotspot_tap_records_where_the_executor_was_told_to_tap():
+    w = WorldModel()
+    w.update(observation=room(("chair",), {"chair": CHAIR}))
+    tap(w, 1, "chair", room(("chair",), {"chair": CHAIR}, step=1), changed=True)   # verifies CHAIR
+    w.update(observation=room(("chair",), {"chair": (110, 100, 210, 200)}, step=2))
+    tap(w, 3, "chair", room(("chair",), {"chair": (110, 100, 210, 200)}, step=3))
+    assert w.state.attempts[-1].xy == (150, 150)  # object_box: the verified box, not the nudged one
+    assert w.state.attempts[-1].label is None and w.state.attempts[-1].box == (110, 100, 210, 200)
+
+
+def test_the_game_message_is_kept_with_the_attempt():
+    w = WorldModel()
+    w.update(observation=obs(scene="hall", hotspots=("chest", "vase"), texts=["Room 1"]))
+    said = fb(1, "chest")
+    said.message = "What an interesting protecting mechanism. It is currently inactive."
+    w.update(observation=obs(scene="hall", hotspots=("chest", "vase"), step=1, texts=["Room 1"]), feedback=said)
+    # No Feedback.message: the text that is new on the screen after the tap is the game's reply.
+    w.update(observation=obs(scene="hall", hotspots=("chest", "vase"), step=2,
+                             texts=["Room 1", "I don't think I'll need this container."]), feedback=fb(2, "vase"))
+    msgs = w.messages_for("hall")
+    assert [(m.target, m.message) for m in msgs] == [
+        ("chest", "What an interesting protecting mechanism. It is currently inactive."),
+        ("vase", "I don't think I'll need this container."),
+    ]
+    # Still on screen after the next tap: not said again. Nothing new: no message.
+    w.update(observation=obs(scene="hall", hotspots=("chest", "vase"), step=3,
+                             texts=["Room 1", "I don't think I'll need this container."]), feedback=fb(3, "chest"))
+    assert w.state.attempts[-1].message is None and len(w.messages_for("hall")) == 2
+    assert w.messages_for("kitchen") == []
+
+
+def test_screen_text_after_a_move_is_not_a_message():
+    w = WorldModel()
+    w.update(observation=obs(scene="hall", hotspots=("door",)))
+    w.update(observation=obs(scene="study", hotspots=("desk",), step=1, texts=["A dusty study"]),
+             feedback=fb(1, "door", after="study", changed=True))
+    assert w.state.attempts[-1].message is None
+
+
+def _inv(*items):
+    from tricky_doors.contracts.observation import InventoryItem
+    return [InventoryItem(id=i, xy=xy) for i, xy in items]
+
+
+def test_an_item_whose_id_changes_in_its_slot_is_followed():
+    """Perception's provisional inventory ids can be new on every look; the slot stays."""
+    w = WorldModel()
+    w.update(observation=obs(hotspots=("chest",)))
+    after = obs(hotspots=("chest",), step=1)
+    after.inventory = _inv(("item_s_0001", (300, 1000)))
+    w.update(observation=after, feedback=fb(1, "chest", changed=True, gained=["item_s_0001"]))
+    assert w.fact("hall/chest", "gives").value == "item_s_0001"
+    again = obs(hotspots=("chest",), step=2)
+    again.inventory = _inv(("item_s_0002", (302, 1001)))
+    w.update(observation=again)
+    assert w.inventory == ["item_s_0002"]
+    assert w.fact("hall/chest", "gives").value == "item_s_0002"
+
+
+def test_a_used_item_replaced_in_its_slot_is_not_renamed():
+    w = WorldModel()
+    first = obs(hotspots=("door", "chest"))
+    first.inventory = _inv(("key", (300, 1000)))
+    w.update(observation=first)
+    after = obs(hotspots=("door", "chest"), step=1)
+    after.inventory = _inv(("coin", (300, 1000)))           # key used up, a coin fell out into its slot
+    w.update(observation=after, feedback=fb(1, "door", item="key", changed=True, gained=["coin"], lost=["key"]))
+    assert w.inventory == ["coin"]
+    assert w.fact("hall/door", "opens_with").value == "key"
