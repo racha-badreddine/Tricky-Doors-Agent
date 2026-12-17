@@ -1,6 +1,6 @@
 ﻿# Live Colab perception for Android
 
-Open [colab_perception_server.ipynb](../notebooks/colab_perception_server.ipynb) with an L4 runtime. Run the setup cells, upload the two-image smoke ZIP, and run the server and tunnel cell. The notebook checks out its pinned deployment revision and prints the active checkpoint, configuration, smoke outcomes, URL, and session token. Stop the server before changing `MODEL`, then rerun the server cell. The startup smoke and gameplay share a single resident model pipeline.
+Open [colab_perception_server.ipynb](../notebooks/colab_perception_server.ipynb) with an L4 runtime. Run the setup cells, upload the two-image smoke ZIP, and run the server and tunnel cell. The notebook checks out its pinned deployment revision and prints the active checkpoint, configuration, smoke outcomes, URL, and session token. To switch models, stop the Android run, edit `MODEL` at the top of the server cell, and rerun that cell. It stops the previous server and tunnel before loading the new checkpoint. The startup smoke and gameplay share a single resident model pipeline.
 
 | `MODEL` | Grounding | Recommended GPU |
 | --- | --- | --- |
@@ -26,7 +26,12 @@ Check out the revision printed by the notebook on the Android host. Install plat
 python -m pip install -e ".[vision,text-feedback]"
 $env:TESSDATA_PREFIX = 'C:\Program Files\Tesseract-OCR\tessdata'
 Test-Path (Join-Path $env:TESSDATA_PREFIX 'eng.traineddata')
-python -c 'from tesserocr import PyTessBaseAPI; import os; print(PyTessBaseAPI(path=os.environ["TESSDATA_PREFIX"], lang="eng").GetInitLanguagesAsString())'
+@'
+import os
+from tesserocr import PyTessBaseAPI
+with PyTessBaseAPI(path=os.environ["TESSDATA_PREFIX"], lang="eng") as api:
+    print(api.GetInitLanguagesAsString())
+'@ | python -
 adb devices
 $env:TD_PERCEPTION_URL = '<URL from Colab>'
 $env:TD_PERCEPTION_TOKEN = '<TOKEN from Colab>'
@@ -35,6 +40,12 @@ tricky-doors --config configs/live_phone_b1.yaml --run --judge --note 'live Qwen
 ```
 
 Open the game at the evaluation starting position before launching the agent. Add `--step` for manual approval of each action. If several devices are attached, set `device.options.serial` in the host config. Camera images and raw model replies are recorded under the normal run directory. Keep the token out of committed files and shared run notes.
+
+Run the notebook's **Export the run** cell before restarting the server or ending the Colab runtime. On the Android host, archive the run directory printed by the agent so its screenshots, report, and replay stay together.
+
+```powershell
+Compress-Archive -LiteralPath ".\runs\<run-directory>" -DestinationPath ".\live-gameplay-run.zip"
+```
 
 On any model host with the dependencies installed, the exact server entry point is:
 

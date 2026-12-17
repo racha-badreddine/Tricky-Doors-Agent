@@ -1,6 +1,7 @@
 """Remote perception over real HTTP: the server runs a perceiver, the agent uses it through `kind: remote`."""
 
 import json
+import re
 import threading
 from http.server import HTTPServer
 from io import BytesIO
@@ -431,12 +432,19 @@ def test_colab_notebook_is_valid_and_its_paths_exist():
     root = Path(__file__).resolve().parents[2]
     nb = json.loads((root / "notebooks/colab_perception_server.ipynb").read_text(encoding="utf-8"))
     source = "".join("".join(c["source"]) for c in nb["cells"])
-    for path in ("configs/model_perception.yaml", "fixtures/screenshots/world01/kitchen/microwave/door_closed.jpg"):
+    assert nb["metadata"]["accelerator"] == "GPU"
+    assert re.search(r'REVISION = "[a-f0-9]{40}"', source)
+    for path in ("configs/live_perception_server.yaml", "configs/live_phone_b1.yaml", "configs/live_colab_requirements.txt"):
         assert path in source and (root / path).exists(), path
+    for model in ("Qwen/Qwen3-VL-4B-Instruct", "Qwen/Qwen3-VL-8B-Instruct", "Qwen/Qwen2.5-VL-3B-Instruct"):
+        assert model in source
+    assert '"--smoke-frame", SMOKE / "key.png", "--smoke-frame", SMOKE / "puzzle.png"' in source
     for cell in nb["cells"]:
-        if cell["cell_type"] == "code":           # every code cell is valid Python once Colab's ! and % lines are removed
-            lines = [ln for ln in "".join(cell["source"]).splitlines() if not ln.lstrip().startswith(("!", "%"))]
-            compile("\n".join(lines), "cell", "exec")
+        if cell["cell_type"] == "code":
+            code = "".join(cell["source"])
+            compile(code, "cell", "exec")
+            if '"--model", MODEL' in code:
+                assert code.startswith('MODEL = "Qwen/Qwen3-VL-4B-Instruct"')
 
 
 def test_url_from_the_environment_replaces_the_config(server, monkeypatch):
