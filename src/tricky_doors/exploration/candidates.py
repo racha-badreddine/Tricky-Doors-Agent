@@ -14,7 +14,6 @@ hotspot far away is not worth walking to (exploring the new room comes first).
 
 from __future__ import annotations
 
-import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
@@ -23,11 +22,13 @@ from tricky_doors.contracts.observation import Hotspot
 from tricky_doors.memory.world_model import WorldModel
 
 from .boxes import BOX_DEFAULTS
+from .duplicates import DUPLICATE_DEFAULTS
 from .frontier import scene_distances
 from .hud import HUD_DEFAULTS
 from .scoring import DEFAULTS as EXPLORE_DEFAULTS
-from .scoring import candidates, is_back, pair_score
+from .scoring import candidates, is_back, pair_score, same_boxes
 from .spatial import DEFAULT_IOU, same_object_ids
+from .words import has_phrase, tokens
 
 # Item word -> target words. Hand-written domain knowledge; none of these pairs is a verified
 # solution step. Two parts, so the level-specific one can be switched off (option ``level_affinity``).
@@ -86,10 +87,8 @@ DEFAULTS: dict[str, Any] = {
     "blocked_keywords": list(EXPLORE_DEFAULTS["blocked_keywords"]),   # never a target (scoring.is_blocked)
     **HUD_DEFAULTS,             # never a target: HUD by position (exploration.hud, via scoring.candidates)
     **BOX_DEFAULTS,             # never a target: tiny / near-full-screen boxes (exploration.boxes)
+    **DUPLICATE_DEFAULTS,       # one target per object (exploration.duplicates, via scoring.candidates)
 }
-
-_SPLIT = re.compile(r"[\s_\-]+")
-
 
 @dataclass(frozen=True)
 class Candidate:
@@ -114,18 +113,6 @@ def affinity_table(opts: Mapping[str, Any]) -> dict[str, list[str]]:
     if opts.get("level_affinity", False):
         return merge_affinity(opts["affinity"], opts.get("level_affinity_pairs") or {})
     return merge_affinity(opts["affinity"])
-
-
-def tokens(text: str | None) -> list[str]:
-    """Lower-case tokens split on whitespace, ``_`` and ``-``."""
-    return [t for t in _SPLIT.split((text or "").casefold()) if t]
-
-
-def has_phrase(haystack: Sequence[str], phrase: str) -> bool:
-    """``phrase``'s tokens appear as a consecutive run in ``haystack`` (whole tokens only)."""
-    needle = tokens(phrase)
-    n = len(needle)
-    return n > 0 and any(list(haystack[i:i + n]) == needle for i in range(len(haystack) - n + 1))
 
 
 def affinity_match(item: str, h: Hotspot, table: Mapping[str, Sequence[str]]) -> tuple[str, str] | None:
@@ -154,6 +141,7 @@ def candidate_pairs(
     ``pair_score == 0`` (already opened / gave something / moved us),
     pairs ``world.pair_retry_allowed`` refuses, unreachable scenes, targets in other scenes with
     neither an affinity nor a "locked" state, and totals below ``min_score``.
+    Several boxes of one object give one pair; an attempt on any of them counts.
     Ties keep (distance, discovery order), so the result is deterministic.
     """
     if not world.state.inventory_known:
@@ -174,7 +162,10 @@ def candidate_pairs(
                     continue            # never a target: back controls, other ui
                 # The object may have been tried under earlier ids (spatial); pair_score is per id, so
                 # combine: any 0 (opened / gave / moved / did something) wins, else the best.
-                alias_spots = [h.model_copy(update={"id": i}) for i in same_object_ids(world, sid, h, thr)]
+                alias_spots = [
+                    box.model_copy(update={"id": i})
+                    for box in same_boxes(world, sid, h, opts) for i in same_object_ids(world, sid, box, thr)
+                ]
                 scores = [pair_score(world, sid, item, a) for a in alias_spots]
                 base = 0.0 if min(scores) <= 0 else max(scores)
                 if base <= 0:

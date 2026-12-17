@@ -16,6 +16,8 @@ Hotspot fields:
   ``locked``        locked until an ``on_success: {unlock: ...}`` opens it
   ``gives``         adds an item to the inventory, once
   ``hidden``        invisible and untappable until revealed
+  ``undetected``    reacts to taps like any hotspot but is never reported in the frame (an object that
+                    perception missed); only a tap at the right place finds it
   ``reveals``       hotspot refs made visible by a successful tap
   ``state`` / ``state_after``  reported state before / after a successful tap (or an unlock)
   ``shows_text``    text added to this scene's persistent ``texts``
@@ -57,7 +59,7 @@ _DIGITS = [f"d{i}" for i in range(10)]
 _DIGIT_RE = re.compile(r"^d[0-9]$")
 _HOTSPOT_KEYS = {
     "id", "bbox", "kind", "label", "goto", "requires", "locked", "gives", "once",
-    "hidden", "reveals", "state", "state_after", "shows_text",
+    "hidden", "reveals", "state", "state_after", "shows_text", "undetected",
 }
 _EFFECT_KEYS = {"goto", "gives", "unlock", "reveals"}
 _PUZZLE_KINDS = {"queens", "sliding"}
@@ -373,7 +375,7 @@ class SimDevice:
             "hotspots": [
                 {"id": h["id"], "bbox": h["bbox"], "kind": h.get("kind", "unknown"), "label": h.get("label"),
                  "state": self.states.get(f"{self.scene}/{h['id']}")}
-                for h in spots
+                for h in spots if not h.get("undetected")
             ],
             "inventory": [{"id": it, "xy": self._slot_xy(i)} for i, it in enumerate(self.inventory)],
             "puzzle_kind": puzzle["kind"] if puzzle else None,
@@ -496,15 +498,22 @@ class SimPerceiver:
     pixels (seeded by ``noise_seed``, so runs repeat). What the object *is* survives in ``label``:
     its own label, the digit for generated keypad keys, otherwise its scenario id. Taps go by
     coordinates, so the game logic is unchanged.
+
+    ``dup_noise=P`` mimics the duplicate boxes of real perception: each non-ui hotspot, with probability P,
+    is also listed two or three more times under other ids, each copy shifted by up to 10% of its sides
+    (so a tap on a copy's centre still hits the object). The copies depend only on ``noise_seed``, the scene
+    and the hotspot, so they are the same in every frame and do not make a tap look like a change.
     """
 
     def __init__(
         self, unknown_kinds: bool = False, id_noise: float = 0.0, noise_seed: int = 0, noise_shift: int = 6,
-        **_: Any,
+        dup_noise: float = 0.0, **_: Any,
     ) -> None:
+        self.dup_noise = float(dup_noise)
         self.unknown_kinds = unknown_kinds
         self.id_noise = float(id_noise)
         self.noise_shift = int(noise_shift)
+        self.noise_seed = noise_seed
         self.rng = random.Random(noise_seed)
 
     def _hotspot(self, h: dict[str, Any], size: tuple[int, int]) -> Hotspot:
@@ -521,11 +530,29 @@ class SimPerceiver:
             id=hid, bbox=bbox, kind="unknown" if self.unknown_kinds else h["kind"], label=label, state=h.get("state"),
         )
 
+    def _copies(self, scene: str, hid: str, h: Hotspot, size: tuple[int, int]) -> list[Hotspot]:
+        rng = random.Random(f"{self.noise_seed}/{scene}/{hid}")
+        if self.dup_noise <= 0 or h.kind == "ui" or rng.random() >= self.dup_noise:
+            return []
+        x1, y1, x2, y2 = h.bbox
+        out = []
+        for _ in range(rng.randint(2, 3)):
+            rx, ry = (x2 - x1) // 10, (y2 - y1) // 10
+            dx = min(max(rng.randint(-rx, rx), -x1), size[0] - 1 - x2)
+            dy = min(max(rng.randint(-ry, ry), -y1), size[1] - 1 - y2)
+            out.append(h.model_copy(update={"id": f"hotspot_{rng.getrandbits(32):08x}",
+                                            "bbox": (x1 + dx, y1 + dy, x2 + dx, y2 + dy)}))
+        return out
+
     def observe(self, frame: dict[str, Any], step: int) -> Observation:
+        size = getattr(frame, "size", _SIZE)
+        spots = [self._hotspot(h, size) for h in frame["hotspots"]]
+        spots += [c for raw, h in zip(frame["hotspots"], spots, strict=True)
+                  for c in self._copies(frame["scene"], raw["id"], h, size)]
         return Observation(
             step=step,
             scene_id=frame["scene"],
-            hotspots=[self._hotspot(h, getattr(frame, "size", _SIZE)) for h in frame["hotspots"]],
+            hotspots=spots,
             inventory=[InventoryItem(id=i["id"], xy=tuple(i["xy"])) for i in frame["inventory"]],
             texts=list(frame.get("texts") or []),
             puzzle_kind=frame.get("puzzle_kind"),

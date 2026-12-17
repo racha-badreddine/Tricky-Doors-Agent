@@ -17,6 +17,14 @@ skills:                      # only listed skills are enabled; options go to the
     kind_prior: {item: 0.6, container: 0.5, puzzle: 0.4, door: 0.2, unknown: 0.0}
     label_bonus: {drawer: 0.4, cabinet: 0.4, box: 0.4, chest: 0.4, safe: 0.4, compartment: 0.4,
                   trunk: 0.3, cupboard: 0.3}
+    pickup_bonus: 0.5          # label/id holds a generic pickup word (whole tokens; exploration/words.py)
+    pickup_min_side: 30        # px: boxes with a shorter side get no pickup bonus (rivets labelled "key")
+    tiny_box_penalty: 0.2      # boxes under pickup_min_side also lose the item kind prior and pay this
+    pickup_words: [key, keys, keycard, coin, coins, note, notes, letter, letters, paper, map, maps, photo,
+                   photos, tool, tools, screwdriver, hammer, knife, scissors, battery, batteries, match,
+                   matches, lighter, fuse, card, cards, "playing card"]
+    decor_penalty: 0.5         # label/id holds a word of decor_words
+    decor_words: []            # empty: something is often hidden behind a painting or a book
     novelty_bonus: 1.0         # revealed inside/behind a hotspot whose last tap changed something
     attempt_penalty: 0.6       # per tap already made on the hotspot
     leave_penalty: 1.5         # back / known scene change while the scene has untried hotspots
@@ -27,8 +35,32 @@ skills:                      # only listed skills are enabled; options go to the
     hud_strip_margin: 0        # px above the row that still count as strip
     min_box_side: 8            # boxes with a shorter side (px) are not objects (exploration/boxes.py)
     max_box_area: 0.85         # boxes covering more of the estimated screen are not objects
+    unknown_max_box_area: 0.5  # ... for boxes of kind "unknown" (a floor is rarely a known kind)
     screen_min_controls: 2     # HUD controls needed to estimate the screen; fewer: no area rule
+    background_min_contained: 3        # a box holding the centres of this many other boxes ...
+    background_contained_share: 0.5    # ... and of this share of all the others is a background, not an object
+    background_labels: [floor, wall, walls, ceiling, ground, tile, tiles, tiled, background, scenery, room, carpet, rug]
+    merge_duplicates: true     # boxes on one object count as one (exploration/duplicates.py)
+    same_label_iou: 0.3        # same label: overlap, or nest_share of the smaller box inside the larger
+    nest_share: 0.7
+    cross_label_iou: 0.7       # different labels: nearly identical boxes only
+    cluster_min_boxes: 3       # a box over this many separate boxes of its own label is not their copy
+    exit_threshold: 0.5        # likely_exit (exploration/exits.py)
+    exit_door_likelihood: 0.8
+    exit_big_likelihood: 0.7   # the big object of a close-up
+    exit_word_likelihood: 0.6
+    exit_big_share: 0.08       # big: this share of the screen, or exit_dominant_share of the objects' area
+    exit_dominant_share: 0.5
+    exit_dominant_min_share: 0.04
+    exit_words: [door, gate, hatch, portal, stairs, ladder, lock, padlock, keyhole, keypad, board,
+                 chessboard, puzzle, panel, mechanism]
+    unrecognized_puzzle_words: [puzzle, mechanism, board, chessboard, panel]   # exploration/puzzle_screen.py
+    unrecognized_puzzle_not_words: [piece, pieces]                             # an object, not a puzzle screen
     retry_changed_once: true   # last tap "changed" (drawer opened) -> try once more
+    unproductive_taps: 4       # plain taps in a visit without a new scene or item -> tap back (0 = off)
+    unproductive_changed_is_progress: false   # true = a "changed" tap also counts as progress
+    unproductive_grace: 2      # the "novel / last untried object" exceptions delay the exit by this many taps at most
+    unproductive_wait_untried: false          # true = leave only once every detected object was tried (sweep)
   investigate:                # ranking options: exploration/candidates.py (walk: false = this room only)
     min_score: 0.5
     level_affinity: true      # false = generic item/target pairs only (set false for the final evaluation)

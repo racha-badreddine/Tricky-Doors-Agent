@@ -1,0 +1,354 @@
+{
+  "id": "obs_0010",
+  "perception_seconds": 84.4938,
+  "step": 10,
+  "t": 922.83,
+  "attempt": 1,
+  "capture_seconds": 38.723,
+  "server_seconds": 45.846,
+  "prediction_reuse": {
+    "outcome": "disabled",
+    "reason": "disabled",
+    "check_seconds": 1.8900000213761814e-06,
+    "pipeline_seconds": 45.68359905300031,
+    "observation_seconds": 45.84600909100027
+  },
+  "inference": {
+    "path": "qwen_dino",
+    "qwen_seconds": 36.27841413999977,
+    "dino_seconds": 9.352778443999796,
+    "generic_dino_seconds": 0.0,
+    "reason": "baseline_mode"
+  },
+  "frame": "frames/obs_0010.png",
+  "id_stability": {
+    "objects": 22,
+    "same_id": 11,
+    "renamed": 0,
+    "unmatched": 11
+  },
+  "observation": {
+    "step": 10,
+    "scene_id": "scene_11b5d6e8f50648609d9593bd0f9e7f91_0004",
+    "hotspots": [
+      {
+        "id": "hotspot_0104e3ce08d295c4a26e03e1",
+        "bbox": [
+          1242,
+          733,
+          1548,
+          892
+        ],
+        "kind": "unknown",
+        "label": "green block",
+        "state": null
+      },
+      {
+        "id": "hotspot_8326cfc4b924c62e43f415ab",
+        "bbox": [
+          1143,
+          655,
+          1195,
+          707
+        ],
+        "kind": "unknown",
+        "label": "small button",
+        "state": null
+      },
+      {
+        "id": "hotspot_8b6be172db82a9038daf9e07",
+        "bbox": [
+          1143,
+          200,
+          1195,
+          252
+        ],
+        "kind": "unknown",
+        "label": "small button",
+        "state": null
+      },
+      {
+        "id": "hotspot_aaebf9cf2ad22b542c68678c",
+        "bbox": [
+          1987,
+          967,
+          2087,
+          1045
+        ],
+        "kind": "unknown",
+        "label": "small light switch",
+        "state": null
+      },
+      {
+        "id": "hotspot_60e40106b1c17dddd2e068ae",
+        "bbox": [
+          2180,
+          687,
+          2231,
+          737
+        ],
+        "kind": "unknown",
+        "label": "small button",
+        "state": null
+      },
+      {
+        "id": "hotspot_6a5cd58741e073ed78791672",
+        "bbox": [
+          1101,
+          598,
+          1241,
+          902
+        ],
+        "kind": "unknown",
+        "label": "small light switch",
+        "state": null
+      },
+      {
+        "id": "hotspot_b652fcfc77767fab3ac139a8",
+        "bbox": [
+          129,
+          642,
+          165,
+          678
+        ],
+        "kind": "unknown",
+        "label": "small button",
+        "state": null
+      },
+      {
+        "id": "hotspot_2a6147d48a07322450451c37",
+        "bbox": [
+          117,
+          160,
+          165,
+          211
+        ],
+        "kind": "unknown",
+        "label": "small button",
+        "state": null
+      },
+      {
+        "id": "hotspot_52f2b111c193647e243b8578",
+        "bbox": [
+          2173,
+          214,
+          2210,
+          251
+        ],
+        "kind": "unknown",
+        "label": "small button",
+        "state": null
+      },
+      {
+        "id": "hotspot_08f56bdc18830edfe6f65247",
+        "bbox": [
+          1098,
+          0,
+          1242,
+          299
+        ],
+        "kind": "unknown",
+        "label": "small light switch",
+        "state": null
+      },
+      {
+        "id": "hotspot_1ec772fe437d786bca7d1d9d",
+        "bbox": [
+          1988,
+          985,
+          2022,
+          1025
+        ],
+        "kind": "unknown",
+        "label": "small button",
+        "state": null
+      },
+      {
+        "id": "hotspot_f82ffef5885d581bf05b92c6",
+        "bbox": [
+          1146,
+          599,
+          1240,
+          725
+        ],
+        "kind": "unknown",
+        "label": "small light switch",
+        "state": null
+      },
+      {
+        "id": "hotspot_b9d57a3af1b40e986836a932",
+        "bbox": [
+          1390,
+          301,
+          1537,
+          724
+        ],
+        "kind": "unknown",
+        "label": "small light switch",
+        "state": null
+      },
+      {
+        "id": "hotspot_c880f276a56feb2f7cc1f849",
+        "bbox": [
+          1532,
+          7,
+          1978,
+          161
+        ],
+        "kind": "unknown",
+        "label": "small light switch",
+        "state": null
+      },
+      {
+        "id": "hotspot_e50debff49c8353318ce2f23",
+        "bbox": [
+          1681,
+          301,
+          1829,
+          724
+        ],
+        "kind": "unknown",
+        "label": "small light switch",
+        "state": null
+      },
+      {
+        "id": "hotspot_2fb43828d2d164a96ab2b6fe",
+        "bbox": [
+          443,
+          946,
+          481,
+          977
+        ],
+        "kind": "unknown",
+        "label": "small button",
+        "state": null
+      },
+      {
+        "id": "hotspot_b7dd1984505f40f2d4ac29d0",
+        "bbox": [
+          364,
+          12,
+          804,
+          158
+        ],
+        "kind": "unknown",
+        "label": "small light switch",
+        "state": null
+      },
+      {
+        "id": "hotspot_14588641d6274d89ecfabad1",
+        "bbox": [
+          0,
+          412,
+          27,
+          461
+        ],
+        "kind": "unknown",
+        "label": "small button",
+        "state": null
+      },
+      {
+        "id": "hotspot_172a329c7601235f6ca9c947",
+        "bbox": [
+          656,
+          739,
+          1103,
+          897
+        ],
+        "kind": "unknown",
+        "label": "small light switch",
+        "state": null
+      },
+      {
+        "id": "hotspot_5f786e200039f4509cb1b4b0",
+        "bbox": [
+          2305,
+          413,
+          2339,
+          462
+        ],
+        "kind": "unknown",
+        "label": "small button",
+        "state": null
+      },
+      {
+        "id": "hotspot_e2e71558600e7639094aa2cc",
+        "bbox": [
+          535,
+          952,
+          559,
+          975
+        ],
+        "kind": "unknown",
+        "label": "small button",
+        "state": null
+      },
+      {
+        "id": "hotspot_c5aabc282cd756755eaa5583",
+        "bbox": [
+          803,
+          301,
+          950,
+          724
+        ],
+        "kind": "unknown",
+        "label": "small light switch",
+        "state": null
+      },
+      {
+        "id": "hotspot_ffdc396f23bb7f65b0870431",
+        "bbox": [
+          163,
+          939,
+          305,
+          1070
+        ],
+        "kind": "ui",
+        "label": "menu",
+        "state": null
+      },
+      {
+        "id": "hotspot_c31d3580019177aae1e84bd4",
+        "bbox": [
+          1848,
+          939,
+          1989,
+          1070
+        ],
+        "kind": "ui",
+        "label": "hint",
+        "state": null
+      },
+      {
+        "id": "hotspot_82000f0e4ed4a6f242e72f97",
+        "bbox": [
+          2098,
+          939,
+          2235,
+          1070
+        ],
+        "kind": "ui",
+        "label": "back",
+        "state": null
+      },
+      {
+        "id": "hotspot_c8ac44fedf7140ad0afd22e3",
+        "bbox": [
+          2248,
+          0,
+          2322,
+          74
+        ],
+        "kind": "ui",
+        "label": "currency_plus",
+        "state": null
+      }
+    ],
+    "inventory": [],
+    "texts": [],
+    "puzzle_kind": null,
+    "puzzle_state": null,
+    "source": "Qwen/Qwen2.5-VL-3B-Instruct + IDEA-Research/grounding-dino-tiny",
+    "confidence": 0.0
+  }
+}

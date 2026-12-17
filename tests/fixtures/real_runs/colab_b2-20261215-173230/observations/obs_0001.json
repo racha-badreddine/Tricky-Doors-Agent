@@ -1,0 +1,120 @@
+{
+  "id": "obs_0001",
+  "perception_seconds": 33.141,
+  "step": 1,
+  "t": 142.89,
+  "attempt": 1,
+  "capture_seconds": 24.906,
+  "server_seconds": 31.501,
+  "prediction_reuse": {
+    "outcome": "disabled",
+    "reason": "disabled",
+    "check_seconds": 2.072999905067263e-06,
+    "pipeline_seconds": 31.348124350000035,
+    "observation_seconds": 31.501349105999907
+  },
+  "inference": {
+    "path": "qwen_dino",
+    "qwen_seconds": 27.261224321999862,
+    "dino_seconds": 4.0469188519998625,
+    "generic_dino_seconds": 0.0,
+    "reason": "baseline_mode"
+  },
+  "frame": "frames/obs_0001.png",
+  "observation": {
+    "step": 1,
+    "scene_id": "scene_b5b86a3dad284673a6af819dae39bf73_0002",
+    "hotspots": [
+      {
+        "id": "hotspot_cd15b62f5512d148a52ca79a",
+        "bbox": [
+          704,
+          129,
+          1617,
+          430
+        ],
+        "kind": "unknown",
+        "label": "wooden barrel",
+        "state": null
+      },
+      {
+        "id": "hotspot_eceda77e7613ed5935da8814",
+        "bbox": [
+          845,
+          166,
+          1435,
+          431
+        ],
+        "kind": "unknown",
+        "label": "metal straps",
+        "state": null
+      },
+      {
+        "id": "hotspot_4cecd415d23875237a445678",
+        "bbox": [
+          1136,
+          302,
+          1143,
+          315
+        ],
+        "kind": "item",
+        "label": "small key",
+        "state": null
+      },
+      {
+        "id": "hotspot_ffdc396f23bb7f65b0870431",
+        "bbox": [
+          163,
+          939,
+          305,
+          1070
+        ],
+        "kind": "ui",
+        "label": "menu",
+        "state": null
+      },
+      {
+        "id": "hotspot_c31d3580019177aae1e84bd4",
+        "bbox": [
+          1848,
+          939,
+          1989,
+          1070
+        ],
+        "kind": "ui",
+        "label": "hint",
+        "state": null
+      },
+      {
+        "id": "hotspot_82000f0e4ed4a6f242e72f97",
+        "bbox": [
+          2098,
+          939,
+          2235,
+          1070
+        ],
+        "kind": "ui",
+        "label": "back",
+        "state": null
+      },
+      {
+        "id": "hotspot_c8ac44fedf7140ad0afd22e3",
+        "bbox": [
+          2248,
+          0,
+          2322,
+          74
+        ],
+        "kind": "ui",
+        "label": "currency_plus",
+        "state": null
+      }
+    ],
+    "inventory": [],
+    "texts": [],
+    "puzzle_kind": null,
+    "puzzle_state": null,
+    "source": "Qwen/Qwen2.5-VL-3B-Instruct + IDEA-Research/grounding-dino-tiny",
+    "confidence": 0.0
+  }
+}

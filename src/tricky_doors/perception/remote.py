@@ -24,6 +24,7 @@ from tricky_doors.core.registries import PERCEIVERS
 log = logging.getLogger(__name__)
 
 TOKEN_ENV = "TD_PERCEPTION_TOKEN"
+URL_ENV = "TD_PERCEPTION_URL"         # when set, it replaces the config's url (one place per Colab session)
 MAX_BODY = 30 * 1024 * 1024          # a phone screenshot is a few MB at most
 
 
@@ -229,7 +230,7 @@ class RemotePerceiver:
     def __init__(
         self, url: str = "http://127.0.0.1:8765", token: str = "", token_env: str = TOKEN_ENV,
         timeout: float = 300.0, reset_on_start: bool = True, reconnect_s: float = 120.0,
-        reconnect_wait_s: float = 5.0, url_env: str | None = None, **_: Any,
+        reconnect_wait_s: float = 5.0, url_env: str | None = URL_ENV, **_: Any,
     ) -> None:
         configured_url = os.environ.get(url_env, "").strip() if url_env else ""
         self.url = (configured_url or url).rstrip("/")
@@ -328,6 +329,9 @@ class RemotePerceiver:
         if not self.token:
             raise RemotePerceptionError(f"no token: set the {TOKEN_ENV} environment variable (printed by the server)",
                                         fatal=True)
+        if "CHANGE-ME" in self.url:
+            raise RemotePerceptionError(f"no server url: set the {URL_ENV} environment variable to the tunnel URL "
+                                        "(printed by the server), or url: in the config", fatal=True)
         info = self._request("GET", "/health", timeout=min(self.timeout, 15.0))
         return (f"perception server {self.url}: {info.get('perceiver', '?')}, up {info.get('uptime_s', '?')} s, "
                 f"{info.get('requests', 0)} frames so far")
@@ -372,7 +376,15 @@ def main(argv: list[str] | None = None) -> int:
         serve(args.config, args.host, args.port, args.token, args.warmup,
               model=args.model, smoke_frames=tuple(args.smoke_frame))
         return 0
-    print(json.dumps(RemotePerceiver(url=args.url).health(), indent=2))
+    try:
+        health = RemotePerceiver(url=args.url, url_env="").health()     # exactly the --url given
+    except RemotePerceptionError as e:
+        hint = ("the tunnel address does not resolve (yet): wait a minute, check that cell 5 is still running "
+                "and that the URL is the current one; or try another DNS / network"
+                if "getaddrinfo" in str(e) or "Name or service" in str(e) else "is the server running?")
+        print(f"not reachable: {e}\n  -> {hint}", file=sys.stderr)
+        return 1
+    print(json.dumps(health, indent=2))
     return 0
 
 

@@ -1,0 +1,7 @@
+{
+  "id": "failed_0002",
+  "step": 11,
+  "attempt": 3,
+  "error": "CalledProcessError: Command '['adb', 'exec-out', 'screencap', '-p']' returned non-zero exit status 255.",
+  "perception_seconds": 0.0119
+}

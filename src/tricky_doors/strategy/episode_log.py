@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 import platform
 import shutil
 import subprocess
@@ -158,7 +159,7 @@ def _git(*args: str) -> str | None:
         out = subprocess.run(["git", *args], capture_output=True, text=True, timeout=5, check=True).stdout
     except (OSError, subprocess.SubprocessError):
         return None
-    return out.strip()
+    return out.rstrip()          # not strip(): `git status --porcelain` lines start with a space
 
 
 def run_metadata() -> dict[str, Any]:
@@ -175,4 +176,8 @@ def run_metadata() -> dict[str, Any]:
 
 
 def _write_json(path: Path, data: Any) -> None:
-    path.write_text(json.dumps(data, indent=2, default=str), encoding="utf-8")
+    """Write via a temporary file: a run stopped during the write keeps no empty or half file (16 Dec: an
+    empty result.json, so no outcome and no report)."""
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(json.dumps(data, indent=2, default=str), encoding="utf-8")
+    os.replace(tmp, path)

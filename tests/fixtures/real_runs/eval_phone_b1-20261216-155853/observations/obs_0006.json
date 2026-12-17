@@ -1,0 +1,264 @@
+{
+  "id": "obs_0006",
+  "perception_seconds": 56.86,
+  "step": 30,
+  "t": 753.94,
+  "attempt": 1,
+  "capture_seconds": 0.0,
+  "server_seconds": 54.362,
+  "prediction_reuse": {
+    "outcome": "disabled",
+    "reason": "disabled",
+    "check_seconds": 1.991000317502767e-06,
+    "pipeline_seconds": 54.19122289100051,
+    "observation_seconds": 54.36175932900005
+  },
+  "inference": {
+    "path": "qwen_dino",
+    "qwen_seconds": 46.99631831499937,
+    "dino_seconds": 7.153335387999505,
+    "generic_dino_seconds": 0.0,
+    "reason": "baseline_mode"
+  },
+  "frame": "frames/obs_0006.png",
+  "observation": {
+    "step": 30,
+    "scene_id": "scene_a221fdf9973f4f66923ab0dc9751d1db_0002",
+    "hotspots": [
+      {
+        "id": "hotspot_8bc0360124448ec2ffbf276d",
+        "bbox": [
+          497,
+          358,
+          970,
+          654
+        ],
+        "kind": "unknown",
+        "label": "table",
+        "state": null
+      },
+      {
+        "id": "hotspot_94fbe5d9da82fb7e21ce2664",
+        "bbox": [
+          517,
+          624,
+          562,
+          667
+        ],
+        "kind": "unknown",
+        "label": "small bottle",
+        "state": null
+      },
+      {
+        "id": "hotspot_0fead5791dd1303a0f8f3259",
+        "bbox": [
+          2059,
+          361,
+          2213,
+          949
+        ],
+        "kind": "unknown",
+        "label": "broom",
+        "state": null
+      },
+      {
+        "id": "hotspot_bb992e2f334aa3c8a4c062d1",
+        "bbox": [
+          1690,
+          525,
+          2150,
+          887
+        ],
+        "kind": "container",
+        "label": "chest",
+        "state": null
+      },
+      {
+        "id": "hotspot_1489f734c7de5fce980170ed",
+        "bbox": [
+          1029,
+          212,
+          1594,
+          644
+        ],
+        "kind": "unknown",
+        "label": "stone fireplace",
+        "state": null
+      },
+      {
+        "id": "hotspot_926864a318e58baa5282e101",
+        "bbox": [
+          4,
+          4,
+          527,
+          787
+        ],
+        "kind": "unknown",
+        "label": "wooden cabinet bookshelf",
+        "state": null
+      },
+      {
+        "id": "hotspot_d3226019b77de75598ff9331",
+        "bbox": [
+          1577,
+          3,
+          1717,
+          271
+        ],
+        "kind": "unknown",
+        "label": "spider web",
+        "state": null
+      },
+      {
+        "id": "hotspot_fbd1aed5f4a0c4bf85719095",
+        "bbox": [
+          671,
+          364,
+          686,
+          411
+        ],
+        "kind": "unknown",
+        "label": "small bottle",
+        "state": null
+      },
+      {
+        "id": "hotspot_dfcd86a20bba8d803f067fb7",
+        "bbox": [
+          10,
+          409,
+          522,
+          784
+        ],
+        "kind": "unknown",
+        "label": "wooden cabinet",
+        "state": null
+      },
+      {
+        "id": "hotspot_d1c4a0ca0552165b20924a02",
+        "bbox": [
+          647,
+          437,
+          714,
+          490
+        ],
+        "kind": "unknown",
+        "label": "small bottle",
+        "state": null
+      },
+      {
+        "id": "hotspot_7f10702f5333adc53b1858e4",
+        "bbox": [
+          511,
+          549,
+          591,
+          649
+        ],
+        "kind": "unknown",
+        "label": "small spoon",
+        "state": null
+      },
+      {
+        "id": "hotspot_3502b91e89b7bea8b4df2564",
+        "bbox": [
+          736,
+          354,
+          837,
+          402
+        ],
+        "kind": "unknown",
+        "label": "book",
+        "state": null
+      },
+      {
+        "id": "hotspot_7961f60fd18cde8acb966e86",
+        "bbox": [
+          726,
+          404,
+          799,
+          418
+        ],
+        "kind": "unknown",
+        "label": "book",
+        "state": null
+      },
+      {
+        "id": "hotspot_518d7af58f9cf8e8bd80a32e",
+        "bbox": [
+          1574,
+          4,
+          1940,
+          424
+        ],
+        "kind": "unknown",
+        "label": "spider web",
+        "state": null
+      },
+      {
+        "id": "hotspot_4060a93b807b8260ae25556d",
+        "bbox": [
+          940,
+          437,
+          994,
+          556
+        ],
+        "kind": "unknown",
+        "label": "small bottle",
+        "state": null
+      },
+      {
+        "id": "hotspot_e47e55913233e4476d96ab1c",
+        "bbox": [
+          940,
+          334,
+          994,
+          560
+        ],
+        "kind": "unknown",
+        "label": "small spoon",
+        "state": null
+      },
+      {
+        "id": "hotspot_ffdc396f23bb7f65b0870431",
+        "bbox": [
+          163,
+          939,
+          305,
+          1070
+        ],
+        "kind": "ui",
+        "label": "menu",
+        "state": null
+      },
+      {
+        "id": "hotspot_c31d3580019177aae1e84bd4",
+        "bbox": [
+          1848,
+          939,
+          1989,
+          1070
+        ],
+        "kind": "ui",
+        "label": "hint",
+        "state": null
+      },
+      {
+        "id": "hotspot_c8ac44fedf7140ad0afd22e3",
+        "bbox": [
+          2248,
+          0,
+          2322,
+          74
+        ],
+        "kind": "ui",
+        "label": "currency_plus",
+        "state": null
+      }
+    ],
+    "inventory": [],
+    "texts": [],
+    "puzzle_kind": null,
+    "puzzle_state": null,
+    "source": "Qwen/Qwen2.5-VL-3B-Instruct + IDEA-Research/grounding-dino-tiny",
+    "confidence": 0.0
+  }
+}

@@ -1,0 +1,34 @@
+# Final evaluation, real phone, B1: rule router over the skills (hybrid agent, no LLM).
+# Same phone, perception server and step budget as B0 / B2. Protocol: docs/evaluation-protocol.md.
+extends: default.yaml
+name: eval_phone_b1
+device:
+  kind: android
+  options:
+    _replace: true
+    serial: null
+    package: null
+    reset_mode: manual          # put the game back at the agreed start point before each run
+    raw_screencap: true        # raw pixels, PNG made on the PC: ~1 s instead of ~4 s (falls back to -p)
+run: {max_steps: 120, perception_retries: 3, perception_retry_wait_s: 2.0, fast_no_change: true}
+plugins: [tricky_doors.perception.remote]
+perception:
+  kind: remote
+  options:
+    url: https://CHANGE-ME.trycloudflare.com   # or set TD_PERCEPTION_URL (token: TD_PERCEPTION_TOKEN)
+    token_env: TD_PERCEPTION_TOKEN
+    timeout: 300
+    reset_on_start: true
+    reconnect_s: 120
+    reconnect_wait_s: 5
+router:
+  stuck_skill: leave_screen
+  skill_priority: [solve_puzzle, leave_puzzle, enter_code, plan_dependency, investigate, leave_screen, sweep, explore]
+skills:
+  investigate: {level_affinity: false}   # evaluation: generic item/target pairs only, no World 01 pairs
+  sweep:
+    sweep_grid: [8, 5]
+    max_taps: 16             # detail order found the 15 Dec keys at taps 4 and 14
+  explore:
+    unproductive_wait_untried: true
+  leave_screen: {cap: 24}      # 24 actions on a screen without a new screen or item: tap back

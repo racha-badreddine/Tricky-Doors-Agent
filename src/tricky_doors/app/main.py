@@ -39,7 +39,15 @@ def preflight(parts, ok: list[str] | None = None) -> list[str]:
     and returns the problems, so a phone run stops in seconds instead of at the first screenshot.
     """
     problems = []
-    for name, part in (("device", parts.device), ("perception", parts.perceiver)):
+    # The LLM is checked only when the run uses it (B2 router, B0 llm_direct) and its client can be asked.
+    llm = getattr(parts, "llm", None)
+    llm_used = (type(getattr(parts, "router", None)).__name__ == "LLMRouter"
+                or "llm_direct" in (getattr(parts, "skills", None) or {}))
+    llm_checkable = callable(getattr(getattr(llm, "inner", llm), "preflight", None))
+    checks = [("device", parts.device), ("perception", parts.perceiver)]
+    if llm_used and llm_checkable:
+        checks.append(("llm", llm))
+    for name, part in checks:
         check = getattr(part, "preflight", None)
         if check is None:
             continue
@@ -51,6 +59,20 @@ def preflight(parts, ok: list[str] | None = None) -> list[str]:
         except Exception as e:  # noqa: BLE001 (report every problem, then stop)
             problems.append(f"{name}: {e}")
     return problems
+
+
+def write_replay(run_dir, config_path: str):
+    """``replay.html`` in the run folder: per step, what was tapped vs what exploration proposes now.
+
+    It links the screenshots by relative path, so it works inside the run folder (or a copy of the whole
+    folder). Returns the path, or None when the run has no step to replay.
+    """
+    from tricky_doors.sim.replay import replay_run, write_html  # noqa: PLC0415 (only after a recorded run)
+
+    rr = replay_run(run_dir, config_path)
+    if not rr.steps:
+        return None
+    return write_html(rr, run_dir / "replay.html")
 
 
 def run(config_path: str, log: bool, frames: bool = True, step: bool = False, judge: bool = False,
@@ -73,6 +95,13 @@ def run(config_path: str, log: bool, frames: bool = True, step: bool = False, ju
                    judge=ask_if_solved if judge else None).run()
     print(json.dumps(asdict(result), indent=2))
     if recorder is not None:
+        try:
+            replay = write_replay(recorder.dir, config_path)
+            if replay is not None:
+                print(f"decision viewer: {replay}")
+        except Exception as e:  # noqa: BLE001 (the run is recorded; the viewer can be redone)
+            print(f"decision viewer failed: {e}; retry: python -m tricky_doors.sim.replay {recorder.dir} "
+                  f"--config {config_path} --html {recorder.dir / 'replay.html'}")
         try:
             run_report(recorder.dir)          # report.md + summary.json next to the logs
             print(f"run recorded in {recorder.dir}  (report: {recorder.dir / 'report.md'})")

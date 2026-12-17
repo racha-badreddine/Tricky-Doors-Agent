@@ -126,7 +126,20 @@ class LLMRouter(_Base):
         if style == "basic":
             return view + "\nWhich skill should run next?"
         lines = ["You decide the next step of an agent playing an escape-room game.",
-                 "Prefer a skill that does something new; repeating what had no effect wastes a step.", "", view]
+                 "Prefer a skill that does something new; repeating what had no effect wastes a step. A screen "
+                 "that was swept, or left after taps without progress, gives nothing new until an item is gained.",
+                 "", view]
+        notes = []
+        for sk in self.skills.values():                 # e.g. sweep: what it already did on this screen
+            status = getattr(sk, "status", None)
+            try:
+                note = status(world) if callable(status) else None
+            except Exception:  # noqa: BLE001 (a note must never break routing)
+                note = None
+            if note:
+                notes.append(str(note))
+        if notes:
+            lines.append("Notes: " + "; ".join(notes))
         if self.history:
             lines += ["", "How the last skills ended (oldest first): "
                       + "; ".join(f"{s} -> {e}" for s, e in self.history)]

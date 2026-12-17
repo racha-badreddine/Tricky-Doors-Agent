@@ -7,6 +7,7 @@ device:
     serial: null              # see `adb devices`; required when more than one device is attached
     package: null             # fill in: `adb shell pm list packages` (filter for tricky)
     reset_mode: manual        # manual | clear_data (WIPES game progress!) | snapshot (emulator only) | none
+    raw_screencap: true        # raw pixels, PNG made on the PC: ~1 s instead of ~4 s (falls back to -p)
 perception:
   kind: vision
 run: {max_steps: 300}

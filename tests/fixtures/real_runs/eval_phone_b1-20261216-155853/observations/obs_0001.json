@@ -1,0 +1,234 @@
+{
+  "id": "obs_0001",
+  "perception_seconds": 53.906,
+  "step": 1,
+  "t": 117.09,
+  "attempt": 1,
+  "capture_seconds": 0.0,
+  "server_seconds": 50.328,
+  "prediction_reuse": {
+    "outcome": "disabled",
+    "reason": "disabled",
+    "check_seconds": 1.8229998204333242e-06,
+    "pipeline_seconds": 50.16073347700012,
+    "observation_seconds": 50.32832448699992
+  },
+  "inference": {
+    "path": "qwen_dino",
+    "qwen_seconds": 44.425673841999924,
+    "dino_seconds": 5.686255761999291,
+    "generic_dino_seconds": 0.0,
+    "reason": "baseline_mode"
+  },
+  "frame": "frames/obs_0001.png",
+  "id_stability": {
+    "objects": 13,
+    "same_id": 2,
+    "renamed": 0,
+    "unmatched": 11
+  },
+  "observation": {
+    "step": 1,
+    "scene_id": "scene_a221fdf9973f4f66923ab0dc9751d1db_0001",
+    "hotspots": [
+      {
+        "id": "hotspot_c3795e0b0bdc55fd5bda4e59",
+        "bbox": [
+          1529,
+          28,
+          1649,
+          187
+        ],
+        "kind": "unknown",
+        "label": "small vase",
+        "state": null
+      },
+      {
+        "id": "hotspot_ac3927b97f35f90a22896448",
+        "bbox": [
+          577,
+          31,
+          820,
+          281
+        ],
+        "kind": "unknown",
+        "label": "small vase",
+        "state": null
+      },
+      {
+        "id": "hotspot_15f2e668263f2b1942f4754b",
+        "bbox": [
+          1529,
+          28,
+          1696,
+          186
+        ],
+        "kind": "unknown",
+        "label": "jar",
+        "state": null
+      },
+      {
+        "id": "hotspot_f1fa0881d8e460bbbf72b92a",
+        "bbox": [
+          1529,
+          151,
+          1638,
+          187
+        ],
+        "kind": "unknown",
+        "label": "small vase",
+        "state": null
+      },
+      {
+        "id": "hotspot_dc891da0e28025566197227a",
+        "bbox": [
+          1796,
+          277,
+          1949,
+          428
+        ],
+        "kind": "unknown",
+        "label": "jar",
+        "state": null
+      },
+      {
+        "id": "hotspot_cf265492b4636f8f088be58b",
+        "bbox": [
+          1763,
+          151,
+          1947,
+          310
+        ],
+        "kind": "unknown",
+        "label": "small broom",
+        "state": null
+      },
+      {
+        "id": "hotspot_fefa2c71d951bea6db431dd1",
+        "bbox": [
+          1796,
+          277,
+          1949,
+          428
+        ],
+        "kind": "unknown",
+        "label": "vase",
+        "state": null
+      },
+      {
+        "id": "hotspot_abedfeed9d95597c587cacd1",
+        "bbox": [
+          1764,
+          29,
+          1949,
+          310
+        ],
+        "kind": "unknown",
+        "label": "jar",
+        "state": null
+      },
+      {
+        "id": "hotspot_abbe88551e8c1b42ef4287d8",
+        "bbox": [
+          918,
+          151,
+          1168,
+          428
+        ],
+        "kind": "unknown",
+        "label": "small broom",
+        "state": null
+      },
+      {
+        "id": "hotspot_3e408007210759153e8677d9",
+        "bbox": [
+          1763,
+          151,
+          1947,
+          310
+        ],
+        "kind": "unknown",
+        "label": "small vase",
+        "state": null
+      },
+      {
+        "id": "hotspot_37da4f9076c7b29f82274f77",
+        "bbox": [
+          1305,
+          258,
+          1580,
+          428
+        ],
+        "kind": "unknown",
+        "label": "magic book",
+        "state": null
+      },
+      {
+        "id": "hotspot_fecb0f612ff9d3e9a89d9f00",
+        "bbox": [
+          1246,
+          179,
+          1534,
+          371
+        ],
+        "kind": "unknown",
+        "label": "magic book",
+        "state": null
+      },
+      {
+        "id": "hotspot_bbff4c0a38066c460df04895",
+        "bbox": [
+          577,
+          31,
+          818,
+          281
+        ],
+        "kind": "unknown",
+        "label": "jar",
+        "state": null
+      },
+      {
+        "id": "hotspot_ffdc396f23bb7f65b0870431",
+        "bbox": [
+          163,
+          939,
+          305,
+          1070
+        ],
+        "kind": "ui",
+        "label": "menu",
+        "state": null
+      },
+      {
+        "id": "hotspot_c31d3580019177aae1e84bd4",
+        "bbox": [
+          1848,
+          939,
+          1989,
+          1070
+        ],
+        "kind": "ui",
+        "label": "hint",
+        "state": null
+      },
+      {
+        "id": "hotspot_82000f0e4ed4a6f242e72f97",
+        "bbox": [
+          2098,
+          939,
+          2235,
+          1070
+        ],
+        "kind": "ui",
+        "label": "back",
+        "state": null
+      }
+    ],
+    "inventory": [],
+    "texts": [],
+    "puzzle_kind": null,
+    "puzzle_state": null,
+    "source": "Qwen/Qwen2.5-VL-3B-Instruct + IDEA-Research/grounding-dino-tiny",
+    "confidence": 0.0
+  }
+}

@@ -1,0 +1,96 @@
+{
+  "id": "obs_0002",
+  "perception_seconds": 41.781,
+  "step": 2,
+  "t": 206.52,
+  "attempt": 1,
+  "capture_seconds": 18.281,
+  "server_seconds": 40.063,
+  "prediction_reuse": {
+    "outcome": "disabled",
+    "reason": "disabled",
+    "check_seconds": 2.2599999738304177e-06,
+    "pipeline_seconds": 39.892718978000175,
+    "observation_seconds": 40.06273188900013
+  },
+  "inference": {
+    "path": "qwen_dino",
+    "qwen_seconds": 39.312204485000166,
+    "dino_seconds": 0.5436631519999082,
+    "generic_dino_seconds": 0.0,
+    "reason": "baseline_mode"
+  },
+  "frame": "frames/obs_0002.png",
+  "observation": {
+    "step": 2,
+    "scene_id": "scene_b5b86a3dad284673a6af819dae39bf73_0003",
+    "hotspots": [
+      {
+        "id": "hotspot_b65a168dfd9b5baf12049c9b",
+        "bbox": [
+          162,
+          4,
+          2128,
+          896
+        ],
+        "kind": "unknown",
+        "label": "blue-tiled floor",
+        "state": null
+      },
+      {
+        "id": "hotspot_ffdc396f23bb7f65b0870431",
+        "bbox": [
+          163,
+          939,
+          305,
+          1070
+        ],
+        "kind": "ui",
+        "label": "menu",
+        "state": null
+      },
+      {
+        "id": "hotspot_c31d3580019177aae1e84bd4",
+        "bbox": [
+          1848,
+          939,
+          1989,
+          1070
+        ],
+        "kind": "ui",
+        "label": "hint",
+        "state": null
+      },
+      {
+        "id": "hotspot_82000f0e4ed4a6f242e72f97",
+        "bbox": [
+          2098,
+          939,
+          2235,
+          1070
+        ],
+        "kind": "ui",
+        "label": "back",
+        "state": null
+      },
+      {
+        "id": "hotspot_c8ac44fedf7140ad0afd22e3",
+        "bbox": [
+          2248,
+          0,
+          2322,
+          74
+        ],
+        "kind": "ui",
+        "label": "currency_plus",
+        "state": null
+      }
+    ],
+    "inventory": [],
+    "texts": [],
+    "puzzle_kind": null,
+    "puzzle_state": null,
+    "source": "Qwen/Qwen2.5-VL-3B-Instruct + IDEA-Research/grounding-dino-tiny",
+    "confidence": 0.0
+  }
+}

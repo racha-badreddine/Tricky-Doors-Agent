@@ -350,7 +350,8 @@ def test_local_strip_capture_survives_prediction_reuse(tmp_path, server, cfg_pat
 
     Agent(cfg, parts, recorder=recorder).run()
 
-    assert parts.device.tap_points == [(500, 300), (500, 300)] and parts.device.captures == 9
+    assert parts.device.tap_points == [(500, 300), (500, 300)]
+    assert parts.device.captures == 8  # The strip-only change settles without a third capture.
     assert parts.llm.calls == complete.call_count == 2
     actions = [row for row in recorder.records if "action_detail" in row]
     assert actions[1]["trigger"] is None
@@ -436,3 +437,22 @@ def test_colab_notebook_is_valid_and_its_paths_exist():
         if cell["cell_type"] == "code":           # every code cell is valid Python once Colab's ! and % lines are removed
             lines = [ln for ln in "".join(cell["source"]).splitlines() if not ln.lstrip().startswith(("!", "%"))]
             compile("\n".join(lines), "cell", "exec")
+
+
+def test_url_from_the_environment_replaces_the_config(server, monkeypatch):
+    _, url = server()
+    monkeypatch.setenv("TD_PERCEPTION_URL", url)
+    p = RemotePerceiver(url="https://CHANGE-ME.trycloudflare.com", token=TOKEN)
+    assert p.url == url and "perception server" in p.preflight()
+    monkeypatch.delenv("TD_PERCEPTION_URL")
+    with pytest.raises(RemotePerceptionError, match="TD_PERCEPTION_URL") as e:
+        RemotePerceiver(url="https://CHANGE-ME.trycloudflare.com", token=TOKEN).preflight()
+    assert e.value.fatal
+
+
+def test_health_command_prints_one_clear_line_when_unreachable(capsys):
+    from tricky_doors.perception.remote import main
+
+    assert main(["health", "--url", "https://does-not-exist-td-test.invalid"]) == 1
+    err = capsys.readouterr().err
+    assert err.startswith("not reachable:") and "Traceback" not in err

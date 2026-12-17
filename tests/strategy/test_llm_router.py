@@ -124,3 +124,12 @@ def test_justification_is_written_to_the_run_log(tmp_path, cfg_path):
     assert Agent(cfg, parts, recorder=rec).run().solved
     lines = [json.loads(x) for x in (rec.dir / "steps.jsonl").read_text().splitlines()]
     assert any((x.get("router_detail") or {}).get("llm_justification") == "Try the key." for x in lines)
+
+
+def test_skill_notes_reach_the_prompt(cfg_path):
+    parts, fake = _router(cfg_path, {}, "explore")
+    parts.router.skills["explore"].status = lambda world: "this screen was swept: 30 grid taps, nothing changed"
+    parts.router.select(parts.world, GOAL, Event.START)
+    assert "Notes: this screen was swept: 30 grid taps, nothing changed" in fake.prompts[-1]
+    assert "until an item is gained" in fake.prompts[-1]
+    assert "This screen: a room with" in fake.prompts[-1] or "This screen: a room" in fake.prompts[-1]

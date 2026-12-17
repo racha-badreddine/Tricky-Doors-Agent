@@ -1,0 +1,222 @@
+{
+  "id": "obs_0001",
+  "perception_seconds": 50.1824,
+  "step": 1,
+  "t": 148.16,
+  "attempt": 1,
+  "capture_seconds": 19.661,
+  "server_seconds": 33.968,
+  "prediction_reuse": {
+    "outcome": "disabled",
+    "reason": "disabled",
+    "check_seconds": 2.3139996301324572e-06,
+    "pipeline_seconds": 33.80267800399997,
+    "observation_seconds": 33.96779139199998
+  },
+  "inference": {
+    "path": "qwen_dino",
+    "qwen_seconds": 27.168627728000047,
+    "dino_seconds": 6.585368870999446,
+    "generic_dino_seconds": 0.0,
+    "reason": "baseline_mode"
+  },
+  "frame": "frames/obs_0001.png",
+  "id_stability": {
+    "objects": 11,
+    "same_id": 4,
+    "renamed": 4,
+    "unmatched": 3
+  },
+  "observation": {
+    "step": 1,
+    "scene_id": "scene_11b5d6e8f50648609d9593bd0f9e7f91_0001",
+    "hotspots": [
+      {
+        "id": "hotspot_d9259c294a6e80c48367a73d",
+        "bbox": [
+          552,
+          38,
+          819,
+          280
+        ],
+        "kind": "unknown",
+        "label": "small potion",
+        "state": null
+      },
+      {
+        "id": "hotspot_2d6ad237fe42bbcbf0a5a69d",
+        "bbox": [
+          1307,
+          258,
+          1581,
+          445
+        ],
+        "kind": "unknown",
+        "label": "heart diagram",
+        "state": null
+      },
+      {
+        "id": "hotspot_e3749ecad16586d53e55520b",
+        "bbox": [
+          1763,
+          38,
+          1894,
+          310
+        ],
+        "kind": "unknown",
+        "label": "small broom",
+        "state": null
+      },
+      {
+        "id": "hotspot_e2a436658b5f0333ca5ebb39",
+        "bbox": [
+          1763,
+          38,
+          1894,
+          310
+        ],
+        "kind": "unknown",
+        "label": "small potion",
+        "state": null
+      },
+      {
+        "id": "hotspot_acb5a9d4dcfe16dd1d1f0e3e",
+        "bbox": [
+          1529,
+          38,
+          1703,
+          186
+        ],
+        "kind": "unknown",
+        "label": "potion",
+        "state": null
+      },
+      {
+        "id": "hotspot_a005df7745ede12e71193d0c",
+        "bbox": [
+          1306,
+          257,
+          1582,
+          444
+        ],
+        "kind": "unknown",
+        "label": "book with wolf emblem",
+        "state": null
+      },
+      {
+        "id": "hotspot_0120dafa4123542baa3289cf",
+        "bbox": [
+          918,
+          146,
+          1169,
+          320
+        ],
+        "kind": "unknown",
+        "label": "small broom",
+        "state": null
+      },
+      {
+        "id": "hotspot_b1b5b67f02c94ea7c1e1ccaa",
+        "bbox": [
+          1529,
+          38,
+          1546,
+          185
+        ],
+        "kind": "unknown",
+        "label": "small potion",
+        "state": null
+      },
+      {
+        "id": "hotspot_ac69b1009298aca928658228",
+        "bbox": [
+          1362,
+          284,
+          1526,
+          446
+        ],
+        "kind": "unknown",
+        "label": "small potion",
+        "state": null
+      },
+      {
+        "id": "hotspot_7ebc03128bda9b6642822588",
+        "bbox": [
+          1530,
+          163,
+          1641,
+          187
+        ],
+        "kind": "unknown",
+        "label": "small potion",
+        "state": null
+      },
+      {
+        "id": "hotspot_539713153aa8cff0a03918fe",
+        "bbox": [
+          1374,
+          284,
+          1499,
+          320
+        ],
+        "kind": "unknown",
+        "label": "small potion",
+        "state": null
+      },
+      {
+        "id": "hotspot_ffdc396f23bb7f65b0870431",
+        "bbox": [
+          163,
+          939,
+          305,
+          1070
+        ],
+        "kind": "ui",
+        "label": "menu",
+        "state": null
+      },
+      {
+        "id": "hotspot_c31d3580019177aae1e84bd4",
+        "bbox": [
+          1848,
+          939,
+          1989,
+          1070
+        ],
+        "kind": "ui",
+        "label": "hint",
+        "state": null
+      },
+      {
+        "id": "hotspot_82000f0e4ed4a6f242e72f97",
+        "bbox": [
+          2098,
+          939,
+          2235,
+          1070
+        ],
+        "kind": "ui",
+        "label": "back",
+        "state": null
+      },
+      {
+        "id": "hotspot_c8ac44fedf7140ad0afd22e3",
+        "bbox": [
+          2248,
+          0,
+          2322,
+          74
+        ],
+        "kind": "ui",
+        "label": "currency_plus",
+        "state": null
+      }
+    ],
+    "inventory": [],
+    "texts": [],
+    "puzzle_kind": null,
+    "puzzle_state": null,
+    "source": "Qwen/Qwen2.5-VL-3B-Instruct + IDEA-Research/grounding-dino-tiny",
+    "confidence": 0.0
+  }
+}

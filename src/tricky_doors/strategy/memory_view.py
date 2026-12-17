@@ -7,7 +7,9 @@ It shows what the skills see, in words a model can use:
 * objects are named by label (and kind), never by hash id; facts and recent actions are translated;
 * recent actions, the open puzzle and memory's latest contradictions are included;
 * what did not work is spelled out: objects tapped here with no effect (and how often, counted since
-  they last did something), and how many actions in a row brought no new room or item.
+  they last did something), and how many actions in a row brought no new room or item;
+* which screen this is (a close-up or a room, by its objects), and which screens were left after taps
+  without progress (exploration.unproductive): they give nothing new until an item is gained.
 """
 
 from __future__ import annotations
@@ -17,7 +19,11 @@ from collections import Counter
 
 from tricky_doors.contracts.goals import Goal
 from tricky_doors.exploration.frontier import frontier_scenes
+from tricky_doors.exploration.hud import is_back, is_blocked
+from tricky_doors.exploration.puzzle_screen import unrecognized_puzzle
 from tricky_doors.exploration.scoring import explore_options, untried
+from tricky_doors.exploration.sweep import is_closeup
+from tricky_doors.exploration.unproductive import left_unproductive
 from tricky_doors.memory.world_model import WorldModel
 
 MAX_OBJECTS = 10
@@ -120,6 +126,25 @@ def actions_without_progress(world: WorldModel) -> int:
     return n
 
 
+def describe_scene(world: WorldModel, scene_id: str, n: int = 3) -> str:
+    """A screen in words: "a close-up with book, leaves, jar" or "a room with ..." (no hash ids)."""
+    rec = world.state.scenes.get(scene_id)
+    opts = explore_options()
+    labels: list[str] = []
+    for h in (rec.hotspots.values() if rec else []):
+        if h.kind == "ui" or is_back(h) or is_blocked(h, opts) or not h.label or h.label in labels:
+            continue
+        labels.append(h.label)
+    kind = "a close-up" if is_closeup(world, scene_id) else "a room"
+    return f"{kind} with {', '.join(labels[:n])}" if labels else kind
+
+
+def left_screens(world: WorldModel) -> list[str]:
+    """Screens left after taps without progress, and not worth a new look until an item is gained."""
+    opts = explore_options()
+    return [describe_scene(world, sid) for sid in world.state.scenes if left_unproductive(world, sid, opts)]
+
+
 def render(world: WorldModel, goal: Goal, max_chars: int = 1500) -> str:
     here = world.scene_id or "?"
     opts = explore_options()
@@ -129,6 +154,7 @@ def render(world: WorldModel, goal: Goal, max_chars: int = 1500) -> str:
     rooms = len(world.state.scenes)
     lines = [
         f"Goal: {goal.kind.value} {goal.target or ''} ({goal.reason})".replace("  ", " "),
+        f"This screen: {describe_scene(world, here)}",
         f"Rooms seen: {rooms}; other rooms with untried objects: "
         f"{len([s for s in frontier_scenes(world, opts) if s != here])}; "
         f"inventory: {(', '.join(world.inventory) or 'empty') if world.state.inventory_known else 'hidden'}",
@@ -141,8 +167,15 @@ def render(world: WorldModel, goal: Goal, max_chars: int = 1500) -> str:
     stalled = actions_without_progress(world)
     if stalled >= 2:
         lines.append(f"Actions in a row without a new room or item: {stalled}")
+    left = left_screens(world)
+    if left:
+        lines.append("Screens left after taps without progress (nothing new there until an item is gained): "
+                     + "; ".join(left[:4]))
     if world.puzzle_kind:
         lines.append(f"Open puzzle: {world.puzzle_kind}")
+    elif unrecognized_puzzle(world, here, opts):
+        lines.append("This screen looks like a puzzle the agent has no solver for: tapping around rarely helps "
+                     "here; leave it unless an item to use is in the inventory")
     facts = [f"{_target(world, f.subject)} {f.predicate.replace('_', ' ')} {f.value} [{f.status.value}]"
              for f in world.state.facts.values()]
     if facts:

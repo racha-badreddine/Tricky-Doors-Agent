@@ -25,7 +25,26 @@ def test_cli_run_records_meta_details_and_a_report(tmp_path, cfg_path, monkeypat
     summary = json.loads((run_dir / "summary.json").read_text())
     assert summary["outcome"]["solved"] is True and summary["note"] == "baseline before fix"
     assert summary["progress"]["items_gained"] or summary["progress"]["scene_changes"]
-    assert (run_dir / "report.md").read_text().startswith(f"# Run {run_dir.name}")
+    report_md = (run_dir / "report.md").read_text()
+    assert report_md.startswith(f"# Run {run_dir.name}")
+    page = (run_dir / "replay.html").read_text(encoding="utf-8")              # decision viewer, next to the logs
+    assert page.startswith("<!DOCTYPE html>") and page.count("<section ") == len(acted)
+    assert "Decision viewer: [replay.html](replay.html)" in report_md
+
+
+def test_a_failing_decision_viewer_does_not_break_the_run(tmp_path, cfg_path, monkeypatch, capsys):
+    from tricky_doors.app.main import main as cli
+
+    def boom(*a, **k):
+        raise RuntimeError("viewer broke")
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr("tricky_doors.sim.replay.replay_run", boom)
+    assert cli(["--config", cfg_path("default"), "--run"]) == 0
+    out = capsys.readouterr().out
+    assert "decision viewer failed: viewer broke" in out and "report:" in out
+    (run_dir,) = (tmp_path / "runs").iterdir()
+    assert (run_dir / "report.md").exists() and not (run_dir / "replay.html").exists()
 
 
 def _fake_run(tmp_path, name="run"):
@@ -83,3 +102,53 @@ def test_failure_causes():
     assert failure_cause("server answered 422: RuntimeError: Scene identification abstained") == "scene not recognised"
     assert failure_cause("server answered 422: ValueError: boom") == "perception failed on the frame"
     assert failure_cause("CalledProcessError: adb exec-out screencap") == "screenshot (adb) failed"
+
+
+REAL = __import__("pathlib").Path(__file__).parents[1] / "fixtures" / "real_runs" / "eval_phone_b1-20261216-155853"
+
+
+def test_a_run_without_result_json_still_gets_an_outcome_and_screens():
+    """16 Dec phone run 3: result.json was empty. The report reads the outcome from steps.jsonl."""
+    s = summarize_run(load_run(REAL))
+    assert s["outcome"]["steps"] == 84 and s["outcome"]["end_reason"].startswith("not saved")
+    visits = s["screens"]
+    assert [v["actions"] for v in visits][-1] == 52                  # the board: 52 actions, never left
+    assert visits[-1]["ended"] == "run ended here" and visits[-1]["scene"].endswith("_0004")
+    assert sum(v["actions"] for v in visits) == 84
+    assert s["rules"]["sweep"]["taps"] == sum(v["sweep_taps"] for v in visits) > 0
+    assert s["rules"]["stuck"]["events"] > 0 and s["rules"]["leave_screen"]["actions"] == 0
+    text = __import__("tricky_doors.eval.run_report", fromlist=["render"]).render(s, [])
+    assert "## Screens (each visit, in order)" in text and "#0004" in text and "## Rules for the 16 Dec" in text
+
+
+def test_leave_screen_and_explore_leave_are_counted():
+    from tricky_doors.eval.run_report import rules_fired, screen_visits
+    acted = [
+        {"step": 1, "skill": "explore", "changed": False, "t": 1.0, "scene_before": "scene_x_0001",
+         "feedback": {"scene_before": "scene_x_0001", "scene_after": "scene_x_0001"}},
+        {"step": 2, "skill": "leave_screen", "changed": True, "t": 5.0, "target": {"id": "back"},
+         "action_detail": {"kind": "tap", "target": "back"}, "scene_before": "scene_x_0001",
+         "feedback": {"scene_before": "scene_x_0001", "scene_after": "scene_x_0002"}},
+        {"step": 3, "skill": "explore", "changed": True, "t": 9.0, "scene_before": "scene_x_0002",
+         "rationale": "4+ taps in scene_x_0002 without progress; leaving via 'back'",
+         "feedback": {"scene_before": "scene_x_0002", "scene_after": "scene_x_0001"}},
+    ]
+    v = screen_visits(acted)
+    assert [x["scene"][-4:] for x in v] == ["0001", "0002"]
+    assert v[0]["ended"].startswith("to #0002") and v[0]["ended"].endswith("(leave_screen)")
+    assert "leave rule" in v[1]["ended"] and v[0]["seconds"] == 8.0      # until the next screen's first action
+    r = rules_fired(acted)
+    assert r["leave_screen"] == {"actions": 1, "left": 1, "back_key": 0}
+    assert r["explore_leave_rule"] == {"actions": 1, "left": 1}
+
+
+def test_the_report_says_why_the_llm_was_not_asked():
+    """15 Dec B2 run: 0 LLM calls, because explore was the only eligible skill at every choice."""
+    run = load_run(REAL.parent / "colab_b2-20261215-173230")
+    run["config"] = {"router": {"kind": "llm"}}
+    run["result"] = {"llm_calls": 0, "llm_errors": 0}
+    s = summarize_run(run)
+    assert s["llm"]["calls"] == 0 and s["llm"]["decisions_by_llm"] == 0
+    assert s["llm"]["one_option"] == s["llm"]["choices"] > 0
+    from tricky_doors.eval.run_report import render
+    assert "- LLM: 0 calls" in render(s, [])

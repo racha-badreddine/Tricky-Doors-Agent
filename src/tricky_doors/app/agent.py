@@ -7,12 +7,13 @@ from pathlib import Path
 from uuid import uuid4
 
 from tricky_doors.app.build import Components
-from tricky_doors.app.supervisor import Decision, StepSupervisor
+from tricky_doors.app.supervisor import Decision, StepSupervisor, ctrl_c_deferred
 from tricky_doors.contracts.feedback import Feedback
 from tricky_doors.contracts.skill import Event, Termination
 from tricky_doors.core.config import AppConfig
 from tricky_doors.core.frame import frame_size
 from tricky_doors.core.registries import SOLVERS
+from tricky_doors.execution import frame_diff
 from tricky_doors.execution.capture import stable_frame
 from tricky_doors.execution.executor import ExecutionError, Executor, FrameGeometryError
 from tricky_doors.execution.text_capture import ActionTextWindow
@@ -23,6 +24,8 @@ from tricky_doors.strategy.episode_log import EpisodeLog
 from tricky_doors.strategy.goal_manager import GoalManager
 from tricky_doors.strategy.recovery import StuckDetector
 from tricky_doors.strategy.router import NoEligibleSkill
+
+SCENE_CHANGE_BLOCKS = 300     # changed game-area blocks above this = a new screen (15 Dec: 550-1930; a key: ~10)
 
 
 class PerceptionGaveUp(RuntimeError):
@@ -40,6 +43,8 @@ class EpisodeResult:
     llm_abstentions: int = 0                 # LLM answers that were missing/invalid -> router used its rules
     llm_model: str = ""                     # which model produced the LLM decisions (for fair comparisons)
     solved_by: str = ""                     # "device" (simulator oracle) | "human" (judged on a real phone) | ""
+    llm_errors: int = 0                      # LLM calls that failed (server down, timeout...): rules decided
+    llm_last_error: str = ""
 
 
 class Agent:
@@ -57,6 +62,61 @@ class Agent:
         self.judge = judge                        # asked "was the level solved?" when a run ends unsolved
         self._t0 = time.monotonic()
         self._ocr = StripOCR(cfg.text_feedback) if cfg.text_feedback.enabled and cfg.device.kind == "android" else None
+        self.last_frame = None                    # screenshot of the latest perceived observation
+        self._quick_frame = None                  # the fast path's last screenshot, when it showed a settled change
+
+    def _share_frame(self, frame) -> tuple[int, int] | None:
+        """Remember the perceived frame (fast path) and give it and its size to skills (e.g. sweep)."""
+        self.last_frame = frame
+        size = frame_size(frame)
+        for skill in self.p.skills.values():
+            skill.ctx.extras["frame_size"] = size
+            skill.ctx.extras["frame"] = frame
+        return size
+
+    def _item_maybe_missed(self, quick, before, after) -> bool:
+        """The fast path saw the inventory strip change, but perception reports no new item (once per step).
+
+        On the phone an item flies into the strip after a pick-up; a screenshot taken during that animation
+        can show neither the item in the scene nor in the strip. Losing the first item would hide the whole
+        item path (investigate, goals), so the agent looks once more (``run.inventory_recheck_s``, 0 = off).
+        """
+        if quick is None or self.cfg.run.inventory_recheck_s <= 0 or not (before.inventory_known and after.inventory_known):
+            return False
+        if quick.inventory_blocks < frame_diff.DEFAULTS["min_blocks"]:
+            return False
+        if after.scene_id != before.scene_id or quick.game_blocks > SCENE_CHANGE_BLOCKS:
+            return False                       # a new screen repaints the strip too (15 Dec: 15-39 strip blocks)
+        return {i.id for i in after.inventory} <= {i.id for i in before.inventory}
+
+    def _quick_check(self, window: ActionTextWindow | None = None):
+        """Fast path (``run.fast_no_change``): two quick screenshots compared with the last perceived one.
+
+        Returns a ``frame_diff.FrameChange``, or None when the check is off or cannot be made (then the
+        caller perceives as usual). Costs two screenshots (~2-3 s on a phone) instead of a model call.
+        """
+        run = self.cfg.run
+        self._quick_frame = None
+        if not run.fast_no_change or self.last_frame is None:
+            return None
+        try:
+            if run.fast_wait_s > 0:
+                time.sleep(run.fast_wait_s)            # let the game react to the tap
+            started = time.monotonic()
+            first = self.p.device.screenshot()
+            if window is not None:
+                window.sample(first, started, time.monotonic())
+            if run.fast_animation_gap_s > 0:
+                time.sleep(run.fast_animation_gap_s)
+            started = time.monotonic()
+            second = self.p.device.screenshot()
+            if window is not None:
+                window.sample(second, started, time.monotonic())
+        except Exception:  # noqa: BLE001 (a failed quick check just means: perceive normally)
+            return None
+        change = frame_diff.compare(self.last_frame, first, second)
+        self._quick_frame = second if change is not None and not change.unsettled else None
+        return change
 
     def _elapsed(self) -> float:
         return round(time.monotonic() - self._t0, 2)
@@ -77,7 +137,8 @@ class Agent:
         inference = getattr(self.p.perceiver, "last_inference", None) or {}
         recovery = inference.get("collectible_recovery", {})
         if target.get("kind") == "item" and any(
-            tuple(entry["proposal"]["bbox"]) == tuple(target["bbox"]) and entry["proposal"]["label"] == target["label"]
+            tuple(entry.get("proposal", entry)["bbox"]) == tuple(target["bbox"])
+            and entry.get("proposal", entry)["label"] == target["label"]
             for entry in recovery.get("accepted", ())
         ):
             # History can keep the ID, but a verified historical box can move the tap off the current item.
@@ -93,7 +154,7 @@ class Agent:
         except Exception:  # noqa: BLE001 (an explanation must never break a run)
             return None
 
-    def _observe(self, step: int, text_window: ActionTextWindow | None = None):
+    def _observe(self, step: int, text_window: ActionTextWindow | None = None, *, frame_hint=None):
         """Screenshot + perception, retried on failure (ads, animations, adb hiccups, model abstentions).
 
         Each failure is logged with its error (and its screenshot when the recorder keeps frames).
@@ -106,7 +167,10 @@ class Agent:
         for attempt in range(1, retries + 1):
             frame, t0, capture_s = None, time.monotonic(), 0.0
             try:
-                frame = stable_frame(self.p.device, on_capture=window.sample) if window else stable_frame(self.p.device)
+                if frame_hint is not None and attempt == 1:
+                    frame = frame_hint
+                else:
+                    frame = stable_frame(self.p.device, on_capture=window.sample) if window else stable_frame(self.p.device)
                 capture_s = time.monotonic() - t0
                 t0 = time.monotonic()
                 obs = self.p.perceiver.observe(frame, step)
@@ -139,7 +203,7 @@ class Agent:
                 **({"strip_ocr_seconds": round(window.ocr_seconds, 4)} if window is not None else {}),
                 **({"server_seconds": server_s} if server_s is not None else {}),
             }, **metadata)
-            return obs, frame_size(frame)
+            return obs, self._share_frame(frame)
         raise AssertionError("unreachable")
 
     def run(self) -> EpisodeResult:
@@ -235,17 +299,33 @@ class Agent:
                     t_see = time.monotonic()
                     if window is not None:
                         window.origin = t_see
-                        try:
-                            after, observed_size = self._observe(step, window)
-                        except PerceptionGaveUp:
+                    recheck = None
+                    try:
+                        quick = self._quick_check(window)
+                        if quick is not None and not quick.changed:
+                            after = obs.model_copy(update={"step": step})
+                            if window is not None:
+                                previous = obs.feedback_strip.text if obs.feedback_strip else None
+                                after = after.model_copy(update={"feedback_strip": None,
+                                                                 "texts": [t for t in obs.texts if t != previous]})
+                                if self._quick_frame is not None:
+                                    after = window.visible(self._quick_frame, after)
+                        else:
+                            after, observed_size = self._observe(step, window, frame_hint=self._quick_frame)
+                        self._quick_frame = None
+                        if self._item_maybe_missed(quick, obs, after):
+                            time.sleep(self.cfg.run.inventory_recheck_s)
+                            again, size_again = self._observe(step, window)
+                            recheck = {"items_before": [i.id for i in after.inventory],
+                                       "items_after": [i.id for i in again.inventory]}
+                            after, observed_size = again, size_again
+                    except PerceptionGaveUp:
+                        if window is not None:
                             texts, text_audit = window.finish(episode, step, action, obs, None, target)
                             self.log.write(step=step, text_feedback=text_audit,
                                            unapplied_text_events=[event.model_dump(mode="json") for event in texts])
-                            raise
-                        texts, text_audit = window.finish(episode, step, action, obs, after, target)
-                    else:
-                        after, observed_size = self._observe(step)
-                        texts, text_audit = [], None
+                        raise
+                    texts, text_audit = window.finish(episode, step, action, obs, after, target) if window else ([], None)
                     perceive_s = round(time.monotonic() - t_see, 3)
                     fb = build_feedback(step, action, obs, after, text_events=texts)
                     world.update(observation=after, feedback=fb)
@@ -268,6 +348,8 @@ class Agent:
                         target=target, tapped_before=tapped_before, sent=self.executor.sent,
                         inventory=world.inventory, stuck_for=self.stuck._since,
                         timing={"decide_s": decide_s, "act_s": act_s, "perceive_s": perceive_s},
+                        **({"quick_check": quick.as_log()} if quick is not None else {}),
+                        **({"inventory_recheck": recheck} if recheck is not None else {}),
                     )
                     if fb.scene_after != fb.scene_before or fb.gained_items:
                         event = Event.NEW_INFO
@@ -283,34 +365,39 @@ class Agent:
                     event = event or Event.SKILL_FAILED
                 elif term == Termination.DONE and event is None:
                     event = Event.PUZZLE_DONE
-                if not quit_requested and self.stuck.update(world):
+                # A skill with its own tap budget (sweep: dozens of taps that usually change nothing) pauses
+                # the stuck counter while it runs, so STUCK does not cut it off half way.
+                paused = getattr(sel.skill, "pauses_stuck", False) and term == Termination.CONTINUE
+                if not quit_requested and not paused and self.stuck.update(world):
                     event = Event.STUCK
         except PerceptionGaveUp as e:
             failure = str(e)
         except KeyboardInterrupt:                 # Ctrl+C: stop now, but still record the run
             interrupted = True
-        if self.cfg.memory.save_on_end and self.cfg.memory.path:
-            world.save(self.cfg.memory.path)
-        if world.long_term is not None:                   # memory.long_term.enabled
-            try:
-                world.long_term.consolidate(world, solver_for=lambda kind: kind if kind in SOLVERS else None)
-            except EpisodeLeak as e:                      # nothing was written (memory logged a warning)
-                self.log.write(step=step, warning=f"long-term memory write cancelled: {e}")
-        taps = getattr(p.device, "taps", step)
-        reason = (
-            "solved" if p.device.is_done() else "level marked solved" if human_done
-            else (failure if failure.startswith("nothing to do") else f"perception_failed: {failure}") if failure
-            else "interrupted" if interrupted
-            else "quit" if quit_requested
-            else "max_steps" if step >= self.cfg.run.max_steps else "stopped"
-        )
-        solved_by = "device" if p.device.is_done() else "human" if human_done else ""
-        if not solved_by and self.judge is not None and self.judge(reason):
-            solved_by = "human"
-        result = EpisodeResult(
-            solved=bool(solved_by), solved_by=solved_by, steps=step, taps=taps, scenes_seen=len(world.state.scenes),
-            llm_calls=getattr(p.llm, "calls", 0), skill_counts=counts,
-            llm_model=str(getattr(p.llm, "model", "")), llm_abstentions=getattr(p.llm, "abstentions", 0),
-        )
-        self.log.finish(result, world, reason)
-        return result
+        with ctrl_c_deferred():                   # a second Ctrl+C must not cut the saving of the run
+            if self.cfg.memory.save_on_end and self.cfg.memory.path:
+                world.save(self.cfg.memory.path)
+            if world.long_term is not None:                   # memory.long_term.enabled
+                try:
+                    world.long_term.consolidate(world, solver_for=lambda kind: kind if kind in SOLVERS else None)
+                except EpisodeLeak as e:                      # nothing was written (memory logged a warning)
+                    self.log.write(step=step, warning=f"long-term memory write cancelled: {e}")
+            taps = getattr(p.device, "taps", step)
+            reason = (
+                "solved" if p.device.is_done() else "level marked solved" if human_done
+                else (failure if failure.startswith("nothing to do") else f"perception_failed: {failure}") if failure
+                else "interrupted" if interrupted
+                else "quit" if quit_requested
+                else "max_steps" if step >= self.cfg.run.max_steps else "stopped"
+            )
+            solved_by = "device" if p.device.is_done() else "human" if human_done else ""
+            if not solved_by and self.judge is not None and self.judge(reason):
+                solved_by = "human"
+            result = EpisodeResult(
+                solved=bool(solved_by), solved_by=solved_by, steps=step, taps=taps, scenes_seen=len(world.state.scenes),
+                llm_calls=getattr(p.llm, "calls", 0), skill_counts=counts,
+                llm_model=str(getattr(p.llm, "model", "")), llm_abstentions=getattr(p.llm, "abstentions", 0),
+                llm_errors=int(getattr(p.llm, "errors", 0) or 0), llm_last_error=str(getattr(p.llm, "last_error", "") or ""),
+            )
+            self.log.finish(result, world, reason)
+            return result

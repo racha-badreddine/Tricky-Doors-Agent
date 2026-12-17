@@ -49,6 +49,20 @@ class Attempt(BaseModel):
     item: str | None
     outcome: str               # "no_change" | "changed" | "moved:<scene>" | "gained:<item>"
     context: str               # memory.ids.context_sig at the time (state BEFORE the action)
+    box: Box | None = None     # where the target was on screen when it was acted on (None: no target box)
+
+
+class ProvisionalItem(BaseModel):
+    """An item the verifier says was gained but perception does not list (yet), e.g. no reliable id.
+
+    It is kept in the inventory so item skills can plan with it, until perception shows a new item
+    (which takes its place) or the verifier reports it lost.
+    """
+
+    id: str                    # the name the feedback gave it
+    step: int
+    scene_id: str
+    source: str                # "scene/hotspot" whose action gave it
 
 
 class Clue(BaseModel):
@@ -112,6 +126,8 @@ class WorldState(BaseModel):
     contradictions: list[Contradiction] = Field(default_factory=list)    # history, newest last (bounded)
     transition_seen: dict[str, int] = Field(default_factory=dict)        # "scene/hotspot" -> times seen, same dst
     clock: int = 0             # observations applied so far, across episodes (never reset)
+    provisional_items: list[ProvisionalItem] = Field(default_factory=list)   # THIS episode, see ProvisionalItem
+    items_seen: list[str] = Field(default_factory=list)  # item ids perception has listed THIS episode
 
 
 class PlanFact(BaseModel):

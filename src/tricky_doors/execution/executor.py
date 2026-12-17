@@ -86,11 +86,14 @@ class Executor:
     ) -> ScreenGeometry:
         if observed_size is None:
             raise FrameGeometryError("observation frame dimensions are unknown")
-        try:
-            frame = self.device.screenshot()
-            size = frame_size(frame)
-        except (OSError, SubprocessError) as exc:
-            raise FrameGeometryError("could not capture current frame dimensions") from exc
+        recent = getattr(self.device, "recent_size", None)
+        size = recent() if on_before is None and callable(recent) else None
+        if size is None:
+            try:
+                frame = self.device.screenshot()
+                size = frame_size(frame)
+            except (OSError, SubprocessError) as exc:
+                raise FrameGeometryError("could not capture current frame dimensions") from exc
         if size is None:
             raise FrameGeometryError("current frame dimensions are unknown")
         if observed_size is not _ObservationSize.UNSPECIFIED and size != observed_size:

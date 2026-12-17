@@ -7,7 +7,10 @@ from __future__ import annotations
 
 import shutil
 import subprocess
+import time
 from collections.abc import Callable
+from io import BytesIO
+from struct import unpack_from
 from typing import Any
 
 from tricky_doors.core.frame import png_size
@@ -20,6 +23,25 @@ def _run(cmd: list[str]) -> bytes:
     return subprocess.run(cmd, check=True, capture_output=True, timeout=30).stdout
 
 
+def raw_to_png(raw: bytes) -> bytes:
+    """``adb exec-out screencap`` (no ``-p``) gives width, height, format (+ colour space on Android 9+)
+    and RGBA pixels. The phone skips its slow PNG encoding (16 Dec: ~4 s a screenshot); we encode here,
+    fast (compress_level 1). Raises ValueError on anything unexpected (the caller falls back to ``-p``)."""
+    if len(raw) < 12:
+        raise ValueError("raw screencap too short")
+    w, h, fmt = unpack_from("<III", raw, 0)
+    pixels = w * h * 4
+    header = len(raw) - pixels
+    if w <= 0 or h <= 0 or header not in (12, 16) or fmt not in (1, 2):   # 1 RGBA_8888, 2 RGBX_8888
+        raise ValueError(f"unexpected raw screencap ({w}x{h}, format {fmt}, {len(raw)} bytes)")
+    from PIL import Image  # noqa: PLC0415 (vision extra; the -p path does not need it)
+
+    img = Image.frombuffer("RGBA", (w, h), raw[header:], "raw", "RGBA", 0, 1).convert("RGB")
+    out = BytesIO()
+    img.save(out, format="PNG", compress_level=1)
+    return out.getvalue()
+
+
 @DEVICES.register("android")
 class AdbDevice:
     def __init__(
@@ -29,9 +51,13 @@ class AdbDevice:
         reset_mode: str = "manual",           # manual | clear_data | snapshot | none
         snapshot: str = "td_start",
         runner: Runner | None = None,
+        raw_screencap: bool = False,          # raw pixels + PNG on the PC: much faster than screencap -p
         **_: Any,
     ) -> None:
         self.serial, self.package = serial, package
+        self.raw_screencap = raw_screencap
+        self._raw_failed = ""                 # why raw capture was given up (then -p is used)
+        self._frame_t: float | None = None
         self.reset_mode, self.snapshot = reset_mode, snapshot
         self._run = runner or _run
         self._size: tuple[int, int] | None = None
@@ -55,7 +81,13 @@ class AdbDevice:
             raise RuntimeError("adb did not answer within 30 s: try `adb kill-server` and replug the phone") from e
         if state != "device":
             raise RuntimeError(f"phone is '{state}' over adb, not ready: unlock it and allow USB debugging")
-        return f"adb phone {self.serial or '(only one connected)'}: ready"
+        times = ""
+        if self._run is _run:                   # a real phone: measure the screenshot once
+            try:
+                times = f"; {self.capture_times()}"
+            except (subprocess.SubprocessError, OSError) as e:
+                times = f"; screenshot test failed ({type(e).__name__})"
+        return f"adb phone {self.serial or '(only one connected)'}: ready{times}"
 
     def size(self) -> tuple[int, int]:
         if self._frame_size is not None:
@@ -71,9 +103,43 @@ class AdbDevice:
     def screenshot(self) -> bytes:
         self._capture_attempted = True
         self._frame_size = None
-        frame = self._run(self._adb("exec-out", "screencap", "-p"))
+        frame = None
+        if self.raw_screencap and not self._raw_failed:
+            try:
+                frame = raw_to_png(self._run(self._adb("exec-out", "screencap")))
+            except (ValueError, ImportError, OSError) as e:
+                self._raw_failed = f"{type(e).__name__}: {e}"
+        if frame is None:
+            frame = self._run(self._adb("exec-out", "screencap", "-p"))
         self._frame_size = png_size(frame)
+        self._frame_t = time.monotonic()
         return frame
+
+    def recent_size(self, max_age_s: float = 30.0) -> tuple[int, int] | None:
+        """Size of a screenshot taken in the last ``max_age_s`` seconds, or None. The executor uses it instead
+        of a new screenshot before every tap (16 Dec: a full screenshot per action only to read the size)."""
+        if self._frame_size is None or self._frame_t is None or time.monotonic() - self._frame_t > max_age_s:
+            return None
+        return self._frame_size
+
+    def capture_times(self) -> str:
+        """For preflight: how long one screenshot takes each way (and whether raw works on this phone)."""
+        t = time.monotonic()
+        png = self._run(self._adb("exec-out", "screencap", "-p"))
+        png_s = time.monotonic() - t
+        if not self.raw_screencap:
+            return f"screenshot {png_s:.1f} s (screencap -p; raw_screencap off)"
+        t = time.monotonic()
+        try:
+            frame = raw_to_png(self._run(self._adb("exec-out", "screencap")))
+        except (ValueError, ImportError, OSError, subprocess.SubprocessError) as e:
+            self._raw_failed = f"{type(e).__name__}: {e}"
+            return f"screenshot {png_s:.1f} s with -p; raw capture failed ({self._raw_failed}), using -p"
+        raw_s = time.monotonic() - t
+        if png_size(frame) != png_size(png):
+            self._raw_failed = f"raw frame {png_size(frame)} != png frame {png_size(png)}"
+            return f"screenshot {png_s:.1f} s with -p; raw capture disagrees ({self._raw_failed}), using -p"
+        return f"screenshot {raw_s:.1f} s raw (screencap -p: {png_s:.1f} s)"
 
     def tap(self, x: int, y: int) -> None:
         self._run(self._adb("shell", "input", "tap", str(x), str(y)))

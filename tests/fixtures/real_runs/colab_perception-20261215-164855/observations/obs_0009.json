@@ -1,0 +1,300 @@
+{
+  "id": "obs_0009",
+  "perception_seconds": 59.0141,
+  "step": 9,
+  "t": 791.56,
+  "attempt": 1,
+  "capture_seconds": 32.082,
+  "server_seconds": 30.829,
+  "prediction_reuse": {
+    "outcome": "disabled",
+    "reason": "disabled",
+    "check_seconds": 2.6160000743402634e-06,
+    "pipeline_seconds": 30.665548089999902,
+    "observation_seconds": 30.828651015000105
+  },
+  "inference": {
+    "path": "qwen_dino",
+    "qwen_seconds": 25.79074975900039,
+    "dino_seconds": 4.831085897999856,
+    "generic_dino_seconds": 0.0,
+    "reason": "baseline_mode"
+  },
+  "frame": "frames/obs_0009.png",
+  "observation": {
+    "step": 9,
+    "scene_id": "scene_11b5d6e8f50648609d9593bd0f9e7f91_0004",
+    "hotspots": [
+      {
+        "id": "hotspot_8b6be172db82a9038daf9e07",
+        "bbox": [
+          1143,
+          200,
+          1195,
+          252
+        ],
+        "kind": "unknown",
+        "label": "small bolt",
+        "state": null
+      },
+      {
+        "id": "hotspot_60e40106b1c17dddd2e068ae",
+        "bbox": [
+          2181,
+          687,
+          2231,
+          737
+        ],
+        "kind": "unknown",
+        "label": "small bolt",
+        "state": null
+      },
+      {
+        "id": "hotspot_8326cfc4b924c62e43f415ab",
+        "bbox": [
+          1143,
+          655,
+          1195,
+          706
+        ],
+        "kind": "unknown",
+        "label": "small bolt",
+        "state": null
+      },
+      {
+        "id": "hotspot_2a6147d48a07322450451c37",
+        "bbox": [
+          117,
+          160,
+          165,
+          211
+        ],
+        "kind": "unknown",
+        "label": "small bolt",
+        "state": null
+      },
+      {
+        "id": "hotspot_b652fcfc77767fab3ac139a8",
+        "bbox": [
+          129,
+          642,
+          165,
+          678
+        ],
+        "kind": "unknown",
+        "label": "small bolt",
+        "state": null
+      },
+      {
+        "id": "hotspot_2fb43828d2d164a96ab2b6fe",
+        "bbox": [
+          443,
+          946,
+          481,
+          976
+        ],
+        "kind": "unknown",
+        "label": "small bolt",
+        "state": null
+      },
+      {
+        "id": "hotspot_1d9218445cdc150cea06dce4",
+        "bbox": [
+          1731,
+          678,
+          1775,
+          722
+        ],
+        "kind": "unknown",
+        "label": "small bolt",
+        "state": null
+      },
+      {
+        "id": "hotspot_5f786e200039f4509cb1b4b0",
+        "bbox": [
+          2305,
+          413,
+          2340,
+          462
+        ],
+        "kind": "unknown",
+        "label": "small bolt",
+        "state": null
+      },
+      {
+        "id": "hotspot_e2e71558600e7639094aa2cc",
+        "bbox": [
+          535,
+          952,
+          559,
+          974
+        ],
+        "kind": "unknown",
+        "label": "small bolt",
+        "state": null
+      },
+      {
+        "id": "hotspot_52f2b111c193647e243b8578",
+        "bbox": [
+          2173,
+          214,
+          2210,
+          251
+        ],
+        "kind": "unknown",
+        "label": "small bolt",
+        "state": null
+      },
+      {
+        "id": "hotspot_14588641d6274d89ecfabad1",
+        "bbox": [
+          0,
+          412,
+          26,
+          461
+        ],
+        "kind": "unknown",
+        "label": "small bolt",
+        "state": null
+      },
+      {
+        "id": "hotspot_5b329523f50a4e5487ca2a76",
+        "bbox": [
+          1440,
+          678,
+          1485,
+          722
+        ],
+        "kind": "unknown",
+        "label": "small bolt",
+        "state": null
+      },
+      {
+        "id": "hotspot_4e9ac3cf46a300ec630f2abf",
+        "bbox": [
+          78,
+          5,
+          2263,
+          927
+        ],
+        "kind": "unknown",
+        "label": "metallic borders",
+        "state": null
+      },
+      {
+        "id": "hotspot_1ec772fe437d786bca7d1d9d",
+        "bbox": [
+          1987,
+          984,
+          2023,
+          1025
+        ],
+        "kind": "unknown",
+        "label": "bolt",
+        "state": null
+      },
+      {
+        "id": "hotspot_e38e2125f71195cda2cf3ef5",
+        "bbox": [
+          1548,
+          793,
+          1599,
+          840
+        ],
+        "kind": "unknown",
+        "label": "small bolt",
+        "state": null
+      },
+      {
+        "id": "hotspot_efc7833194bac1d1d6bab4b8",
+        "bbox": [
+          853,
+          678,
+          900,
+          722
+        ],
+        "kind": "unknown",
+        "label": "small bolt",
+        "state": null
+      },
+      {
+        "id": "hotspot_9ad3c6cd8c998ba6c9d4dafe",
+        "bbox": [
+          668,
+          792,
+          720,
+          839
+        ],
+        "kind": "unknown",
+        "label": "small bolt",
+        "state": null
+      },
+      {
+        "id": "hotspot_e796e93b562d45222d005de5",
+        "bbox": [
+          564,
+          678,
+          606,
+          722
+        ],
+        "kind": "unknown",
+        "label": "small bolt",
+        "state": null
+      },
+      {
+        "id": "hotspot_ffdc396f23bb7f65b0870431",
+        "bbox": [
+          163,
+          939,
+          305,
+          1070
+        ],
+        "kind": "ui",
+        "label": "menu",
+        "state": null
+      },
+      {
+        "id": "hotspot_c31d3580019177aae1e84bd4",
+        "bbox": [
+          1848,
+          939,
+          1989,
+          1070
+        ],
+        "kind": "ui",
+        "label": "hint",
+        "state": null
+      },
+      {
+        "id": "hotspot_82000f0e4ed4a6f242e72f97",
+        "bbox": [
+          2098,
+          939,
+          2235,
+          1070
+        ],
+        "kind": "ui",
+        "label": "back",
+        "state": null
+      },
+      {
+        "id": "hotspot_c8ac44fedf7140ad0afd22e3",
+        "bbox": [
+          2248,
+          0,
+          2322,
+          74
+        ],
+        "kind": "ui",
+        "label": "currency_plus",
+        "state": null
+      }
+    ],
+    "inventory": [],
+    "texts": [],
+    "puzzle_kind": null,
+    "puzzle_state": null,
+    "source": "Qwen/Qwen2.5-VL-3B-Instruct + IDEA-Research/grounding-dino-tiny",
+    "confidence": 0.0
+  }
+}

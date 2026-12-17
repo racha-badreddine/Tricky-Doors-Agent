@@ -82,3 +82,54 @@ def test_replay_records_back_without_moving_on(tmp_path):
     d = ReplayDevice(folder=str(tmp_path))
     d.key(4)
     assert d.keys == [4] and d.taps == [] and d.i == 0
+
+
+def _raw(w=4, h=3, header=16, fmt=1):
+    import struct
+
+    head = struct.pack("<III", w, h, fmt) + (b"\0\0\0\0" if header == 16 else b"")
+    return head + bytes([10, 20, 30, 255]) * (w * h)
+
+
+def test_raw_screencap_is_turned_into_a_png_on_the_pc():
+    from tricky_doors.core.frame import png_size
+
+    calls = []
+
+    def runner(cmd):
+        calls.append(" ".join(cmd))
+        return _raw() if cmd[-1] == "screencap" else b"unused"
+
+    d = AdbDevice(runner=runner, raw_screencap=True)
+    png = d.screenshot()
+    assert png_size(png) == (4, 3) and calls == ["adb exec-out screencap"]
+    assert d.recent_size() == (4, 3)
+    assert AdbDevice(runner=runner, raw_screencap=True).screenshot() == png       # same pixels, same PNG
+    assert png_size(AdbDevice(runner=lambda c: _raw(header=12), raw_screencap=True).screenshot()) == (4, 3)  # Android < 9
+
+
+def test_a_phone_without_raw_capture_falls_back_to_png_for_the_whole_run():
+    from tricky_doors.execution.android import raw_to_png
+
+    png = raw_to_png(_raw())
+    calls = []
+
+    def runner(cmd):
+        calls.append(cmd[-1])
+        return b"garbage" if cmd[-1] == "screencap" else png
+
+    d = AdbDevice(runner=runner, raw_screencap=True)
+    assert d.screenshot() == png and d.screenshot() == png
+    assert calls == ["screencap", "-p", "-p"] and "too short" in d._raw_failed
+
+
+def test_recent_size_expires(monkeypatch):
+    import tricky_doors.execution.android as android
+
+    d = AdbDevice(runner=lambda c: _raw(), raw_screencap=True)
+    now = [100.0]
+    monkeypatch.setattr(android.time, "monotonic", lambda: now[0])
+    d.screenshot()
+    assert d.recent_size(30) == (4, 3)
+    now[0] += 31
+    assert d.recent_size(30) is None

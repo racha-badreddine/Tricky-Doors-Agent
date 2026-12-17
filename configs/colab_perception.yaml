@@ -10,14 +10,26 @@ device:
     serial: null
     package: null
     reset_mode: manual
-run: {max_steps: 300, perception_retries: 3, perception_retry_wait_s: 2.0}
+    raw_screencap: true        # raw pixels, PNG made on the PC: ~1 s instead of ~4 s (falls back to -p)
+run: {max_steps: 120, perception_retries: 3, perception_retry_wait_s: 2.0,
+      fast_no_change: true}   # no model call when a tap changed nothing (execution/frame_diff.py)
 plugins: [tricky_doors.perception.remote]
 perception:
   kind: remote
   options:
-    url: https://CHANGE-ME.trycloudflare.com
+    url: https://sessions-nam-males-requiring.trycloudflare.com
     token_env: TD_PERCEPTION_TOKEN
     timeout: 300               # the first frame can be slow while the server is busy
     reset_on_start: true       # each run starts with fresh room/item identities; models stay loaded
     reconnect_s: 120           # tunnel/Colab down: keep checking /health this long before giving the frame up
     reconnect_wait_s: 5        # first wait between checks (doubles, at most 30 s)
+router:
+  stuck_skill: leave_screen
+  skill_priority: [solve_puzzle, leave_puzzle, enter_code, plan_dependency, investigate, leave_screen, sweep, explore]
+skills:
+  sweep:                       # taps a close-up's grid once detected objects are tried (strategy/sweep_skill.py)
+    sweep_grid: [8, 5]         # 15 Dec frames: the two missed keys at taps 4 and 14
+    max_taps: 16             # then leave_screen's cap (24) can still take us out
+  explore:
+    unproductive_wait_untried: true   # leave a close-up only after the sweep (exploration/unproductive.py)
+  leave_screen: {cap: 24}      # 24 actions on a screen without a new screen or item: tap back

@@ -1,0 +1,216 @@
+{
+  "id": "obs_0008",
+  "perception_seconds": 51.234,
+  "step": 32,
+  "t": 894.59,
+  "attempt": 1,
+  "capture_seconds": 7.547,
+  "server_seconds": 49.09,
+  "prediction_reuse": {
+    "outcome": "disabled",
+    "reason": "disabled",
+    "check_seconds": 1.6620006135781296e-06,
+    "pipeline_seconds": 48.91854627799967,
+    "observation_seconds": 49.0895420679999
+  },
+  "inference": {
+    "path": "qwen_dino",
+    "qwen_seconds": 44.45579554300002,
+    "dino_seconds": 4.419109837998803,
+    "generic_dino_seconds": 0.0,
+    "reason": "baseline_mode"
+  },
+  "frame": "frames/obs_0008.png",
+  "observation": {
+    "step": 32,
+    "scene_id": "scene_a221fdf9973f4f66923ab0dc9751d1db_0004",
+    "hotspots": [
+      {
+        "id": "hotspot_f63f8bde8770dd5efe0ae8ed",
+        "bbox": [
+          1243,
+          733,
+          1548,
+          892
+        ],
+        "kind": "unknown",
+        "label": "green block",
+        "state": null
+      },
+      {
+        "id": "hotspot_aaebf9cf2ad22b542c68678c",
+        "bbox": [
+          1987,
+          967,
+          2087,
+          1045
+        ],
+        "kind": "unknown",
+        "label": "small light switch",
+        "state": null
+      },
+      {
+        "id": "hotspot_ec01ffa7dfe3840225715130",
+        "bbox": [
+          1101,
+          597,
+          1241,
+          725
+        ],
+        "kind": "unknown",
+        "label": "small light switch",
+        "state": null
+      },
+      {
+        "id": "hotspot_5a316a837041dd0c2a777e30",
+        "bbox": [
+          1097,
+          0,
+          1242,
+          299
+        ],
+        "kind": "unknown",
+        "label": "small light switch",
+        "state": null
+      },
+      {
+        "id": "hotspot_1b5d07ffbf7a95d37019dfa6",
+        "bbox": [
+          1532,
+          7,
+          1979,
+          161
+        ],
+        "kind": "unknown",
+        "label": "small light switch",
+        "state": null
+      },
+      {
+        "id": "hotspot_23c834ba214a6c93315fe095",
+        "bbox": [
+          1389,
+          301,
+          1538,
+          724
+        ],
+        "kind": "unknown",
+        "label": "small light switch",
+        "state": null
+      },
+      {
+        "id": "hotspot_e50debff49c8353318ce2f23",
+        "bbox": [
+          1681,
+          301,
+          1829,
+          724
+        ],
+        "kind": "unknown",
+        "label": "small light switch",
+        "state": null
+      },
+      {
+        "id": "hotspot_a9136c5f9a8a8e234130f32d",
+        "bbox": [
+          49,
+          8,
+          2281,
+          1042
+        ],
+        "kind": "unknown",
+        "label": "puzzle structure",
+        "state": null
+      },
+      {
+        "id": "hotspot_0e8deb8703809f1929feaba8",
+        "bbox": [
+          364,
+          13,
+          804,
+          158
+        ],
+        "kind": "unknown",
+        "label": "small light switch",
+        "state": null
+      },
+      {
+        "id": "hotspot_172a329c7601235f6ca9c947",
+        "bbox": [
+          656,
+          739,
+          1103,
+          897
+        ],
+        "kind": "unknown",
+        "label": "small light switch",
+        "state": null
+      },
+      {
+        "id": "hotspot_c5aabc282cd756755eaa5583",
+        "bbox": [
+          803,
+          301,
+          950,
+          724
+        ],
+        "kind": "unknown",
+        "label": "small light switch",
+        "state": null
+      },
+      {
+        "id": "hotspot_ffdc396f23bb7f65b0870431",
+        "bbox": [
+          163,
+          939,
+          305,
+          1070
+        ],
+        "kind": "ui",
+        "label": "menu",
+        "state": null
+      },
+      {
+        "id": "hotspot_c31d3580019177aae1e84bd4",
+        "bbox": [
+          1848,
+          939,
+          1989,
+          1070
+        ],
+        "kind": "ui",
+        "label": "hint",
+        "state": null
+      },
+      {
+        "id": "hotspot_82000f0e4ed4a6f242e72f97",
+        "bbox": [
+          2098,
+          939,
+          2235,
+          1070
+        ],
+        "kind": "ui",
+        "label": "back",
+        "state": null
+      },
+      {
+        "id": "hotspot_c8ac44fedf7140ad0afd22e3",
+        "bbox": [
+          2248,
+          0,
+          2322,
+          74
+        ],
+        "kind": "ui",
+        "label": "currency_plus",
+        "state": null
+      }
+    ],
+    "inventory": [],
+    "texts": [],
+    "puzzle_kind": null,
+    "puzzle_state": null,
+    "source": "Qwen/Qwen2.5-VL-3B-Instruct + IDEA-Research/grounding-dino-tiny",
+    "confidence": 0.0
+  }
+}

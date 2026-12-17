@@ -1,0 +1,318 @@
+{
+  "id": "obs_0007",
+  "perception_seconds": 57.547,
+  "step": 7,
+  "t": 596.33,
+  "attempt": 1,
+  "capture_seconds": 18.453,
+  "server_seconds": 55.402,
+  "prediction_reuse": {
+    "outcome": "disabled",
+    "reason": "disabled",
+    "check_seconds": 2.000000222324161e-06,
+    "pipeline_seconds": 55.20266909599968,
+    "observation_seconds": 55.40186377500004
+  },
+  "inference": {
+    "path": "qwen_dino",
+    "qwen_seconds": 45.66916897700003,
+    "dino_seconds": 9.476237532000596,
+    "generic_dino_seconds": 0.0,
+    "reason": "baseline_mode"
+  },
+  "frame": "frames/obs_0007.png",
+  "id_stability": {
+    "objects": 19,
+    "same_id": 0,
+    "renamed": 0,
+    "unmatched": 19
+  },
+  "observation": {
+    "step": 7,
+    "scene_id": "scene_b5b86a3dad284673a6af819dae39bf73_0003",
+    "hotspots": [
+      {
+        "id": "hotspot_3b4bdd467b32f3d0943c87ca",
+        "bbox": [
+          1143,
+          655,
+          1195,
+          707
+        ],
+        "kind": "unknown",
+        "label": "small golden button",
+        "state": null
+      },
+      {
+        "id": "hotspot_a69a80755c6c529be55c37a1",
+        "bbox": [
+          1987,
+          985,
+          2022,
+          1025
+        ],
+        "kind": "unknown",
+        "label": "small golden button",
+        "state": null
+      },
+      {
+        "id": "hotspot_d72b98b8ccad0699d95d1863",
+        "bbox": [
+          1143,
+          200,
+          1195,
+          252
+        ],
+        "kind": "unknown",
+        "label": "golden button",
+        "state": null
+      },
+      {
+        "id": "hotspot_c920f3d86a4cdab2b8cb3ac8",
+        "bbox": [
+          1548,
+          789,
+          1959,
+          843
+        ],
+        "kind": "unknown",
+        "label": "small silver handle",
+        "state": null
+      },
+      {
+        "id": "hotspot_338805876b6a017865095b57",
+        "bbox": [
+          667,
+          789,
+          1081,
+          842
+        ],
+        "kind": "unknown",
+        "label": "small silver handle",
+        "state": null
+      },
+      {
+        "id": "hotspot_0d06ebcb09809d52c538167f",
+        "bbox": [
+          2173,
+          214,
+          2210,
+          251
+        ],
+        "kind": "unknown",
+        "label": "small golden button",
+        "state": null
+      },
+      {
+        "id": "hotspot_d0ab82e8f242837d67224d5f",
+        "bbox": [
+          129,
+          642,
+          165,
+          678
+        ],
+        "kind": "unknown",
+        "label": "small golden button",
+        "state": null
+      },
+      {
+        "id": "hotspot_405f785e9bc9ea990cb8b56e",
+        "bbox": [
+          2305,
+          413,
+          2339,
+          462
+        ],
+        "kind": "unknown",
+        "label": "small golden button",
+        "state": null
+      },
+      {
+        "id": "hotspot_b0289c6f8465793ad45095a4",
+        "bbox": [
+          91,
+          354,
+          655,
+          1005
+        ],
+        "kind": "unknown",
+        "label": "small silver handle",
+        "state": null
+      },
+      {
+        "id": "hotspot_80d329b4195848950601623e",
+        "bbox": [
+          0,
+          412,
+          26,
+          462
+        ],
+        "kind": "unknown",
+        "label": "small golden button",
+        "state": null
+      },
+      {
+        "id": "hotspot_a68d3f945a31861237c22d7a",
+        "bbox": [
+          1681,
+          300,
+          1828,
+          723
+        ],
+        "kind": "unknown",
+        "label": "small silver handle",
+        "state": null
+      },
+      {
+        "id": "hotspot_b5be47dcad0bb49a2c9e6ba9",
+        "bbox": [
+          97,
+          1,
+          332,
+          723
+        ],
+        "kind": "unknown",
+        "label": "small silver handle",
+        "state": null
+      },
+      {
+        "id": "hotspot_7427b5d745dfad36d3aef584",
+        "bbox": [
+          443,
+          946,
+          481,
+          977
+        ],
+        "kind": "unknown",
+        "label": "small golden button",
+        "state": null
+      },
+      {
+        "id": "hotspot_b65a168dfd9b5baf12049c9b",
+        "bbox": [
+          76,
+          8,
+          2278,
+          921
+        ],
+        "kind": "unknown",
+        "label": "metallic walls",
+        "state": null
+      },
+      {
+        "id": "hotspot_e4eee94b7d2e0f0cb98d3602",
+        "bbox": [
+          374,
+          58,
+          786,
+          113
+        ],
+        "kind": "unknown",
+        "label": "small silver handle",
+        "state": null
+      },
+      {
+        "id": "hotspot_1579a85324f8321c93317a6e",
+        "bbox": [
+          1532,
+          11,
+          1976,
+          161
+        ],
+        "kind": "unknown",
+        "label": "small silver handle",
+        "state": null
+      },
+      {
+        "id": "hotspot_ace78f78fc09de4ad5d98113",
+        "bbox": [
+          668,
+          793,
+          721,
+          840
+        ],
+        "kind": "unknown",
+        "label": "small silver handle",
+        "state": null
+      },
+      {
+        "id": "hotspot_44c92139eeddebce2dccbd51",
+        "bbox": [
+          2000,
+          2,
+          2246,
+          722
+        ],
+        "kind": "unknown",
+        "label": "small silver handle",
+        "state": null
+      },
+      {
+        "id": "hotspot_57778f2f1646ba9f42af7610",
+        "bbox": [
+          36,
+          9,
+          2295,
+          1033
+        ],
+        "kind": "unknown",
+        "label": "puzzle structure",
+        "state": null
+      },
+      {
+        "id": "hotspot_ffdc396f23bb7f65b0870431",
+        "bbox": [
+          163,
+          939,
+          305,
+          1070
+        ],
+        "kind": "ui",
+        "label": "menu",
+        "state": null
+      },
+      {
+        "id": "hotspot_c31d3580019177aae1e84bd4",
+        "bbox": [
+          1848,
+          939,
+          1989,
+          1070
+        ],
+        "kind": "ui",
+        "label": "hint",
+        "state": null
+      },
+      {
+        "id": "hotspot_82000f0e4ed4a6f242e72f97",
+        "bbox": [
+          2098,
+          939,
+          2235,
+          1070
+        ],
+        "kind": "ui",
+        "label": "back",
+        "state": null
+      },
+      {
+        "id": "hotspot_c8ac44fedf7140ad0afd22e3",
+        "bbox": [
+          2248,
+          0,
+          2322,
+          74
+        ],
+        "kind": "ui",
+        "label": "currency_plus",
+        "state": null
+      }
+    ],
+    "inventory": [],
+    "texts": [],
+    "puzzle_kind": null,
+    "puzzle_state": null,
+    "source": "Qwen/Qwen2.5-VL-3B-Instruct + IDEA-Research/grounding-dino-tiny",
+    "confidence": 0.0
+  }
+}

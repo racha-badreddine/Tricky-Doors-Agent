@@ -1,0 +1,21 @@
+# Labels drive the choice: every hotspot is kind=unknown with an opaque id. The decor (broom, leaves,
+# book, vase) is listed before the pickup ("small key" lies in the open), so a label-blind agent taps
+# the decor first. The exit door needs the key.
+start: room
+goal_scene: exit
+scenes:
+  room:
+    hotspots:
+      - {id: hotspot_m1, bbox: [20, 40, 140, 140],    kind: ui, label: menu, goto: menu_screen}
+      - {id: hotspot_h1, bbox: [160, 40, 280, 140],   kind: ui, label: hint, goto: menu_screen}
+      - {id: hotspot_c1, bbox: [880, 40, 1060, 140],  kind: ui, label: currency_plus, goto: menu_screen}
+      - {id: hotspot_a1, bbox: [60, 200, 340, 500],   label: broom}
+      - {id: hotspot_a2, bbox: [380, 200, 640, 500],  label: leaves}
+      - {id: hotspot_a3, bbox: [680, 200, 1000, 500], label: book}
+      - {id: hotspot_a4, bbox: [60, 600, 500, 900],   label: vase}
+      - {id: hotspot_a5, bbox: [540, 600, 1000, 900], label: small key, gives: key}
+      - {id: hotspot_a6, bbox: [60, 1000, 600, 1400], label: exit door, requires: key, state: locked,
+         state_after: open, goto: exit}
+  menu_screen:
+    hotspots:
+      - {id: hotspot_x1, bbox: [880, 1560, 1040, 1680], kind: ui, label: back, goto: room}

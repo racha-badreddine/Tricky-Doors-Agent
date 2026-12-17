@@ -131,3 +131,22 @@ def test_back_on_a_device_without_keys_is_an_execution_error():
 
     with pytest.raises(ExecutionError, match="BACK"):
         Executor(NoKeys()).run(Action(kind=ActionKind.BACK), _observation())
+
+
+def test_a_recent_screenshot_size_saves_a_new_screenshot_before_the_tap():
+    """16 Dec: every action took a full screenshot only to read the size (~4 s on the phone)."""
+    class Recent(RecordingDevice):
+        shots = 0
+
+        def screenshot(self):
+            self.shots += 1
+            return self.frame
+
+        def recent_size(self):
+            return (1600, 720)
+
+    device = Recent(b"not read")
+    Executor(device).run(Action(kind=ActionKind.TAP, xy=(4, 5)), _observation(), observed_size=(1600, 720))
+    assert device.inputs == [("tap", 4, 5)] and device.shots == 0
+    with pytest.raises(FrameGeometryError):                   # a different size still stops the tap
+        Executor(device).run(Action(kind=ActionKind.TAP, xy=(4, 5)), _observation(), observed_size=(720, 1600))

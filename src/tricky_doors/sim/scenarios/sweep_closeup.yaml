@@ -1,0 +1,26 @@
+# A key that perception never detects (issue #89): the desk close-up shows three empty objects, and
+# the key lies at its right edge as an `undetected` hotspot. Only a tap at the right place finds it,
+# so the agent has to sweep a grid over the close-up. Landscape 2340x1080 like the phone.
+# The HUD (menu, hint, back, currency, "+") is what lets exploration estimate the screen.
+start: overview
+goal_scene: exit
+screen:
+  size: [2340, 1080]
+  inventory: {bbox: [652, 900, 1686, 1080], first_xy: [760, 992], step: 137}
+scenes:
+  overview:
+    hotspots:
+      - {id: exit_door, bbox: [1600, 150, 1950, 800], kind: door, label: exit door, requires: key,
+         state: locked, state_after: open, goto: exit}
+      - {id: desk, bbox: [300, 450, 800, 850], label: desk, goto: desk_closeup}
+  desk_closeup:
+    hotspots:
+      - {id: pen, bbox: [200, 150, 450, 300], label: pen}
+      - {id: lamp, bbox: [700, 150, 1000, 400], label: lamp}
+      - {id: mug, bbox: [900, 600, 1200, 800], label: mug}
+      - {id: key, bbox: [1710, 797, 1776, 857], kind: item, label: key, undetected: true, gives: key}
+      - {id: menu, bbox: [170, 946, 290, 1064], kind: ui, label: menu}
+      - {id: hint, bbox: [1854, 945, 1970, 1065], kind: ui, label: hint}
+      - {id: back, bbox: [2106, 946, 2226, 1064], kind: ui, label: back, goto: overview}
+      - {id: currency, bbox: [2126, 0, 2324, 75], kind: ui, label: currency}
+      - {id: plus, bbox: [2251, 4, 2317, 72], kind: ui, label: "+"}
