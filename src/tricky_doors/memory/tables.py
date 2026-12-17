@@ -8,6 +8,7 @@ from tricky_doors.contracts.facts import Fact
 from tricky_doors.contracts.observation import Hotspot
 
 Box = tuple[int, int, int, int]
+Point = tuple[int, int]
 BOX_HISTORY = 3                     # observed boxes kept per hotspot (the verified box is kept apart)
 
 
@@ -50,6 +51,10 @@ class Attempt(BaseModel):
     outcome: str               # "no_change" | "changed" | "moved:<scene>" | "gained:<item>"
     context: str               # memory.ids.context_sig at the time (state BEFORE the action)
     box: Box | None = None     # where the target was on screen when it was acted on (None: no target box)
+    xy: Point | None = None    # where the tap went: the action's xy, else the centre of the box the executor
+                               # was given (None: not a tap / use_item, or no position known)
+    label: str | None = None   # the target's label when it was acted on (labels change; this one is history)
+    message: str | None = None  # what the game said after the action (Feedback.message, else new screen text)
 
 
 class ProvisionalItem(BaseModel):
@@ -125,6 +130,8 @@ class WorldState(BaseModel):
     clock: int = 0             # observations applied so far, across episodes (never reset)
     provisional_items: list[ProvisionalItem] = Field(default_factory=list)   # THIS episode, see ProvisionalItem
     items_seen: list[str] = Field(default_factory=list)  # item ids perception has listed THIS episode
+    item_xy: dict[str, Point] = Field(default_factory=dict)  # item id -> its slot in the latest observation
+    screen_texts: list[str] = Field(default_factory=list)    # texts of the latest observation
 
 
 class PlanFact(BaseModel):
