@@ -158,3 +158,21 @@ def test_legacy_payloads_and_ephemeral_ocr_evidence(tmp_path):
     saved = path.read_text(encoding="utf-8")
     assert set(json.loads(saved)) == original_keys and message.decode() not in saved
     assert not WorldModel.load(path).game_messages()
+
+
+def test_a_likely_message_is_kept_in_memory_with_its_tap(tmp_path):
+    """Both designs together: M2 keeps the game's reply on the attempt it answers (saved with memory, see
+    WorldModel.messages_for); the raw OCR events stay this episode's evidence (game_messages)."""
+    start, final, fb, _ = window(b"", [(b"The lock is stuck.", 0.1), (b"The lock is stuck.", 0.2)])
+    assert fb.message == "The lock is stuck."
+    world = WorldModel()
+    world.update(observation=start)
+    world.update(observation=final, feedback=fb)
+    assert [a.message for a in world.messages_for("room")] == ["The lock is stuck."]
+    assert world.game_messages()[0].attribution == "likely"
+    assert not [c for c in world.clues() if c.text == "The lock is stuck."]      # a reply is not a clue
+    path = tmp_path / "memory.json"
+    world.save(path)
+    again = WorldModel.load(path)
+    assert [a.message for a in again.messages_for("room")] == ["The lock is stuck."]
+    assert not again.game_messages()                                            # OCR evidence: this episode only

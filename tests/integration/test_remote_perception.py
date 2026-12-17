@@ -434,6 +434,8 @@ def test_colab_notebook_is_valid_and_its_paths_exist():
     source = "".join("".join(c["source"]) for c in nb["cells"])
     assert nb["metadata"]["accelerator"] == "GPU"
     assert re.search(r'REVISION = "[a-f0-9]{40}"', source)
+    # The pinned revision is fetched alone (--depth=1): its parent does not exist in the clone.
+    assert '"rev-parse", "HEAD"]' in source and "HEAD~1" not in source
     for path in ("configs/live_perception_server.yaml", "configs/live_phone_b1.yaml", "configs/live_colab_requirements.txt"):
         assert path in source and (root / path).exists(), path
     for model in ("Qwen/Qwen3-VL-4B-Instruct", "Qwen/Qwen3-VL-8B-Instruct", "Qwen/Qwen2.5-VL-3B-Instruct"):
