@@ -32,12 +32,14 @@ class RoomReference:
 
     image: Image.Image
     prediction: TwoStagePrediction
+    puzzle_kind: str | None = None
 
     def fallback_reason(self, geometry: ScreenGeometry) -> str | None:
         records = self.prediction.records
         if self.image.size != geometry.size:
             return "geometry_changed"
-        if (records["view_type"] != "room" or records["puzzle_hints"] or records["puzzle"]["type_evidence"]
+        if (self.puzzle_kind is not None or records["view_type"] != "room"
+                or records["puzzle_hints"] or records["puzzle"]["type_evidence"]
                 or records["grid_geometry"]["status"] != "not_requested"
                 or _puzzle_cue(self.prediction.puzzle_world or self.prediction.world)
                 or any(_PUZZLE_CUE.search(label_text(label)) for label in records["foreground_objects"])):

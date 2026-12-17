@@ -25,6 +25,8 @@ class SolvePuzzleSkill(SolverSkill):
         return 10.0
 
     def propose(self, world: WorldModel, goal: Goal) -> Proposal:
+        if not self.can_run(world, goal):
+            return Proposal(actions=[Action(kind=ActionKind.WAIT)], rationale="no compatible solver state")
         state = world.state.puzzle_state or {}
         moves = SOLVERS.get(world.puzzle_kind or "")(state)
         if not moves:

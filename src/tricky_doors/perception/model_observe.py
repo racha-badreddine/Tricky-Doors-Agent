@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from contextlib import contextmanager, nullcontext
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from hashlib import blake2s
 from itertools import chain
 from pathlib import Path
@@ -36,6 +36,7 @@ from .hud_guard import HudFilterConfig
 from .hybrid import RoomReference
 from .identity_session import IdentityEvidence, InventoryEvidence, OnlineIdentitySession
 from .inventory_identity import InventoryRecognizer, PerceptualHashInventoryRecognizer, TemplateInventoryRecognizer
+from .puzzle_recognition import PuzzleRecognition, recognize_puzzle
 from .puzzle_state import PuzzleEvidence, PuzzleExtraction, extract_puzzle
 from .qwen_scene import QwenSceneAnalyzer
 from .refinement import RefinementConfig
@@ -59,6 +60,7 @@ class _InferredFrame:
     scene_id: str
     prediction: TwoStagePrediction
     world_ids: tuple[str, ...]
+    puzzle_kind: str | None
 
     def compare(self, image: Image.Image, scene_id: str, allow_near: bool) -> tuple[bool, str]:
         if self.image.size != image.size:
@@ -72,7 +74,7 @@ class _InferredFrame:
         if delta > _MAX_NOISE_PER_CHANNEL:
             return False, "pixels_changed"
         records = self.prediction.records
-        if (not allow_near or records["view_type"] != "room"
+        if (not allow_near or self.puzzle_kind is not None or records["view_type"] != "room"
                 or records["puzzle"]["type_evidence"] or records["puzzle_hints"]
                 or records["grid_geometry"]["status"] != "not_requested"
                 or records.get("collectible_recovery", {}).get("accepted")):
@@ -292,10 +294,26 @@ class ModelPerceiver:
         geometry = ScreenGeometry(image.size)
         allow_near = self.prediction_reuse == "near" and scene.status != "provisional"
         prediction, association = self._predict(image, geometry, scene.scene_id, scene.status, step, allow_near)
+        started = perf_counter()
+        with self.stage("puzzle_recognition"):
+            recognition = _recognize_prediction(image, prediction)
+        recognition_seconds = perf_counter() - started
         with self.stage("puzzle_extraction"):
-            self.last_puzzle_extraction = _puzzle_from_prediction(image, prediction)
+            puzzle = self.last_puzzle_extraction = _puzzle_from_prediction(image, prediction, recognition)
+        if self.last_inference is not None:
+            self.last_inference["puzzle"] = {
+                **asdict(recognition), "confidence": recognition.confidence, "recognition_seconds": recognition_seconds,
+                "extraction_status": puzzle.status if puzzle else "not_attempted",
+                "extraction_reason": puzzle.reason if puzzle else None,
+                "extraction_source": puzzle.provenance if puzzle else None,
+            }
         with self.stage("observation_construction"):
-            if session is None:
+            hidden = puzzle is not None and not prediction.records["ui_visibility"]["inventory_strip"]
+            if hidden:
+                items, inventory = [], InventoryEvidence("unavailable")
+                if session is not None:
+                    session.inventory.previous.clear()
+            elif session is None:
                 items, inventory = _manual_inventory(prediction, geometry), None
             else:
                 items, inventory = _online_inventory(image, prediction, geometry, session)
@@ -304,8 +322,8 @@ class ModelPerceiver:
             )
             if matching and matching.hud_rejections and self.last_inference is not None:
                 self.last_inference["hud_history"] = {"rejections": matching.hud_rejections}
-            observation = _observation(prediction, geometry, scene.scene_id, step, items, hotspots,
-                                       self.last_puzzle_extraction)
+            observation = _observation(prediction, geometry, scene.scene_id, step, items, hotspots, puzzle,
+                                       inventory_known=not hidden)
         if session is not None:
             if self._session_path:
                 try:
@@ -317,11 +335,11 @@ class ModelPerceiver:
             self.last_identity_evidence = IdentityEvidence(scene, inventory)
         self.last_hotspot_match = matching
         if self._inferred_frame is None and self.prediction_reuse != "off":
-            self._inferred_frame = _InferredFrame(image, scene.scene_id, prediction, _world_ids(hotspots))
+            self._inferred_frame = _InferredFrame(image, scene.scene_id, prediction, _world_ids(hotspots), recognition.kind)
         if (self.inference_mode == "hybrid" and scene.status != "provisional"
                 and self.last_inference is not None and self.last_inference["path"] == "qwen_dino"):
             self._room_references.pop(scene.scene_id, None)
-            self._room_references[scene.scene_id] = RoomReference(image, prediction)
+            self._room_references[scene.scene_id] = RoomReference(image, prediction, recognition.kind)
             if len(self._room_references) > _MAX_ROOM_REFERENCES:
                 del self._room_references[next(iter(self._room_references))]
         return observation
@@ -532,34 +550,33 @@ class ModelPerceiver:
         return output, matching
 
 
-def _puzzle_from_prediction(image: Image.Image, prediction: TwoStagePrediction) -> PuzzleExtraction | None:
-    records = prediction.records
-    if records.get("view_type") not in {"puzzle", "close_up"}:
+def _recognize_prediction(image: Image.Image, prediction: TwoStagePrediction) -> PuzzleRecognition:
+    world = prediction.world if prediction.puzzle_world is None else prediction.puzzle_world
+    return recognize_puzzle(image, prediction.records, (part.label for part in world if part.label_status != "unknown"))
+
+
+def _puzzle_from_prediction(
+    image: Image.Image, prediction: TwoStagePrediction, recognition: PuzzleRecognition | None = None,
+) -> PuzzleExtraction | None:
+    recognition = recognition or _recognize_prediction(image, prediction)
+    kind = recognition.kind
+    if kind is None:
         return None
-    puzzle = records["puzzle"]
-    grid = records["grid_geometry"]
-    kind = puzzle.get("solver_kind_candidate", puzzle["type"])
-    if kind == "unknown" and grid["status"] == "located":
-        kind = "keypad"
-    if kind == "unknown" and records["view_type"] != "puzzle":
-        return None
-    panel = puzzle.get("panel")
-    region = panel["bbox"] if panel else records.get("foreground_bbox")
-    # A full-frame foreground fallback does not locate a sliding panel.
-    if region == (0, 0, *image.size):
-        region = None
     boxes = ()
     if kind in {"queens", "chessboard"}:
         puzzle_world = prediction.puzzle_world if prediction.puzzle_world is not None else prediction.world
         boxes = tuple(obj.bbox for obj in puzzle_world if obj.label_status != "unknown"
                       and class_key(obj.label) in {"queen", "chess queen", "chess piece"})
-    evidence = PuzzleEvidence(kind, region, tuple(row["bbox"] for row in grid["cells"]), boxes)
+    grid_cells = prediction.records.get("grid_geometry", {}).get("cells", ())
+    cells = tuple(row["bbox"] for row in grid_cells) if kind == "keypad" else ()
+    evidence = PuzzleEvidence(kind, recognition.region, cells, boxes)
     return extract_puzzle(image, evidence)
 
 
 def _observation(
     prediction: TwoStagePrediction, geometry: ScreenGeometry, scene_id: str, step: int,
     inventory: list[InventoryItem], hotspots: list[Hotspot], puzzle: PuzzleExtraction | None,
+    *, inventory_known: bool,
 ) -> Observation:
     analyzer = prediction.records["analyzer"]["model"]
     grounder = prediction.records["grounder"]["model"]
@@ -568,7 +585,8 @@ def _observation(
         scene_id=scene_id,
         hotspots=hotspots,
         inventory=inventory,
-        puzzle_kind=puzzle.kind if puzzle and puzzle.status == "ready" else None,
+        inventory_known=inventory_known,
+        puzzle_kind=puzzle.kind if puzzle and puzzle.status != "finished" else None,
         puzzle_state=puzzle.state if puzzle and puzzle.status == "ready" else None,
         source=f"{analyzer} + {grounder}" if analyzer else f"{grounder} (generic v1)",
         # The contract requires a number. No observation-wide score has been calibrated.

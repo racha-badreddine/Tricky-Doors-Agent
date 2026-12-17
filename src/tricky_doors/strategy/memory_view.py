@@ -131,7 +131,7 @@ def render(world: WorldModel, goal: Goal, max_chars: int = 1500) -> str:
         f"Goal: {goal.kind.value} {goal.target or ''} ({goal.reason})".replace("  ", " "),
         f"Rooms seen: {rooms}; other rooms with untried objects: "
         f"{len([s for s in frontier_scenes(world, opts) if s != here])}; "
-        f"inventory: {', '.join(world.inventory) or 'empty'}",
+        f"inventory: {(', '.join(world.inventory) or 'empty') if world.state.inventory_known else 'hidden'}",
         f"Untried here ({len(fresh)}): " + (", ".join(names) + more if names else "none"),
     ]
     dead = no_effect(world, here)

@@ -31,7 +31,7 @@ from .hud import HudDetection, inspect_hud, inspect_positioned_hud, is_hud_label
 from .hud_guard import HudFilterConfig, hud_box_rejection
 from .inventory_identity import InventoryRecognizer, inventory_records
 from .model_backend import Detection, frame_bbox
-from .puzzle_inspection import inspect_puzzle_type, inspect_solver_puzzle_type
+from .puzzle_inspection import inspect_puzzle_type, inspect_solver_puzzle_type, sliding_block_phrases
 from .refinement import RefinementConfig
 from .scene_analysis import GridHint, SceneAnalysis, SceneAnalyzer
 from .small_objects import SmallCandidate, class_key, collect_candidates, tile_regions, visible_phrase
@@ -583,7 +583,8 @@ class TwoStagePerceiver:
         focus_from_grid = False
         puzzle_type, puzzle_evidence = inspect_puzzle_type(scene)
         solver_kind, solver_evidence = inspect_solver_puzzle_type(scene)
-        grid_supported = solver_kind == "unknown" and not solver_evidence and (
+        block_phrases = sliding_block_phrases([scene.scene_description, *scene.foreground_objects, *scene.puzzle_hints])
+        grid_supported = solver_kind == "unknown" and not solver_evidence and not block_phrases and (
             puzzle_type == "keypad" or (puzzle_type == "unknown" and not puzzle_evidence)
         )
         grid_hint = (scene.grid or _probe_grid(scene.foreground_objects)) if grid_supported else None

@@ -9,12 +9,13 @@ from __future__ import annotations
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from tricky_doors.contracts.actions import ActionKind
+from tricky_doors.contracts.actions import Action, ActionKind
 from tricky_doors.contracts.facts import Fact, FactStatus, Source
 from tricky_doors.contracts.feedback import Feedback
 from tricky_doors.contracts.goals import GoalChange
 from tricky_doors.contracts.observation import Hotspot, Observation
 from tricky_doors.contracts.text_feedback import ActionTextEvent
+from tricky_doors.exploration.hud import is_back
 
 from . import ids, rules
 from .persistence import load_state, save_state
@@ -84,7 +85,7 @@ class WorldModel:
         self._fresh, self._logged = [], 0
         if feedback is not None:
             self._game_messages = [*self._game_messages, *feedback.text_events][-50:]
-            outcome = self._apply_feedback(feedback)
+            outcome = self._apply_feedback(feedback, observation)
             self._remember("feedback", feedback.step, feedback.scene_before, feedback.action.describe(),
                            outcome or f"error: {feedback.error}")
         if observation is not None:
@@ -174,7 +175,9 @@ class WorldModel:
             else:
                 hist.recent = [*hist.recent, h.bbox][-BOX_HISTORY:]
                 hist.seen = [*hist.seen, s.clock][-BOX_HISTORY:]
-        s.inventory = [i.id for i in obs.inventory]
+        s.inventory_known = obs.inventory_known
+        if obs.inventory_known:
+            s.inventory = [i.id for i in obs.inventory]
         s.puzzle_kind = obs.puzzle_kind
         s.puzzle_state = obs.puzzle_state
         for text in obs.texts:
@@ -183,19 +186,36 @@ class WorldModel:
             if not any(c.text == text and c.scene_id == obs.scene_id for c in s.clues):
                 s.clues.append(Clue(step=obs.step, scene_id=obs.scene_id, text=text))
 
-    def _apply_feedback(self, fb: Feedback) -> str | None:
+    def _apply_feedback(self, fb: Feedback, after: Observation | None) -> str | None:
         """Record the attempt and what it proved; returns its outcome (None for executor errors)."""
+        s = self.state
+        op = s.open_puzzle
+        leaving = op is not None and fb.scene_before == op.scene_id and self.is_puzzle_exit(fb.action, fb.scene_before)
+        still_in_puzzle = leaving and op is not None and after is not None and after.puzzle_kind == op.kind
+        if leaving and op is not None:
+            if fb.action.kind == ActionKind.BACK:
+                op.exit_key_attempted = True
+            else:
+                op.exit_tap_attempted = True
         if fb.error:            # executor/ADB failure: says nothing about the game, must not block retries
             return None
-        s = self.state
         target = fb.action.target or "-"
         key = ids.target_key(fb.scene_before, target)
+        rec = s.scenes.get(fb.scene_before)
+        hs = rec.hotspots.get(target) if rec else None
         if (op := s.open_puzzle) is not None and fb.scene_before == op.scene_id:   # pre-action state
-            op.actions += 1
-            op.rewarded = bool(fb.gained_items)
-            if not fb.action.target and fb.action.kind in _BOARD_MOVES:
-                op.moves += 1
-        if fb.scene_after != fb.scene_before:
+            if leaving:
+                if still_in_puzzle and after is not None:
+                    # A rerender can change the visual scene ID without closing the board.
+                    op.scene_id = after.scene_id
+                elif fb.scene_after != fb.scene_before or after is not None:
+                    self._close_puzzle(fb.step, solved=False, record=op.moves > 0)
+            else:
+                op.actions += 1
+                op.rewarded = bool(fb.gained_items)
+                if not fb.action.target and fb.action.kind in _BOARD_MOVES:
+                    op.moves += 1
+        if fb.scene_after != fb.scene_before and not still_in_puzzle:
             outcome = f"moved:{fb.scene_after}"
             self._record_transition(key, fb)
         elif fb.gained_items:
@@ -206,8 +226,6 @@ class WorldModel:
             outcome = "no_change"
         # Works whether the post-action observation was applied already or not.
         inv_before = sorted((set(s.inventory) - set(fb.gained_items)) | set(fb.lost_items))
-        rec = s.scenes.get(fb.scene_before)
-        hs = rec.hotspots.get(target) if rec else None
         s.attempts.append(
             Attempt(
                 step=fb.step,
@@ -318,6 +336,7 @@ class WorldModel:
         """The game was reset: keep knowledge (facts, map, clues, boxes), drop per-episode state."""
         s = self.state
         s.attempts, s.opened, s.inventory = [], [], []
+        s.inventory_known = True
         s.solved_puzzles, s.puzzle_outcomes, s.open_puzzle = [], [], None
         s.step, s.puzzle_kind, s.puzzle_state, s.scene_id = 0, None, None, None
         for rec in s.scenes.values():
@@ -348,6 +367,15 @@ class WorldModel:
     @property
     def puzzle_kind(self) -> str | None:
         return self.state.puzzle_kind
+
+    def is_puzzle_exit(self, action: Action, scene_id: str | None = None) -> bool:
+        if not self.puzzle_kind:
+            return False
+        if action.kind == ActionKind.BACK:
+            return True
+        return action.kind == ActionKind.TAP and any(
+            hotspot.id == action.target and is_back(hotspot) for hotspot in self.hotspots(scene_id)
+        )
 
     def hotspots(self, scene_id: str | None = None) -> list[Hotspot]:
         rec = self.state.scenes.get(scene_id or self.state.scene_id or "")

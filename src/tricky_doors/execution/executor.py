@@ -66,6 +66,8 @@ class Executor:
         if k == ActionKind.TAP:
             self._tap(self._xy(action, obs, geometry, target_box))
         elif k == ActionKind.USE_ITEM:
+            if not obs.inventory_known:
+                raise ExecutionError("inventory is hidden in the current observation")
             item = next((i for i in obs.inventory if i.id == action.item), None)
             if item is None:
                 raise ExecutionError(f"item '{action.item}' not in inventory")

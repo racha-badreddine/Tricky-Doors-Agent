@@ -8,6 +8,7 @@ from uuid import uuid4
 
 from tricky_doors.app.build import Components
 from tricky_doors.app.supervisor import Decision, StepSupervisor
+from tricky_doors.contracts.feedback import Feedback
 from tricky_doors.contracts.skill import Event, Termination
 from tricky_doors.core.config import AppConfig
 from tricky_doors.core.frame import frame_size
@@ -223,6 +224,9 @@ class Agent:
                         event = Event.NEW_INFO
                         break
                     except (ExecutionError, NotImplementedError) as e:
+                        if world.is_puzzle_exit(action):
+                            world.update(feedback=Feedback(step=step, action=action, scene_before=obs.scene_id,
+                                                           scene_after=obs.scene_id, changed=False, error=str(e)))
                         self.log.write(step=step, skill=sel.skill.name, action=action.describe(), error=str(e),
                                        obs_before=self.obs_ref)
                         event = Event.SKILL_FAILED

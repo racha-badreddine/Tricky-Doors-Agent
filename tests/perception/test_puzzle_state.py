@@ -183,7 +183,7 @@ def test_member_five_skill_consumes_state_from_synthetic_screenshot(kind):
 
 def test_model_adapter_publishes_only_validated_solver_state_and_preserves_hotspots(monkeypatch):
     from tricky_doors.perception.model_backend import Detection
-    from tricky_doors.perception.model_observe import ModelPerceiver, ObservationUnavailable
+    from tricky_doors.perception.model_observe import ModelPerceiver
     from tricky_doors.perception.scene_analysis import SceneAnalysis
 
     perceiver = ModelPerceiver()
@@ -209,8 +209,12 @@ def test_model_adapter_publishes_only_validated_solver_state_and_preserves_hotsp
     assert any(hotspot.label == "door" for hotspot in observation.hotspots) and observation.inventory
     assert perceiver.last_puzzle_extraction.status == "ready"
     assert ("tile",) not in calls  # sliding tile grids must not enter legacy keypad grounding
-    with pytest.raises(ObservationUnavailable, match="Inventory strip is not visible"):
-        perceiver.observe(sliding_board(board), 1)
+    incomplete = perceiver.observe(sliding_board([1, 2, 3, 4, 5, 6, 6, 0, 8]), 1)
+    assert incomplete.puzzle_kind == "sliding" and incomplete.puzzle_state is None
+    assert perceiver.last_inference["puzzle"]["extraction_status"] == "incomplete"
+    hidden = perceiver.observe(sliding_board(board), 1)
+    assert hidden.puzzle_kind == "sliding" and hidden.puzzle_state["board"] == board
+    assert not hidden.inventory_known and hidden.inventory == []
     assert perceiver.last_puzzle_extraction.status == "ready"
 
     scene = scene.model_copy(update={
@@ -220,7 +224,7 @@ def test_model_adapter_publishes_only_validated_solver_state_and_preserves_hotsp
     unsupported = perceiver.observe(image, 1)
     assert unsupported.scene_id == observation.scene_id and unsupported.inventory == observation.inventory
     assert unsupported.hotspots == observation.hotspots
-    assert unsupported.puzzle_kind is None and unsupported.puzzle_state is None
+    assert unsupported.puzzle_kind == "color_chip_placement" and unsupported.puzzle_state is None
     assert perceiver.last_puzzle_extraction.status == "unsupported"
 
     scene = scene.model_copy(update={"view_type": "room", "foreground_objects": ["door"]})
@@ -229,8 +233,8 @@ def test_model_adapter_publishes_only_validated_solver_state_and_preserves_hotsp
     assert perceiver.last_puzzle_extraction is None
 
 
-def test_real_queens_diagnostics_do_not_bypass_hidden_inventory(monkeypatch):
-    from tricky_doors.perception.model_observe import ModelPerceiver, ObservationUnavailable
+def test_real_queens_remains_recognized_with_hidden_inventory(monkeypatch):
+    from tricky_doors.perception.model_observe import ModelPerceiver
     from tricky_doors.perception.scene_analysis import SceneAnalysis
 
     perceiver = ModelPerceiver()
@@ -239,8 +243,10 @@ def test_real_queens_diagnostics_do_not_bypass_hidden_inventory(monkeypatch):
     )
     monkeypatch.setattr(perceiver.pipeline.analyzer, "analyze", lambda image: scene)
     monkeypatch.setattr(perceiver.pipeline.grounder, "ground", lambda image, prompts: ())
-    with pytest.raises(ObservationUnavailable, match="Inventory strip is not visible"):
-        perceiver.observe(SCREENSHOTS / "living_room/chessboard/active.jpg", 0)
+    observation = perceiver.observe(SCREENSHOTS / "living_room/chessboard/active.jpg", 0)
+    assert observation.puzzle_kind == "queens" and observation.puzzle_state is None
+    assert not observation.inventory_known and observation.inventory == []
+    assert perceiver.last_identity_evidence.inventory.visibility == "unavailable"
     result = perceiver.last_puzzle_extraction
     assert result.status == "geometry_only" and result.reason == "occupied_queens_layout"
     assert len(result.layout.cells) == 64 and result.state is None
@@ -264,6 +270,7 @@ def test_prediction_reuse_reextracts_identical_puzzle_and_infers_after_tile_move
     with Image.open(SCREENSHOTS / "kitchen/overview/fridge_closed.jpg") as source:
         first_frame = sliding_board(before, background=source)
         moved_frame = sliding_board(after, background=source)
+        finished_frame = sliding_board([1, 2, 3, 4, 5, 6, 7, 8, 0], background=source)
     first = perceiver.observe(first_frame, 0)
     first_extraction = perceiver.last_puzzle_extraction
     with patch.object(model_observe, "extract_puzzle", wraps=model_observe.extract_puzzle) as extract:
@@ -282,3 +289,6 @@ def test_prediction_reuse_reextracts_identical_puzzle_and_infers_after_tile_move
     assert moved.scene_id == first.scene_id
     assert first.puzzle_state["board"] == before and moved.puzzle_state["board"] == after
     assert perceiver.last_prediction_reuse["reason"] == "pixels_changed"
+    finished = perceiver.observe(finished_frame, 4)
+    assert finished.puzzle_kind is None and finished.puzzle_state is None
+    assert perceiver.last_inference["puzzle"]["extraction_status"] == "finished"

@@ -30,10 +30,19 @@ def inspect_puzzle_type(scene: SceneAnalysis) -> tuple[str, list[str]]:
 
 _SOLVER_PATTERNS = {
     "queens": re.compile(r"\b(?:queens puzzle|n[- ]queens|non[- ]attacking queens|place (?:the )?queens)\b"),
-    "sliding": re.compile(r"\b(?:sliding[- ](?:tile|number)s?(?: puzzle| board)?|sliding puzzle|(?:8|eight)[- ]puzzle)\b"),
+    "sliding": re.compile(r"\b(?:sliding[- ](?:tile|number)s?|numbered[- ]tile puzzle|(?:8|eight)[- ]puzzle)\b"),
     "color_region_queens": re.compile(r"\b(?:colou?r[- ]region queens|queens(?: puzzle| board)? with colou?red regions)\b"),
     "color_chip_placement": re.compile(r"\bcolou?red[- ]chip (?:board|placement|puzzle)\b"),
 }
+
+_SLIDING_BLOCK = re.compile(
+    r"\b(?:sliding[- ]blocks?|block[- ]escape(?: puzzle)?|unblock(?:ing)? puzzle|"
+    r"movable rectangular blocks?|rush[- ]hour(?:[- ]style)? puzzle)\b", re.IGNORECASE,
+)
+
+
+def sliding_block_phrases(phrases: list[str]) -> tuple[str, ...]:
+    return tuple(dict.fromkeys(text for text in phrases if visible_phrase(text) and _SLIDING_BLOCK.search(text)))
 
 
 def inspect_solver_puzzle_type(scene: SceneAnalysis) -> tuple[str, list[str]]:

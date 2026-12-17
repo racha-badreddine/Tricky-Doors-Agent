@@ -57,9 +57,11 @@ def build_feedback(
     step: int, action: Action, before: Observation, after: Observation, *,
     text_events: list[ActionTextEvent] | None = None,
 ) -> Feedback:
-    inv_b = {i.id for i in before.inventory}
-    inv_a = {i.id for i in after.inventory}
-    gained, lost = sorted(inv_a - inv_b), sorted(inv_b - inv_a)
+    gained, lost = [], []
+    if before.inventory_known and after.inventory_known:
+        inv_b = {i.id for i in before.inventory}
+        inv_a = {i.id for i in after.inventory}
+        gained, lost = sorted(inv_a - inv_b), sorted(inv_b - inv_a)
     changed = bool(
         before.scene_id != after.scene_id or gained or lost
         or hotspots_changed(before.hotspots, after.hotspots) or after.puzzle_kind != before.puzzle_kind

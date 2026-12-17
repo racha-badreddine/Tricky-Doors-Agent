@@ -10,6 +10,7 @@ from tricky_doors.contracts.skill import Event, SolverSkill
 from tricky_doors.core.config import RouterCfg
 from tricky_doors.core.protocols import LLMClient
 from tricky_doors.core.registries import ROUTERS
+from tricky_doors.exploration.explore_skill import unsolvable_open_puzzle
 from tricky_doors.memory.world_model import WorldModel
 
 from . import memory_view, skill_brief
@@ -43,7 +44,13 @@ class _Base:
     def eligible(self, world: WorldModel, goal: Goal) -> list[str]:
         order = [n for n in self.cfg.skill_priority if n in self.skills]
         order += [n for n in self.skills if n not in order]
-        return [n for n in order if self.skills[n].can_run(world, goal)]
+        eligible = [n for n in order if self.skills[n].can_run(world, goal)]
+        if {"leave_puzzle", "explore"}.intersection(self.skills) and unsolvable_open_puzzle(world):
+            if world.puzzle_kind == "keypad" and "enter_code" in eligible:
+                return ["enter_code"]
+            # Explore can also leave using the same controls when selected for stuck recovery.
+            return [name for name in eligible if name in {"leave_puzzle", "explore"}]
+        return eligible
 
     def select(self, world: WorldModel, goal: Goal, event: Event | None) -> Selection:
         elig = self.eligible(world, goal)
@@ -93,6 +100,8 @@ class FixedRouter(_Base):
         name = self.cfg.fixed_skill or elig[0]
         if name not in self.skills:
             raise KeyError(f"fixed_skill '{name}' is not enabled")
+        if name not in elig and unsolvable_open_puzzle(world) and {"leave_puzzle", "explore"}.intersection(self.skills):
+            return elig[0], "puzzle routing"
         return name, "fixed"
 
 
