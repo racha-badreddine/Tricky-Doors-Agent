@@ -36,7 +36,10 @@ normalized 0–1000 on each axis). Ignore background, printed details, empty slo
 """
 
 
-def parse_native(text: str, geometry: ScreenGeometry, *, recovery: bool = False):
+def parse_native(text: str, geometry: ScreenGeometry, *, recovery: bool = False, allow_empty: bool = False):
+    """``allow_empty``: every box rejected gives no objects instead of an error. Used on the retry: a puzzle
+    board can have nothing to tap that passes validation (18 Dec smoke frame ``puzzle.png``), and the
+    screen is still read from its pixels (puzzle recognition, HUD)."""
     scene = parse_analysis(text, native_grounding=True)
     payload = scene.actionable_boxes
     limit = 6 if recovery else 14
@@ -59,7 +62,7 @@ def parse_native(text: str, geometry: ScreenGeometry, *, recovery: bool = False)
             provenance=NATIVE_COLLECTIBLE_PROVENANCE if item else "qwen3_vl",
             grounding_input_bbox=geometry.bounds, model_label=label, label_status="supported",
         ))
-    if payload and not objects:
+    if payload and not objects and not allow_empty:
         raise SceneJSONError("invalid_native_boxes", "no actionable box survived validation")
     return scene, objects, rejected
 
@@ -147,7 +150,8 @@ class Qwen3Pipeline(PredictionHUD):
         with self.stage("qwen"):
             attempt["raw_response"] = self.analyzer.generate(image, prompt, limit, attempt)
         try:
-            scene, objects, rejects = parse_native(attempt["raw_response"], viewport, recovery=recovery)
+            scene, objects, rejects = parse_native(attempt["raw_response"], viewport, recovery=recovery,
+                                                   allow_empty=retry)
         except SceneJSONError as exc:
             attempt["error"] = {"kind": exc.kind, "message": str(exc)}
             raise

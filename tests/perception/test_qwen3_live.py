@@ -56,6 +56,9 @@ def test_normalized_coordinates_and_rejected_entries():
     assert len(rejected) == 3 and not scene.foreground_objects
     with pytest.raises(SceneJSONError):
         parse_native(reply([box("key", [0, 5, 1001, 20], True)]), ScreenGeometry((120, 80)))
+    _, none, rejected = parse_native(reply([box("key", [0, 5, 1001, 20], True)]), ScreenGeometry((120, 80)),
+                                     allow_empty=True)       # the retry: an empty screen, not a failure
+    assert none == [] and len(rejected) == 1
 
 
 @pytest.mark.parametrize("model", tuple(QWEN3_REVISIONS))
