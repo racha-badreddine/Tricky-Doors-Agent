@@ -26,6 +26,8 @@ including tiny keys, coins, notes, and tools. Mark objects collectible only if t
 loose, and plausibly pickable. Give foreground puzzle pieces and controls descriptive labels.
 Exclude inventory icons, HUD, scenery behind the panel, printed symbols and hidden objects.
 Include visible small-object names even when you cannot localize them. Never guess a location.
+Always fill actionable_boxes with every visible actionable object (up to 14). possible_interaction_targets may
+be an empty array [], because actionable_boxes already lists them.
 """
 CROP_PROMPT = """
 This is a crop of a game screenshot. Look only for visible loose actionable collectibles, especially
@@ -143,7 +145,9 @@ class Qwen3Pipeline(PredictionHUD):
             prompt += "\nInspect visible candidates with these names, and omit anything you cannot see: " + ", ".join(hints)
         if retry:
             prompt += "\nReturn exactly one compact, complete JSON object without surrounding prose."
-        limit = 320 if recovery else 1024 if retry else 896
+        # 18 Dec phone run: a busy table close-up used all 896 / 1024 tokens listing every object three times
+        # before its boxes, so the JSON was cut off on every try. Shorter lists (prompt) and more room here.
+        limit = 320 if recovery else 2048 if retry else 1536
         attempt = {"input_bbox": viewport.bounds, "stage": "recovery" if recovery else "retry" if retry else "full",
                    "max_new_tokens": limit, "invoked": False}
         self.attempts.append(attempt)
