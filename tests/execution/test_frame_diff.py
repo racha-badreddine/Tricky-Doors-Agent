@@ -115,3 +115,12 @@ def test_a_message_line_at_the_top_is_not_a_change():
     text = _paint(a, (700, 10, 1600, 75), (240, 240, 240))           # a line of text and its shadow (7% high)
     c = compare(a, text, text)
     assert not c.changed and c.message_blocks >= 3 and c.game_blocks == 0
+
+
+def test_a_two_line_message_banner_is_not_a_change():
+    """18 Dec phone run: the banner of a longer reply covers ~12% of the height (4 block rows); with a 9%
+    band its last row (34-36 blocks) counted as a change and sent a perception after every such tap."""
+    a = _room()
+    banner = _paint(a, (240, 0, 2100, 128), (60, 40, 20))
+    c = compare(a, banner, banner)
+    assert not c.changed and c.game_blocks == 0 and c.message_blocks > 0

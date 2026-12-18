@@ -82,3 +82,16 @@ def test_status_tells_the_llm_router_how_close_the_limit_is():
     s = LeaveScreenSkill(cap=10)
     assert s.status(_board(n=3)) is None
     assert s.status(_board(n=7)) == "7 actions on this screen without a new screen or item (leave_screen leaves at 10)"
+
+
+def test_looking_at_a_known_note_and_back_does_not_restart_the_count():
+    """18 Dec: the agent opened the note on the table and closed it again; each return reset the count."""
+    w = _board(n=10)
+    for step, (before, after) in enumerate([("board", "note"), ("note", "board")] * 2, start=11):
+        w.update(feedback=Feedback(step=step, action=Action(kind=ActionKind.TAP, target="x"),
+                                   scene_before=before, scene_after=after, changed=True))
+        w.update(observation=Observation(step=step, scene_id=after, hotspots=[BACK]))
+    # the first move to "note" was new (progress); the second round trip was not
+    assert visit_actions(w) == 1
+    _taps(w, 3, start=20)
+    assert visit_actions(w) == 4

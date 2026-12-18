@@ -235,3 +235,23 @@ def test_a_settled_change_is_perceived_on_the_quick_screenshot(tmp_path, cfg_pat
     # door: geometry + quick check (3), changed and settled -> perception on the quick check's last shot
     assert len(shots) == 8 and seen.calls == 2
     assert frames[-1] == phone.screens["hall"]
+
+
+def test_a_failed_use_with_only_the_highlight_and_the_reply_is_no_change():
+    """18 Dec phone run: each failed use showed 6 game blocks (the reply's edge) and the item's highlight."""
+    from types import SimpleNamespace
+
+    from tricky_doors.app.agent import Agent
+    from tricky_doors.contracts.actions import Action, ActionKind
+    from tricky_doors.execution.frame_diff import FrameChange
+
+    me = SimpleNamespace(USE_MIN_GAME_BLOCKS=Agent.USE_MIN_GAME_BLOCKS)
+    use = Action(kind=ActionKind.USE_ITEM, item="doll", target="bowl")
+    failed = FrameChange(changed=True, game_blocks=6, inventory_blocks=13, animated_blocks=0, game_total=1752,
+                         unsettled=False, message_blocks=115)
+    assert Agent._failed_use(me, use, failed)
+    opened = FrameChange(changed=True, game_blocks=80, inventory_blocks=13, animated_blocks=0, game_total=1752,
+                         unsettled=False, message_blocks=0)
+    assert not Agent._failed_use(me, use, opened)                                   # the lock opened
+    assert not Agent._failed_use(me, Action(kind=ActionKind.TAP, target="bowl"), failed)   # plain taps: as before
+    assert not Agent._failed_use(me, use, None)

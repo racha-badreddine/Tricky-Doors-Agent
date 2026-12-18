@@ -26,6 +26,8 @@ including tiny keys, coins, notes, and tools. Mark objects collectible only if t
 loose, and plausibly pickable. Give foreground puzzle pieces and controls descriptive labels.
 Exclude inventory icons, HUD, scenery behind the panel, printed symbols and hidden objects.
 Include visible small-object names even when you cannot localize them. Never guess a location.
+Always fill actionable_boxes with every visible actionable object (up to 14). possible_interaction_targets may
+be an empty array [], because actionable_boxes already lists them.
 """
 CROP_PROMPT = """
 This is a crop of a game screenshot. Look only for visible loose actionable collectibles, especially
@@ -36,7 +38,10 @@ normalized 0–1000 on each axis). Ignore background, printed details, empty slo
 """
 
 
-def parse_native(text: str, geometry: ScreenGeometry, *, recovery: bool = False):
+def parse_native(text: str, geometry: ScreenGeometry, *, recovery: bool = False, allow_empty: bool = False):
+    """``allow_empty``: every box rejected gives no objects instead of an error. Used on the retry: a puzzle
+    board can have nothing to tap that passes validation (18 Dec smoke frame ``puzzle.png``), and the
+    screen is still read from its pixels (puzzle recognition, HUD)."""
     scene = parse_analysis(text, native_grounding=True)
     payload = scene.actionable_boxes
     limit = 6 if recovery else 14
@@ -59,7 +64,7 @@ def parse_native(text: str, geometry: ScreenGeometry, *, recovery: bool = False)
             provenance=NATIVE_COLLECTIBLE_PROVENANCE if item else "qwen3_vl",
             grounding_input_bbox=geometry.bounds, model_label=label, label_status="supported",
         ))
-    if payload and not objects:
+    if payload and not objects and not allow_empty:
         raise SceneJSONError("invalid_native_boxes", "no actionable box survived validation")
     return scene, objects, rejected
 
@@ -140,14 +145,17 @@ class Qwen3Pipeline(PredictionHUD):
             prompt += "\nInspect visible candidates with these names, and omit anything you cannot see: " + ", ".join(hints)
         if retry:
             prompt += "\nReturn exactly one compact, complete JSON object without surrounding prose."
-        limit = 320 if recovery else 1024 if retry else 896
+        # 18 Dec phone run: a busy table close-up used all 896 / 1024 tokens listing every object three times
+        # before its boxes, so the JSON was cut off on every try. Shorter lists (prompt) and more room here.
+        limit = 320 if recovery else 2048 if retry else 1536
         attempt = {"input_bbox": viewport.bounds, "stage": "recovery" if recovery else "retry" if retry else "full",
                    "max_new_tokens": limit, "invoked": False}
         self.attempts.append(attempt)
         with self.stage("qwen"):
             attempt["raw_response"] = self.analyzer.generate(image, prompt, limit, attempt)
         try:
-            scene, objects, rejects = parse_native(attempt["raw_response"], viewport, recovery=recovery)
+            scene, objects, rejects = parse_native(attempt["raw_response"], viewport, recovery=recovery,
+                                                   allow_empty=retry)
         except SceneJSONError as exc:
             attempt["error"] = {"kind": exc.kind, "message": str(exc)}
             raise

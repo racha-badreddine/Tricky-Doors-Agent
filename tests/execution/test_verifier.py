@@ -92,3 +92,27 @@ def test_scene_inventory_and_puzzle_changes_still_count():
 def test_empty_screens():
     assert not hotspots_changed([], [])
     assert hotspots_changed([], [hs("a", DOOR)])
+
+
+def test_an_item_that_stays_in_its_slot_keeps_its_id():
+    """18 Dec phone run: the used item came back as _0002, then _0001, ... and counted as a new item."""
+    from tricky_doors.contracts.actions import Action, ActionKind
+    from tricky_doors.contracts.observation import InventoryItem, Observation
+    from tricky_doors.execution.verifier import build_feedback, keep_item_ids
+
+    before = Observation(step=1, scene_id="table", inventory=[
+        InventoryItem(id="item_0001", xy=(751, 993)), InventoryItem(id="key_0003", xy=(892, 993))])
+    after = Observation(step=2, scene_id="table", inventory=[
+        InventoryItem(id="item_0002", xy=(751, 996)), InventoryItem(id="key_0003", xy=(892, 996))])
+    kept = keep_item_ids(before, after)
+    assert [i.id for i in kept.inventory] == ["item_0001", "key_0003"]
+    fb = build_feedback(2, Action(kind=ActionKind.USE_ITEM, item="item_0001", target="bowl"), before, kept)
+    assert fb.gained_items == [] and fb.lost_items == []
+
+    picked = after.model_copy(update={"inventory": [*before.inventory, InventoryItem(id="ruby", xy=(1033, 993))]})
+    assert [i.id for i in keep_item_ids(before, picked).inventory] == ["item_0001", "key_0003", "ruby"]   # a real pickup
+    elsewhere = after.model_copy(update={"inventory": [InventoryItem(id="item_0002", xy=(1200, 993)),
+                                                       InventoryItem(id="key_0003", xy=(892, 993))]})
+    assert [i.id for i in keep_item_ids(before, elsewhere).inventory] == ["item_0002", "key_0003"]   # another slot
+    hidden = after.model_copy(update={"inventory": [], "inventory_known": False})
+    assert keep_item_ids(before, hidden) is hidden

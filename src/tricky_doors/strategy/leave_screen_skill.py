@@ -33,14 +33,28 @@ from tricky_doors.memory.world_model import WorldModel
 PROGRESS = ("moved:", "gained:")
 
 
+def _progress(attempts, i: int) -> bool:
+    """Real progress: an item gained, or the first move ever to a screen. Going back and forth between
+    known screens is not (18 Dec: viewing a note on the table and closing it reset the count every time,
+    so the agent never left the table)."""
+    a = attempts[i]
+    if a.outcome.startswith("gained:"):
+        return True
+    if a.outcome.startswith("moved:"):
+        return not any(b.outcome == a.outcome for b in attempts[:i])
+    return False
+
+
 def visit_actions(world: WorldModel) -> int:
-    """Actions in the current visit of this screen since we entered it or last made progress."""
+    """Actions on this screen since the last real progress (``_progress``), counting all its visits
+    since then; actions on other screens in between are skipped."""
     here = world.scene_id
+    attempts = world.state.attempts
     n = 0
-    for a in reversed(world.state.attempts):
-        if a.scene_id != here or a.outcome.startswith(PROGRESS):
+    for i in range(len(attempts) - 1, -1, -1):
+        if _progress(attempts, i):
             break
-        n += 1
+        n += attempts[i].scene_id == here
     return n
 
 
