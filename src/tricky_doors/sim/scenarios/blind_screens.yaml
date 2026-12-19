@@ -1,0 +1,30 @@
+# Blind screens of the 18 Dec phone runs (issue #114, #113): perception reports no object in the room (only
+# the HUD) and none in the fireplace close-up (only back and the HUD). Every object is `undetected`, so only
+# a tap at the right place finds it: the sweep has to tap the room (the fireplace opens its close-up) and
+# the close-up (the key, which makes the exit door appear in the room, reported this time). The unsolved case (no sweep skill, as in
+# default.yaml) must not loop on one screen forever: see tests/exploration/test_blind_screens.py.
+# Landscape 2340x1080 like the phone, with its HUD.
+start: room
+goal_scene: exit
+screen:
+  size: [2340, 1080]
+  inventory: {bbox: [652, 900, 1686, 1080], first_xy: [760, 992], step: 137}
+scenes:
+  room:
+    hotspots:
+      - {id: exit_door, bbox: [1600, 150, 1950, 800], kind: door, label: exit door, goto: exit, hidden: true}
+      - {id: fireplace, bbox: [1029, 212, 1594, 644], label: stone fireplace, goto: fireplace_closeup,
+         undetected: true}
+      - {id: menu, bbox: [163, 939, 305, 1070], kind: ui, label: menu}
+      - {id: hint, bbox: [1848, 939, 1989, 1070], kind: ui, label: hint}
+      - {id: currency, bbox: [2126, 0, 2324, 75], kind: ui, label: currency}
+      - {id: plus, bbox: [2251, 4, 2317, 72], kind: ui, label: "+"}
+  fireplace_closeup:
+    hotspots:
+      - {id: key, bbox: [900, 300, 1500, 700], kind: item, label: key, gives: key, reveals: [room/exit_door],
+         undetected: true}
+      - {id: menu, bbox: [163, 939, 305, 1070], kind: ui, label: menu}
+      - {id: hint, bbox: [1848, 939, 1989, 1070], kind: ui, label: hint}
+      - {id: back, bbox: [2098, 939, 2235, 1070], kind: ui, label: back, goto: room}
+      - {id: currency, bbox: [2126, 0, 2324, 75], kind: ui, label: currency}
+      - {id: plus, bbox: [2251, 4, 2317, 72], kind: ui, label: "+"}

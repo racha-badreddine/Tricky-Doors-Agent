@@ -47,8 +47,8 @@ def test_key_in_a_left_closeup_is_still_found(cfg_path, unknown_kinds):
     assert [a.scene_id for a in parts.world.state.attempts if a.outcome == "gained:key"] == ["desk_closeup"]
 
 
-# sweep_closeup needs the sweep skill (not enabled in default.yaml): see tests/integration/test_sim_bench.py.
-OLD = [s for s in scenario_names() if not s.startswith("unproductive") and s != "sweep_closeup"]
+# sweep_closeup and blind_screens need the sweep skill (not in default.yaml): see tests/integration/test_sim_bench.py.
+OLD = [s for s in scenario_names() if not s.startswith("unproductive") and s not in ("sweep_closeup", "blind_screens")]
 
 
 @pytest.mark.parametrize("scenario", OLD)
