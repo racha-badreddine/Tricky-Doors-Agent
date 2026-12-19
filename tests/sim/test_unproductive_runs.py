@@ -21,7 +21,9 @@ def _run(cfg_path, scenario: str, unknown_kinds: bool = False, id_noise: float =
 
 
 def _taps_in(parts, scene: str) -> int:
-    return sum(a.scene_id == scene and a.item is None and a.target != "-" for a in parts.world.state.attempts)
+    """Taps in ``scene``; the photo's off-centre retries (``pickup_retries``) count as one tap."""
+    taps = [a for a in parts.world.state.attempts if a.scene_id == scene and a.item is None and a.target != "-"]
+    return sum(a.label != "photo" for a in taps) + any(a.label == "photo" for a in taps)
 
 
 @pytest.mark.parametrize("unknown_kinds", [False, True])

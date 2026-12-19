@@ -54,6 +54,8 @@ skills:                      # only listed skills are enabled; options go to the
     exit_dominant_min_share: 0.04
     exit_words: [door, gate, hatch, portal, stairs, ladder, lock, padlock, keyhole, keypad, board,
                  chessboard, puzzle, panel, mechanism]
+    pickup_retries: 2          # a no-change tap on a pickup is repeated at this many other points of its box
+    pickup_offsets: [[-0.25, -0.25], [0.25, 0.25]]   # (dx, dy) as a share of the box size, from its centre
     unrecognized_puzzle_words: [puzzle, mechanism, board, chessboard, panel]   # exploration/puzzle_screen.py
     unrecognized_puzzle_not_words: [piece, pieces]                             # an object, not a puzzle screen
     retry_changed_once: true   # last tap "changed" (drawer opened) -> try once more

@@ -9,6 +9,9 @@ When a puzzle is open that ``solve_puzzle`` cannot handle (``core.puzzles.puzzle
 Member 4's ``leave_puzzle`` uses), explore leaves it: it taps the back control, else sends the back key,
 and never taps the board. This matters when the router forces explore on STUCK (``router.stuck_skill``).
 
+A pickup (``pickup_bonus``) whose tap changed nothing is tapped again at up to ``pickup_retries`` other points
+inside its box (``pickup_offsets``), with ``xy`` set; the retries are exempt from the leave rule below.
+
 After ``unproductive_taps`` plain taps in a screen without a new scene or item, explore taps its back
 control (``unproductive.leave_target``); without one it keeps exploring and never sends the back key.
 The frontier then skips that screen until an item is gained or no other frontier is left.
@@ -27,7 +30,15 @@ from tricky_doors.memory.world_model import WorldModel
 
 from .frontier import frontier_scenes
 from .navigation import first_hop
-from .scoring import explore_options, hotspot_score, is_back, tap_candidates, untried
+from .scoring import (
+    explore_options,
+    hotspot_score,
+    is_back,
+    pickup_retry_index,
+    pickup_retry_point,
+    tap_candidates,
+    untried,
+)
 from .spatial import remember
 from .unproductive import leave_target
 
@@ -93,6 +104,15 @@ class ExploreSkill(SolverSkill):
         fresh = untried(world, here, self.opts)
         if fresh:
             h = self._best(world, here, fresh)
+            retry = pickup_retry_index(world, here, h, self.opts, float(self.opts["iou_threshold"]))
+            if retry is not None:
+                # A pickup tapped at its centre without effect: tap it again inside its box, off the centre.
+                # The action keeps the target (so memory records the attempt on the object) and carries the point.
+                xy = pickup_retry_point(world.object_box(h.id, here) or tuple(h.bbox), retry, self.opts)
+                return Proposal(
+                    actions=[Action(kind=ActionKind.TAP, target=h.id, xy=xy)],
+                    rationale=f"retry pickup '{h.id}' in {here} at {xy}: the tap at its centre changed nothing",
+                )
             return Proposal(
                 actions=[Action(kind=ActionKind.TAP, target=h.id)],
                 rationale=f"untried hotspot '{h.id}' in {here}",

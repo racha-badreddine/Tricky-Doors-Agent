@@ -1,0 +1,32 @@
+# The key of the 18 Dec phone run (issue #114): a key lies in the fireplace close-up, the agent taps its box
+# centre and nothing happens because the real object is small and sits off-centre. The key's ``hit`` is
+# only the lower right part of its box: a tap at the centre misses, the second off-centre retry
+# (pickup_offsets, +0.25 / +0.25 of the box) hits. Without pickup_retries the key is never found and the
+# exit door stays locked. Landscape 2340x1080 like the phone, with its HUD.
+start: room
+goal_scene: exit
+screen:
+  size: [2340, 1080]
+  inventory: {bbox: [652, 900, 1686, 1080], first_xy: [760, 992], step: 137}
+scenes:
+  room:
+    hotspots:
+      - {id: exit_door, bbox: [1600, 40, 1950, 500], kind: door, label: exit door, requires: key,
+         state: locked, state_after: open, goto: exit}
+      - {id: fireplace, bbox: [1029, 212, 1594, 644], label: stone fireplace, goto: fireplace_closeup}
+      - {id: cabinet, bbox: [10, 409, 522, 784], label: wooden cabinet}
+      - {id: table, bbox: [560, 660, 970, 880], label: table}
+      - {id: menu, bbox: [163, 939, 305, 1070], kind: ui, label: menu}
+      - {id: hint, bbox: [1848, 939, 1989, 1070], kind: ui, label: hint}
+      - {id: currency, bbox: [2126, 0, 2324, 75], kind: ui, label: currency}
+      - {id: plus, bbox: [2251, 4, 2317, 72], kind: ui, label: "+"}
+  fireplace_closeup:
+    hotspots:
+      - {id: poker, bbox: [200, 200, 700, 500], label: iron poker}
+      - {id: ash, bbox: [200, 600, 900, 850], label: pile of ash}
+      - {id: key, bbox: [1000, 300, 1400, 600], label: key, gives: key, hit: [1250, 480, 1390, 590]}
+      - {id: menu, bbox: [163, 939, 305, 1070], kind: ui, label: menu}
+      - {id: hint, bbox: [1848, 939, 1989, 1070], kind: ui, label: hint}
+      - {id: back, bbox: [2098, 939, 2235, 1070], kind: ui, label: back, goto: room}
+      - {id: currency, bbox: [2126, 0, 2324, 75], kind: ui, label: currency}
+      - {id: plus, bbox: [2251, 4, 2317, 72], kind: ui, label: "+"}
