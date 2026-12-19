@@ -39,6 +39,8 @@ from tricky_doors.contracts.goals import Goal
 from tricky_doors.contracts.skill import Proposal, SkillContext, SolverSkill, Termination
 from tricky_doors.core.registries import SKILLS
 from tricky_doors.exploration.exits import likely_exit
+from tricky_doors.exploration.hud import is_back
+from tricky_doors.exploration.scoring import candidates
 from tricky_doors.exploration.sweep import Cell, is_closeup, sweep_cells, sweep_options, untried_objects
 from tricky_doors.memory.world_model import WorldModel
 
@@ -148,6 +150,12 @@ class SweepSkill(SolverSkill):
         fresh = untried_objects(world, here, self.opts)
         return [h for h in fresh if not likely_exit(world, here, h, self.opts, self._size())]
 
+    def blind(self, world: WorldModel, here: str) -> bool:
+        """Perception gave no object at all on this screen (18 Dec: a room boxed as empty, so the agent waited
+        until the phone locked). The grid then taps it whatever kind of screen it is: in a room the big things
+        (chest, fireplace, door) are hit by a few cells and open their close-ups."""
+        return not [h for h in candidates(world, here, self.opts) if not is_back(h) and h.kind != "ui"]
+
     def _budget_left(self, scene: str) -> bool:
         return len(self.taps.get(scene, [])) < int(self.own["max_taps"])
 
@@ -156,7 +164,7 @@ class SweepSkill(SolverSkill):
         here = world.scene_id
         if not here or world.puzzle_kind or not self._budget_left(here):
             return False
-        if not is_closeup(world, here) or self._blocking_untried(world, here):
+        if not self.blind(world, here) and (not is_closeup(world, here) or self._blocking_untried(world, here)):
             return False                              # rooms: explore; untried non-exits: explore first
         return bool(self.plan(world))
 

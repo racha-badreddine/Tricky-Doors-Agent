@@ -145,3 +145,23 @@ def test_sliding_block_recognized_with_native_scene_semantics_absent(monkeypatch
     with Image.open(BytesIO(frame)) as bitmap:
         observation = p.observe(bitmap, 0)
     assert observation.puzzle_kind == "sliding_block" and observation.puzzle_state is None
+
+
+def test_named_objects_without_boxes_are_grounded_once_more(monkeypatch):
+    """18 Dec phone runs: a room answered with object names and no boxes, so the agent saw nothing to tap."""
+    p = ModelPerceiver(model=next(iter(QWEN3_REVISIONS)), collectible_recovery={"enabled": False})
+    hud(monkeypatch, p.pipeline)
+    prompts = []
+    stub(monkeypatch, p.pipeline, [
+        reply([], foreground_objects=["wooden chest", "stone fireplace"]),
+        reply([box("wooden chest", [600, 450, 900, 800]), box("stone fireplace", [300, 150, 600, 600])]),
+    ])
+    generate = p.pipeline.analyzer.generate
+    def recording(image, prompt, limit, attempt):
+        prompts.append(prompt)
+        return generate(image, prompt, limit, attempt)
+
+    monkeypatch.setattr(p.pipeline.analyzer, "generate", recording)
+    result = p.pipeline.predict(Image.new("RGB", (400, 200)))
+    assert sorted(obj.label for obj in result.world) == ["stone fireplace", "wooden chest"]
+    assert "Localize only visibly matching objects: wooden chest, stone fireplace" in prompts[1]

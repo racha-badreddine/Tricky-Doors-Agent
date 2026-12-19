@@ -135,3 +135,15 @@ def test_a_big_untried_object_does_not_hold_the_sweep_back():
     assert cells and not any(c.bbox[0] >= 705 and c.bbox[2] <= 1618 and c.bbox[1] >= 129 and c.bbox[3] <= 430
                              for c in cells)                 # cells on the chest itself stay explore's
     assert not _skill(exit_threshold=0.9).can_run(w, GOAL)      # not a likely exit: explore taps it first
+
+
+def test_a_blind_room_is_swept():
+    """18 Dec phone run: the room came back with no object at all; the agent waited 28 times until the phone
+    locked. With nothing to tap, the grid taps the room (its big objects open their close-ups)."""
+    room_hud = [h for h in HUD if h.id != "back"]                     # a room overview has no back control
+    w = WorldModel()
+    w.update(observation=Observation(step=0, scene_id="room", hotspots=room_hud))
+    s = _skill()
+    assert s.blind(w, "room") and s.can_run(w, GOAL)
+    w.update(observation=Observation(step=1, scene_id="room", hotspots=[*room_hud, *CLOSEUP]))
+    assert not s.blind(w, "room") and not s.can_run(w, GOAL)          # objects seen: a room is explore's again

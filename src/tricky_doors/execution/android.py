@@ -141,6 +141,12 @@ class AdbDevice:
             return f"screenshot {png_s:.1f} s with -p; raw capture disagrees ({self._raw_failed}), using -p"
         return f"screenshot {raw_s:.1f} s raw (screencap -p: {png_s:.1f} s)"
 
+    def wake(self) -> None:
+        """Screen on and the (swipe) lock screen away. 18 Dec: the phone locked after its 3-minute timeout, the
+        frames showed the lock screen and the run ended on "Inventory strip is not visible"."""
+        self._run(self._adb("shell", "input", "keyevent", "224"))      # KEYCODE_WAKEUP
+        self._run(self._adb("shell", "wm", "dismiss-keyguard"))
+
     def tap(self, x: int, y: int) -> None:
         self._run(self._adb("shell", "input", "tap", str(x), str(y)))
 

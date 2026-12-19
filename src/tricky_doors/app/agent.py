@@ -100,6 +100,15 @@ class Agent:
         return (quick is not None and action.kind == ActionKind.USE_ITEM and not quick.unsettled
                 and quick.game_blocks < self.USE_MIN_GAME_BLOCKS)
 
+    def _wake(self) -> None:
+        """Turn the phone screen on and dismiss a swipe lock screen, if the device can (adb)."""
+        wake = getattr(self.p.device, "wake", None)
+        if callable(wake):
+            try:
+                wake()
+            except Exception:  # noqa: BLE001 (waking is best effort)
+                pass
+
     def _quick_check(self, window: ActionTextWindow | None = None):
         """Fast path (``run.fast_no_change``): two quick screenshots compared with the last perceived one.
 
@@ -199,6 +208,7 @@ class Agent:
                     raise PerceptionGaveUp(f"{retries} failed observations in a row; last: {error}") from e
                 if self.cfg.run.perception_retry_wait_s > 0:
                     time.sleep(self.cfg.run.perception_retry_wait_s)
+                self._wake()                      # a locked phone was the commonest bad frame (18 Dec)
                 continue
             server_s = getattr(self.p.perceiver, "last_seconds", None)
             perception_s = time.monotonic() - t0
@@ -226,6 +236,7 @@ class Agent:
         idle = 0                                  # screens in a row where no skill could act
         self._t0 = time.monotonic()
         episode = uuid4().hex
+        self._wake()
         try:
             world.start_episode()
             obs, observed_size = self._observe(step)
@@ -312,7 +323,12 @@ class Agent:
                         window.origin = t_see
                     recheck = None
                     try:
-                        quick = self._quick_check(window)
+                        # A wait changes nothing on purpose: look again for real (18 Dec: the same empty
+                        # observation was reused 28 times).
+                        if action.kind == ActionKind.WAIT:
+                            self._quick_frame, quick = None, None
+                        else:
+                            quick = self._quick_check(window)
                         if quick is not None and not quick.changed or self._failed_use(action, quick):
                             after = obs.model_copy(update={"step": step})
                             if window is not None:
