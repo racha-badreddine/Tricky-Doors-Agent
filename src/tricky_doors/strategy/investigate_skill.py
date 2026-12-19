@@ -60,7 +60,10 @@ class InvestigateSkill(SolverSkill):
             return ""
         c, _ = best
         where = "here" if c.distance == 0 else f"in {c.scene_id} ({c.distance} room(s) away)"
-        return f"best: {c.item} on {c.target_id} {where} (score {c.score:.2f}: {c.reason})"
+        from tricky_doors.strategy.memory_view import item_name, object_name  # noqa: PLC0415 (no import cycle)
+
+        target = object_name(world, c.scene_id, c.target_id)
+        return f"best: {item_name(world, c.item)} on {target} {where} (score {c.score:.2f}: {c.reason})"
 
     def propose(self, world: WorldModel, goal: Goal) -> Proposal:
         best = self._best(world)

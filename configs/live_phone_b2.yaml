@@ -1,0 +1,42 @@
+# Live phone B2: same as live_phone_b1, but the LLM chooses among the eligible skills.
+extends: default.yaml
+name: live_phone_b2
+device:
+  kind: android
+  options:
+    _replace: true
+    serial: null
+    package: null
+    reset_mode: manual
+    raw_screencap: true
+run: {max_steps: 120, perception_retries: 3, perception_retry_wait_s: 2.0, fast_no_change: true}
+plugins: [tricky_doors.perception.remote]
+perception:
+  kind: remote
+  options:
+    url: https://CHANGE-ME.trycloudflare.com   # set TD_PERCEPTION_URL instead
+    token_env: TD_PERCEPTION_TOKEN
+    timeout: 300
+    reset_on_start: true
+    reconnect_s: 120
+    reconnect_wait_s: 5
+llm:
+  kind: openai_compat
+  call_budget: 200
+  options: {base_url: "http://localhost:11434/v1", model: "qwen2.5:7b-instruct", temperature: 0.0, max_tokens: 300}
+router:
+  kind: llm
+  stuck_skill: leave_screen
+  skill_priority: [solve_puzzle, leave_puzzle, enter_code, plan_dependency, investigate, leave_screen, sweep, explore]
+  options: {prompt: rich, reasoning: true}
+skills:
+  investigate: {level_affinity: false}
+  sweep:
+    sweep_grid: [8, 5]
+    max_taps: 16
+  explore:
+    unproductive_wait_untried: true
+  leave_screen: {cap: 24}
+
+text_feedback:
+  enabled: true

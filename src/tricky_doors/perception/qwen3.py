@@ -134,7 +134,7 @@ class Qwen3Pipeline(PredictionHUD):
             raw = self.analyzer.generate(
                 image.crop(viewport) if viewport else image,
                 FULL_PROMPT + "\nLocalize only visibly matching objects: " + ", ".join(prompts),
-                640, attempt,
+                1536, attempt,
             )
         _, objects, _ = parse_native(raw, geometry)
         return objects
@@ -170,6 +170,13 @@ class Qwen3Pipeline(PredictionHUD):
             scene, objects = self._generate(image, geometry)
         except SceneJSONError:
             scene, objects = self._generate(image, geometry, retry=True)
+        if not objects and scene.foreground_objects:
+            # 18 Dec phone runs: rooms answered with object names but no boxes, the agent saw nothing to tap and
+            # waited until the phone locked. Ask once more for boxes of exactly the objects it named.
+            try:
+                objects = self._ground(image, list(scene.foreground_objects)[:10])
+            except SceneJSONError:
+                objects = []
         focus = _focus(scene, geometry)
         scoped = ScreenGeometry(image.size, focus)
         rejects: list[dict] = []

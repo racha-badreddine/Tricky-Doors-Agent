@@ -114,3 +114,18 @@ def test_a_puzzle_screen_without_solver_is_named():
         Hotspot(id="b", bbox=(600, 150, 1700, 850), label="large puzzle structure"),
     ]))
     assert "puzzle the agent has no solver for" in memory_view.render(w, GOAL)
+
+
+def test_items_are_named_after_the_object_that_gave_them():
+    """18 Dec B2 run: the LLM saw the broom as "item_0837a860835f4c9e9d5c9aceccf6b95d_0003"."""
+    w = WorldModel()
+    broom = Hotspot(id="hotspot_fa01", bbox=(2059, 361, 2213, 949), label="broomstick")
+    w.update(observation=Observation(step=0, scene_id="scene_9f8e7d_0004", hotspots=[broom]))
+    w.update(feedback=Feedback(step=1, action=Action(kind=ActionKind.TAP, target="hotspot_fa01"),
+                               scene_before="scene_9f8e7d_0004", scene_after="scene_9f8e7d_0004", changed=True,
+                               gained_items=["item_0837_0003"]),
+             observation=Observation(step=1, scene_id="scene_9f8e7d_0004", hotspots=[],
+                                     inventory=[InventoryItem(id="item_0837_0003", xy=(751, 993))]))
+    assert memory_view.item_name(w, "item_0837_0003") == "broomstick"
+    assert "inventory: broomstick" in memory_view.render(w, GOAL)
+    assert memory_view.item_name(w, "item_unknown") == "an item"

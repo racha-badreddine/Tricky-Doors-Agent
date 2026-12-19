@@ -106,7 +106,20 @@ class ExploreSkill(SolverSkill):
                 )
         # Nothing new: retry the best (= least tried) safe hotspot (STUCK recovery relies on this).
         safe = tap_candidates(world, here, self.opts)
-        if not safe:
+        if not [h for h in safe if not is_back(h)]:
+            # 18 Dec phone runs: perception returned no object (a sliding board, a room it could not box) and the
+            # agent waited 12-28 times on the same screen until the phone locked. Leave a close-up instead; a room
+            # with nothing on it is the sweep's (blind screen) and the next look's job.
+            back = next((h for h in [*safe, *world.hotspots(here)] if is_back(h)), None)
+            if back is not None:
+                last = next((a for a in reversed(world.state.attempts) if a.scene_id == here), None)
+                if last is not None and last.target == back.id and last.outcome == "no_change":
+                    return Proposal(actions=[Action(kind=ActionKind.BACK)],
+                                    rationale=f"nothing to tap on {here} and '{back.id}' did nothing: back key",
+                                    expected="back to the previous screen")
+                return Proposal(actions=[Action(kind=ActionKind.TAP, target=back.id)],
+                                rationale=f"nothing to tap on {here}: leaving via '{back.id}'",
+                                expected="back to the previous screen")
             return Proposal(actions=[Action(kind=ActionKind.WAIT)], rationale="only blocked ui on screen")
         h = self._best(world, here, safe)
         return Proposal(

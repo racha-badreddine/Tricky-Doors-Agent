@@ -133,3 +133,9 @@ def test_recent_size_expires(monkeypatch):
     assert d.recent_size(30) == (4, 3)
     now[0] += 31
     assert d.recent_size(30) is None
+
+
+def test_wake_turns_the_screen_on_and_dismisses_the_swipe_lock():
+    calls = []
+    AdbDevice(serial="R5", runner=lambda cmd: calls.append(" ".join(cmd)) or b"").wake()
+    assert calls == ["adb -s R5 shell input keyevent 224", "adb -s R5 shell wm dismiss-keyguard"]

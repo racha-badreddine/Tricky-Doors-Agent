@@ -71,6 +71,23 @@ def log_game_message_prompt(world: WorldModel, llm, calls_before: int | None, co
         world.text_prompt_exposures.append({"consumer": consumer, "event_keys": keys})
 
 
+def item_name(world: WorldModel, item_id: str) -> str:
+    """An inventory item in words: the label of the object whose tap gained it (perception gives items hash ids,
+    18 Dec: the LLM saw "item_0837..._0003" for the broom). Falls back to "an item"."""
+    for a in world.state.attempts:
+        if a.outcome == f"gained:{item_id}":
+            label = getattr(a, "label", None) or object_name(world, a.scene_id, a.target)
+            if label and label != "an object":
+                return label
+    return item_id if not item_id.startswith("item_") else "an item"
+
+
+def _inventory(world: WorldModel) -> str:
+    if not world.state.inventory_known:
+        return "hidden"
+    return ", ".join(item_name(world, i) for i in world.inventory) or "empty"
+
+
 def object_name(world: WorldModel, scene_id: str, hotspot_id: str) -> str:
     """A hotspot as words: its label (else kind) as last seen; hash ids are never shown."""
     rec = world.state.scenes.get(scene_id)
@@ -157,7 +174,7 @@ def render(world: WorldModel, goal: Goal, max_chars: int = 1500) -> str:
         f"This screen: {describe_scene(world, here)}",
         f"Rooms seen: {rooms}; other rooms with untried objects: "
         f"{len([s for s in frontier_scenes(world, opts) if s != here])}; "
-        f"inventory: {(', '.join(world.inventory) or 'empty') if world.state.inventory_known else 'hidden'}",
+        f"inventory: {_inventory(world)}",
         f"Untried here ({len(fresh)}): " + (", ".join(names) + more if names else "none"),
     ]
     dead = no_effect(world, here)
