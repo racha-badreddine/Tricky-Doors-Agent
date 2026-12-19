@@ -13,8 +13,8 @@ from tricky_doors.sim.bench import scenario_names
 def _run(cfg_path, scenario: str, unknown_kinds: bool = False, id_noise: float = 0.0, **explore):
     over = {"device": {"kind": "sim", "options": {"scenario": scenario}},
             "perception": {"kind": "sim", "options": {"unknown_kinds": unknown_kinds, "id_noise": id_noise}}}
-    if explore:
-        over["skills"] = {"explore": explore}
+    # These tests are about the unproductive rule (#87); breadth first (#114) has its own tests.
+    over["skills"] = {"explore": {"room_breadth_first": False, **explore}}
     cfg = load_config(cfg_path(), over)
     parts = build(cfg)
     return Agent(cfg, parts, None).run(), parts

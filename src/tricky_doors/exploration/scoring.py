@@ -46,6 +46,13 @@ DEFAULTS: dict[str, Any] = {
     # The same small boxes also lose the "item" kind prior (perception labelled barrel rivets kind=item)
     # and get this small penalty instead; other kinds keep their prior.
     "tiny_box_penalty": 0.2,
+    # Breadth first (issue #114): a close-up entered from a room and visited for the first time is left after
+    # ``breadth_closeup_taps`` taps while the room still has objects never tapped (see breadth.py).
+    "room_breadth_first": True,
+    # "depth": no tap limit in a close-up entered from the room, but a close-up entered from another one is left
+    # at once; "taps": every first-visit close-up is left after ``breadth_closeup_taps`` taps.
+    "breadth_mode": "depth",
+    "breadth_closeup_taps": 3,
     # A tap on something that can be picked up that changed nothing may have missed it: the box is loose and
     # the object sits off its centre (18 Dec: a key in a fireplace close-up). The tap is repeated at up to
     # ``pickup_retries`` other points, each (dx, dy) as a share of the box's width and height from its centre.

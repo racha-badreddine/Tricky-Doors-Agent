@@ -54,6 +54,9 @@ skills:                      # only listed skills are enabled; options go to the
     exit_dominant_min_share: 0.04
     exit_words: [door, gate, hatch, portal, stairs, ladder, lock, padlock, keyhole, keypad, board,
                  chessboard, puzzle, panel, mechanism]
+    room_breadth_first: true   # visit every close-up of a room once before going deep (breadth.py)
+    breadth_mode: depth        # depth: go back from a second-level close-up; taps: limit every first visit
+    breadth_closeup_taps: 3    # (mode taps) taps allowed in a close-up's first visit while the room has untried objects
     pickup_retries: 2          # a no-change tap on a pickup is repeated at this many other points of its box
     pickup_offsets: [[-0.25, -0.25], [0.25, 0.25]]   # (dx, dy) as a share of the box size, from its centre
     unrecognized_puzzle_words: [puzzle, mechanism, board, chessboard, panel]   # exploration/puzzle_screen.py

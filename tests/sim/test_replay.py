@@ -30,9 +30,14 @@ PERCEPTION = FIXTURES / "colab_perception-20261215-164855"
 #   PERCEPTION 2: the phone tapped that book again; it was tried at step 1
 #   PERCEPTION 5: the phone tapped the second box of an already tried book -> leave rule
 # (B2 7 differed before and now equals the phone again.)
-B2_CHANGED = {3: "back", 6: "small green block", 8: "back", 12: "broom with green cloth", 13: "back"}
+# And since issue #114 (breadth first): the phone walked the chain scene _0002 -> _0003 -> _0004 and never went
+# back to the room; a close-up entered from another close-up is now left ("back") while the room has objects
+# it never tapped: B2 6, 7, 8, 9, 10, 12, 13, 14. (B2 8 and 13 were "back" before for the leave rule.)
+B2_CHANGED = {3: "back", 6: "back", 7: "back", 8: "back", 9: "back", 10: "back", 12: "back", 13: "back",
+              14: "back"}
+# Since #114 (breadth first): PERCEPTION 10, 11: a second-level close-up is left, the room has untried objects.
 PERCEPTION_CHANGED = {1: "book with wolf emblem", 2: "small potion", 5: "back", 6: "back", 7: "back",
-                      9: "wooden barrel"}
+                      9: "wooden barrel", 10: "back", 11: "back"}
 
 
 def _changed(rr) -> dict[int, str]:
@@ -62,7 +67,7 @@ def test_b2_run_differs_from_the_phone_only_where_a_rule_changed(b2_replay):
     assert [s.step for s in rr.steps] == list(range(1, 15))
     assert _changed(rr) == B2_CHANGED and rr.same_count == 14 - len(B2_CHANGED)
     assert all(s.proposal_target == s.phone_target and s.proposal_kind == "tap" for s in rr.steps if s.same)
-    assert "without progress" in rr.steps[12].rationale                      # step 13: the leave rule
+    assert "the room has untried objects" in rr.steps[5].rationale          # step 6: breadth first (#114)
     assert rr.steps[2].phone_label == "blue-tiled floor"                       # step 3: the floor, now dropped
     assert [s.phone_label for s in rr.steps][:3] == ["chest", "wooden barrel", "blue-tiled floor"]
 

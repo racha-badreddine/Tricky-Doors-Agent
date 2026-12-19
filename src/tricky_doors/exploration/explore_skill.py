@@ -28,6 +28,7 @@ from tricky_doors.core.puzzles import puzzle_unsolvable
 from tricky_doors.core.registries import SKILLS
 from tricky_doors.memory.world_model import WorldModel
 
+from .breadth import breadth_leave_target
 from .frontier import frontier_scenes
 from .navigation import first_hop
 from .scoring import (
@@ -100,6 +101,12 @@ class ExploreSkill(SolverSkill):
             n = int(self.opts["unproductive_taps"])
             return Proposal(actions=[Action(kind=ActionKind.TAP, target=back.id)],
                             rationale=f"{n}+ taps in {here} without progress; leaving via '{back.id}'",
+                            expected="back to the previous screen")
+        back = breadth_leave_target(world, self.opts)
+        if back is not None:                   # first visit of a close-up: look at the rest of the room first
+            n = int(self.opts["breadth_closeup_taps"])
+            return Proposal(actions=[Action(kind=ActionKind.TAP, target=back.id)],
+                            rationale=f"{n} taps in the new close-up {here}; the room has untried objects: back",
                             expected="back to the previous screen")
         fresh = untried(world, here, self.opts)
         if fresh:

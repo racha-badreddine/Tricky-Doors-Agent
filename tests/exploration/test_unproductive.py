@@ -91,7 +91,7 @@ def test_leaves_via_back_after_n_taps_without_progress():
 def test_threshold_is_an_option_and_zero_turns_it_off():
     assert leave_target(closeup(3), opts(unproductive_taps=3)).id == "back"
     assert leave_target(closeup(6), opts(unproductive_taps=0)) is None
-    assert ExploreSkill(unproductive_taps=0).propose(closeup(6), GOAL).actions[0].target == "obj6"
+    assert ExploreSkill(unproductive_taps=0, room_breadth_first=False).propose(closeup(6), GOAL).actions[0].target == "obj6"
 
 
 def test_no_back_control_no_back_key():
