@@ -20,6 +20,17 @@ def _walk(world: WorldModel, dst_scene: str) -> Action | None:
     return Action(kind=ActionKind.TAP, target=hop) if hop else None
 
 
+def _still_there(world: WorldModel, scene_id: str, hotspot_id: str) -> bool:
+    """Memory's latest look at ``scene_id`` still lists ``hotspot_id``.
+
+    21 Dec run 001047: a known lock's object came back under another id; the plan walked to its scene, found it
+    "not visible", gave up there, explore walked back, and the plan walked again (steps 43-54, six round trips).
+    A plan step is only proposed for an object the scene still shows; otherwise exploration and investigate
+    (which match objects by place, not id) take over.
+    """
+    return any(h.id == hotspot_id for h in world.hotspots(scene_id))
+
+
 def next_planned_action(world: WorldModel) -> Action | None:
     # Only verified knowledge (KNOWN_TRUE facts) is planned on: memory's planning snapshot.
     plan = world.to_planning_state()
@@ -31,12 +42,12 @@ def next_planned_action(world: WorldModel) -> Action | None:
                 if lock in visible:
                     return Action(kind=ActionKind.USE_ITEM, item=item, target=lock)
                 continue
-            if (a := _walk(world, lock_scene)):
+            if _still_there(world, lock_scene, lock) and (a := _walk(world, lock_scene)):
                 return a
         elif item in plan.sources:
             src_scene, src = plan.sources[item].split("/", 1)
             if src_scene == here and src in visible:
                 return Action(kind=ActionKind.TAP, target=src)
-            if (a := _walk(world, src_scene)):
+            if src_scene != here and _still_there(world, src_scene, src) and (a := _walk(world, src_scene)):
                 return a
     return None
