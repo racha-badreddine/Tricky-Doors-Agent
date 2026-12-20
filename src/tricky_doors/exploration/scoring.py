@@ -17,6 +17,7 @@ from tricky_doors.contracts.facts import FactStatus
 from tricky_doors.contracts.observation import Hotspot
 from tricky_doors.core.puzzles import puzzle_unsolvable
 from tricky_doors.memory.ids import context_sig
+from tricky_doors.memory.rules import inside
 from tricky_doors.memory.world_model import WorldModel
 
 from .background import BACKGROUND_DEFAULTS, background_ids
@@ -59,6 +60,9 @@ DEFAULTS: dict[str, Any] = {
     # ``pickup_retries`` other points, each (dx, dy) as a share of the box's width and height from its centre.
     "pickup_retries": 2,
     "pickup_offsets": [[-0.25, -0.25], [0.25, 0.25]],
+    # No retry on a box whose centre lies in a box named like this: a "key" drawn in a lock is a keyhole.
+    "pickup_retry_lock_words": ["lock", "locks", "keyhole", "keyholes", "padlock", "padlocks", "keypad"],
+    "pickup_retries_per_visit": 2,      # retry taps in one visit of a scene, all its pickups together
     "pickup_words": [
         "key", "keys", "keycard", "coin", "coins", "note", "notes", "letter", "letters", "paper",
         "map", "maps", "photo", "photos", "tool", "tools", "screwdriver", "hammer", "knife",
@@ -366,16 +370,51 @@ def pickup_retry_index(
     """Which of ``pickup_offsets`` the next retry on ``h`` uses (0 = the first), or None: no retry pending.
 
     Pending: ``h`` gets the pickup bonus, every plain tap on its object (``object_attempts``, so also taps
-    under other ids and memory's tapped places) changed nothing and the game said nothing, and fewer than
-    ``pickup_retries`` retries were made. Bounded, so it cannot keep the agent on a screen.
+    under other ids and memory's tapped places) changed nothing, and fewer than ``pickup_retries`` retries were
+    made. Not when the game answered any action on the object (the tap arrived), not on a lock
+    (``pickup_retry_lock_words``), and at most ``pickup_retries_per_visit`` times per visit of the scene.
+    Bounded, so it cannot keep the agent on a screen.
     """
     retries = int(opts["pickup_retries"])
     if retries <= 0 or not opts["pickup_offsets"] or not pickup_bonus(h, opts):
         return None
-    taps = _taps(world, scene_id, h, threshold, opts)
-    if not taps or len(taps) > retries or any(a.outcome != "no_change" or a.message for a in taps):
+    tried = object_attempts(world, scene_id, h, opts, threshold)
+    taps = [a for a in tried if a.item is None]
+    if not taps or len(taps) > retries or any(a.outcome != "no_change" for a in taps) or any(a.message for a in tried):
+        return None
+    if _on_a_lock(world, scene_id, h, opts) \
+            or _visit_retries(world, scene_id, opts, threshold) >= int(opts["pickup_retries_per_visit"]):
         return None
     return len(taps) - 1
+
+
+def _on_a_lock(world: WorldModel, scene_id: str, h: Hotspot, opts: Mapping[str, Any]) -> bool:
+    """The centre of ``h`` lies in a box named as a lock (``h`` itself included)."""
+    words = opts["pickup_retry_lock_words"]
+    return any(inside(h.center, o.bbox) and has_any_phrase(_name(o), words) for o in [h, *world.hotspots(scene_id)])
+
+
+def _visit_retries(world: WorldModel, scene_id: str, opts: Mapping[str, Any], threshold: float) -> int:
+    """Pickup retry taps in the current visit of ``scene_id`` (0 elsewhere): a plain tap on a pickup at a place
+    where an earlier plain tap changed nothing. Matched by id or box, because ids change between frames."""
+    def is_tap(a: Any) -> bool:
+        return a.scene_id == scene_id and a.item is None and a.target != "-"
+
+    attempts = world.state.attempts
+    n = 0
+    if scene_id != world.scene_id:
+        return 0
+    for i in range(len(attempts) - 1, -1, -1):
+        a = attempts[i]
+        if a.scene_id != scene_id or a.outcome.startswith("moved:"):
+            break
+        if is_tap(a) and has_any_phrase(a.label or a.target, opts["pickup_words"]) and any(
+            is_tap(b) and b.outcome == "no_change"
+            and (b.target == a.target or (a.box and b.box and iou(a.box, b.box) >= threshold))
+            for b in attempts[:i]
+        ):
+            n += 1
+    return n
 
 
 def pickup_retry_point(box: tuple[int, int, int, int], index: int, opts: Mapping[str, Any]) -> tuple[int, int]:
