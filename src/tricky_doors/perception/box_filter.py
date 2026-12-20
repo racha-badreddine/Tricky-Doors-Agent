@@ -61,6 +61,11 @@ def _large_exception(obj: GroundedObject, records: dict, geometry: ScreenGeometr
     grid_panel = grid.get("panel") or {}
     if grid.get("status") == "located" and grid.get("cells") and tuple(grid_panel.get("bbox", ())) == obj.bbox:
         return "located_puzzle_grid"
+    panel = records.get("closeup_panel")
+    if panel and _direct_name(obj) and geometry.contains_bbox(panel):
+        scope = ScreenGeometry(geometry.size, tuple(panel))
+        if scope.contains_bbox(obj.bbox):
+            return "inside_verified_closeup_panel"
     if not _strong_name(obj):
         return None
     key = class_key(obj.label)

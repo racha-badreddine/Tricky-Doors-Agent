@@ -1,62 +1,86 @@
-"""The game's close-up panel: a framed view over the darkened room, found from its bright border.
-
-20 Dec emulator run: in close-ups (cobweb, golden mask, cabinet) the model also boxed the room behind the panel
-("wooden chest", "wooden cabinet", "wooden door"). Tapping those closes the close-up, so exploration left "via
-wooden chest" five times and never tapped the golden mask. The model's own "foreground_region" came and went
-(the retry pass dropped it). The frame does not: a light rim (gray 130-145) between dark sides (about 10-30),
-at the same place in every close-up of that run (x 0.289 and 0.709 of the width, y 0.062 of the height).
-"""
+"""Locate the bright, thin rim of a modal panel over a dimmed room."""
 
 from __future__ import annotations
 
 from typing import Any
 
-LEFT, RIGHT, TOP, BOTTOM = 0.289, 0.709, 0.062, 0.793   # border centre lines, as fractions of the frame
-SEARCH = 0.006          # the border may sit this far (fraction of the frame) from the expected line
-SPAN = (0.15, 0.65)     # part of each side checked (fraction along it), clear of the corners
-MIN_RIM = 100           # mean gray of the rim
-MIN_STEP = 45           # rim brighter than both sides by at least this
+from tricky_doors.core.geometry import PixelBox
 
 
-def _best(profile: Any, centre: int, reach: int, outward: int) -> tuple[int, float, float] | None:
-    """Brightest 3-pixel run near ``centre`` and how much darker the dimmed room is 12 px outside it
-    (``outward`` -1: before it, +1: after it). The inside can be as bright as the rim (a stained-glass window)."""
-    lo, hi = max(12, centre - reach), min(len(profile) - 13, centre + reach)
-    if lo >= hi:
-        return None
-    pos = max(range(lo, hi), key=lambda i: float(profile[i - 1:i + 2].mean()))
-    rim = float(profile[pos - 1:pos + 2].mean())
-    return pos, rim, rim - float(profile[pos + 12 * outward])
-
-
-def closeup_panel(frame: Any) -> tuple[int, int, int, int] | None:
-    """``(x1, y1, x2, y2)`` inside the close-up border, or ``None`` when the view is not a framed close-up."""
+def closeup_panel(frame: Any) -> PixelBox | None:
+    """Return the panel interior in screenshot pixels when the rim is unambiguous."""
     try:
-        import numpy as np  # noqa: PLC0415 (vision extra)
+        import cv2
+        import numpy as np
+        from PIL import Image
 
-        from tricky_doors.execution.frame_diff import _image  # noqa: PLC0415
+        from tricky_doors.execution.frame_diff import _image
     except ImportError:
         return None
-    im = _image(frame)
-    if im is None:
-        return None
-    w, h = im.size
-    gray = np.asarray(im.convert("L"), dtype=np.float32)
-    rows = slice(int(h * SPAN[0]), int(h * SPAN[1]))
-    cols = slice(int(w * (LEFT + 0.1)), int(w * (RIGHT - 0.1)))
-    across, down = gray[rows].mean(axis=0), gray[:, cols].mean(axis=1)
 
-    def rim(profile, centre, size, outward):
-        best = _best(profile, round(centre), max(3, round(SEARCH * size)), outward)
-        return best[0] if best is not None and best[1] >= MIN_RIM and best[2] >= MIN_STEP else None
+    image = _image(frame)
+    if image is None:
+        return None
+    sample = image.convert("L")
+    sample.thumbnail((1200, 900), Image.Resampling.BILINEAR)
+    gray = np.asarray(sample, dtype=np.int16)
+    h, w = gray.shape
+    if min(h, w) < 96:
+        return None
+    offset = max(2, round(h * .012))
+    bright = gray >= 95
 
-    left, right = rim(across, LEFT * w, w, -1), rim(across, RIGHT * w, w, 1)
-    if left is None or right is None:
+    def contrast(axis: int, direction: int):
+        return bright & (gray - np.roll(gray, offset * direction, axis=axis) >= 35)
+
+    def sides(direction: int):
+        mask = contrast(1, direction).astype(np.uint8)
+        mask[:, :offset] = mask[:, -offset:] = 0
+        kernel = np.ones((round(h * .24), 1), dtype=np.uint8)
+        runs = cv2.morphologyEx(mask, cv2.MORPH_OPEN, kernel)
+        _, _, stats, _ = cv2.connectedComponentsWithStats(runs)
+        return [(int(x), int(y), int(x + width), int(y + height))
+                for x, y, width, height, _ in stats[1:] if width <= h * .025 and height >= h * .24]
+
+    above, below = contrast(0, 1), contrast(0, -1)
+    tolerance = max(3, round(h * .026))
+
+    def horizontal_edge(mask, left: int, right: int, expected: int) -> int | None:
+        lo, hi = max(offset, expected - tolerance), min(h - offset, expected + tolerance + 1)
+        if lo >= hi:
+            return None
+        # Ignore the corners, which can be rounded or covered by a tooltip.
+        trim = (right - left) // 12
+        coverage = mask[lo:hi, left + trim:right - trim].mean(axis=1)
+        peak = int(coverage.argmax())
+        return lo + peak if coverage[peak] >= .55 else None
+
+    candidates = []
+    left_sides, right_sides = sides(1), sides(-1)
+    for _, ly, left, lb in left_sides:
+        for right, ry, _, rb in right_sides:
+            width, top, bottom = right - left, min(ly, ry), max(lb, rb)
+            height = bottom - top
+            if not (.18 * w <= width <= .92 * w and .30 * h <= height <= .93 * h):
+                continue
+            if min(lb, rb) - max(ly, ry) < .70 * height:
+                continue
+            upper = horizontal_edge(above, left, right, top)
+            lower = horizontal_edge(below, left, right, bottom)
+            # At most one obscured horizontal edge, and only if both side rims locate it.
+            if upper is None and (lower is None or abs(ly - ry) > tolerance):
+                continue
+            if lower is None and abs(lb - rb) > tolerance:
+                continue
+            candidate = left, upper + 1 if upper is not None else max(ly, ry), right, (
+                lower if lower is not None else min(lb, rb)
+            )
+            if candidates and any(abs(a - b) > offset for a, b in zip(candidates[0], candidate, strict=True)):
+                return None
+            candidates.append(candidate)
+
+    if not candidates:
         return None
-    # A game message over the top border hides it (fixtures: "This item is unlikely to be of any use..."):
-    # the bottom border then counts instead.
-    top, bottom = rim(down, TOP * h, h, -1), rim(down, BOTTOM * h, h, 1)
-    if top is None and bottom is None:
-        return None
-    return (left + 4, (top + 4) if top is not None else round(TOP * h) + 4, right - 4,
-            (bottom - 4) if bottom is not None else round(BOTTOM * h))
+    left, top, right, bottom = candidates[0]
+    return (round(left * image.width / w), round(top * image.height / h),
+            round(right * image.width / w), round(bottom * image.height / h))

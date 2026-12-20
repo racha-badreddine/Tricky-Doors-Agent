@@ -84,8 +84,10 @@ class InspectionResult:
     hud_rejections: tuple[dict, ...] = ()
 
 
-def inspect_target(pipeline: TwoStagePerceiver, image: Image, request: InspectionRequest) -> InspectionResult:
-    """Inspect fresh pixels using resident Grounding DINO. This does not run scene analysis."""
+def inspect_target(
+    pipeline: TwoStagePerceiver, image: Image, request: InspectionRequest, *, foreground_panel: PixelBox | None = None,
+) -> InspectionResult:
+    """Inspect fresh pixels with the resident grounder, without scene analysis."""
     frame = request.frame
     geometry = frame.geometry
     if image.size != geometry.size:
@@ -101,6 +103,16 @@ def inspect_target(pipeline: TwoStagePerceiver, image: Image, request: Inspectio
     scope = ScreenGeometry(image.size, request.search_region or geometry.viewport)
     if request.current_bbox is not None and not scope.contains_bbox(request.current_bbox):
         return InspectionResult("invalid_request", ("current_box_outside_search_region",))
+    search_area = scope.bounds
+    frame = replace(frame, foreground_panel=foreground_panel)
+    if foreground_panel is not None:
+        x1, y1, x2, y2 = search_area
+        a, b, c, d = foreground_panel
+        search_area = max(x1, a), max(y1, b), min(x2, c), min(y2, d)
+        if not scope.contains_bbox(search_area) or (
+            request.current_bbox is not None and not frame.allows_world_box(request.current_bbox)
+        ):
+            return InspectionResult("not_found", ("outside_closeup_panel",))
     if image.mode != "RGB":
         image = image.convert("RGB")
     hud_rejections: list[dict] = []
@@ -136,7 +148,7 @@ def inspect_target(pipeline: TwoStagePerceiver, image: Image, request: Inspectio
     historical = []
     for row in compatible:
         box = geometry.denormalize_bbox(row.frame.geometry.normalize_bbox(row.bbox))
-        if scope.contains_bbox(box):
+        if scope.contains_bbox(box) and frame.allows_world_box(box):
             historical.append((row, box))
     if len({row.frame.step for row, _ in historical}) != len(historical):
         return InspectionResult("invalid_request", ("duplicate_history_step",), hud_rejections=tuple(hud_rejections))
@@ -177,13 +189,14 @@ def inspect_target(pipeline: TwoStagePerceiver, image: Image, request: Inspectio
         world = _masked_world(image, masks)
     clear_of_hud = pipeline._world_clearance(image.size, masks, hud_rejections, "inspection_grounding")
     frame = replace(frame, excluded_regions=tuple(masks))
-    neighbors = tuple(replace(row, frame=frame) for row in request.neighbors)
+    neighbors = tuple(replace(row, frame=frame) for row in request.neighbors
+                      if row.kind == "ui" or frame.allows_world_box(row.bbox))
     regions: list[tuple[PixelBox, SearchSource, int | None]] = []
     if request.current_bbox is not None:
         regions.append((request.current_bbox, "current_box", None))
     regions.extend((box, "history", row.frame.step) for row, box in historical)
     if not regions:
-        regions.append((scope.bounds, "scene_area", None))
+        regions.append((search_area, "scene_area", None))
     anchor = regions[0][0]
     attempts: list[InspectionAttempt] = []
     detections: list[GroundedObject] = []
@@ -203,6 +216,7 @@ def inspect_target(pipeline: TwoStagePerceiver, image: Image, request: Inspectio
             for found in pipeline._ground(world, prompts, None if whole else box, suppress=False):
                 decoded = found.model_label or found.proposed_label or found.label
                 if (scope.contains_point(found.tap_point) and geometry.contains_bbox(found.bbox)
+                        and frame.allows_world_point(found.tap_point)
                         and (local.contains_point(found.tap_point) or _iou(found.bbox, box) >= 0.35)
                         and clear_of_hud(found) and _non_hud_label(found)
                         and (hint is None or label_status(prompts[0], decoded, prompts) == "supported")):

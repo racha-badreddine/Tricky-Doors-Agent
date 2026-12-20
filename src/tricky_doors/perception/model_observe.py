@@ -18,6 +18,7 @@ from tricky_doors.core.geometry import PixelBox, ScreenGeometry
 from tricky_doors.core.registries import PERCEIVERS
 
 from .box_filter import BoxFilterConfig, filter_world
+from .closeup_panel import closeup_panel
 from .collectibles import (
     CONFIRMED_COLLECTIBLE_PROVENANCE,
     NATIVE_COLLECTIBLE_PROVENANCE,
@@ -81,7 +82,7 @@ class _InferredFrame:
         if delta > _MAX_NOISE_PER_CHANNEL:
             return False, "pixels_changed"
         records = self.prediction.records
-        if (not allow_near or self.puzzle_kind is not None or records["view_type"] != "room"
+        if (not allow_near or self.puzzle_kind is not None or records["view_type"] != "room" or records.get("closeup_panel")
                 or records["puzzle"]["type_evidence"] or records["puzzle_hints"]
                 or records["grid_geometry"]["status"] != "not_requested"
                 or records.get("collectible_recovery", {}).get("accepted")):
@@ -308,6 +309,7 @@ class ModelPerceiver:
             return InspectionResult("invalid_request", ("unreadable_screenshot",))
         if isinstance(self.pipeline, Qwen3Pipeline):
             request = replace(request, budget=replace(request.budget, max_calls=min(1, request.budget.max_calls)))
+            return inspect_target(self.pipeline, image, request, foreground_panel=closeup_panel(image))
         return inspect_target(self.pipeline, image, request)
 
     def _gpu_snapshot(self, *, reset=False):
@@ -449,6 +451,9 @@ class ModelPerceiver:
         elif cached is not None:
             with self.stage("prediction_reuse"):
                 reusable, reason = cached.compare(image, scene_id, allow_near)
+                if reusable and reason == "minor_noise" and isinstance(self.pipeline, Qwen3Pipeline):
+                    if closeup_panel(image) is not None:
+                        reusable, reason = False, "closeup_panel_present"
                 if reusable:
                     options = {"rejections": cache_hud_rejections} if self.pipeline.hud_filter.enabled else {}
                     refreshed = self.pipeline.refresh_hud(image, cached.prediction, **options)
@@ -642,7 +647,8 @@ class ModelPerceiver:
         )))
         session_step = step if history.session_step is None else history.session_step
         hud_overlap = prediction.records.get("hud_filter", {}).get("overlap_fraction")
-        frame = HotspotFrame(history.context, geometry, session_step, excluded, hud_overlap)
+        frame = HotspotFrame(history.context, geometry, session_step, excluded, hud_overlap,
+                             foreground_panel=prediction.records.get("closeup_panel"))
         samples = [
             HotspotSample(frame, hotspot.bbox, hotspot.kind, hotspot.label, source, score)
             for hotspot, source, score in detections

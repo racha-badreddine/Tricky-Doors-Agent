@@ -1,0 +1,696 @@
+{
+  "observations": {
+    "obs_0022": {
+      "source_frame_sha256": "ea5a3edb6e83733698d037ddda1da2163e63e5dc19e95125b56c27b7e3160d96",
+      "step": 30,
+      "recorded_attempts": [
+        {
+          "stage": "full",
+          "raw_response": "{\n  \"actionable_boxes\": [\n    {\n      \"label\": \"Broomstick\",\n      \"collectible\": true,\n      \"bbox_2d\": [297, 835, 349, 949]\n    }\n  ],\n  \"view_type\": \"close_up\",\n  \"foreground_region\": [288, 63, 712, 792],\n  \"puzzle_hints\": [\n    \"Golden mask with red eye\",\n    \"Hidden object in wooden frame\"\n  ],\n  \"scene_description\": \"Close-up of ornate golden mask\"\n}",
+          "output_tokens": 132
+        },
+        {
+          "stage": "retry",
+          "raw_response": "{\n  \"actionable_boxes\": [\n    {\n      \"label\": \"Broomstick\",\n      \"collectible\": true,\n      \"bbox_2d\": [297, 835, 348, 948]\n    },\n    {\n      \"label\": \"Wooden chest\",\n      \"collectible\": true,\n      \"bbox_2d\": [720, 492, 927, 820]\n    },\n    {\n      \"label\": \"Golden mask\",\n      \"collectible\": true,\n      \"bbox_2d\": [307, 67, 700, 717]\n    }\n  ],\n  \"view_type\": \"room\",\n  \"scene_description\": \"Dark, cluttered room with mystical objects\"\n}",
+          "output_tokens": 174
+        }
+      ],
+      "world_hotspots": [
+        {
+          "id": "hotspot_8683fd3a6a8d8d09574e93ee",
+          "bbox": [
+            1684,
+            531,
+            2170,
+            886
+          ],
+          "kind": "item",
+          "label": "wooden chest",
+          "state": null
+        },
+        {
+          "id": "hotspot_a8475f0bfa911888a5fcc4a2",
+          "bbox": [
+            718,
+            72,
+            1638,
+            775
+          ],
+          "kind": "item",
+          "label": "golden mask",
+          "state": null
+        }
+      ],
+      "inventory": [
+        {
+          "id": "item_e11ab69c744949eca0f3f5097b23d204_0003",
+          "xy": [
+            751,
+            993
+          ],
+          "label": "broom with handle"
+        }
+      ],
+      "puzzle_kind": null
+    },
+    "obs_0023": {
+      "source_frame_sha256": "02e688e17af44f227e42345eccffb432a31bd945dc9177c718258506c299a186",
+      "step": 31,
+      "recorded_attempts": [
+        {
+          "stage": "full",
+          "raw_response": "{\n  \"actionable_boxes\": [\n    {\n      \"label\": \"Broomstick\",\n      \"collectible\": true,\n      \"bbox_2d\": [297, 835, 349, 948]\n    },\n    {\n      \"label\": \"Chest\",\n      \"collectible\": true,\n      \"bbox_2d\": [720, 492, 925, 820]\n    },\n    {\n      \"label\": \"Cabinet\",\n      \"collectible\": false,\n      \"bbox_2d\": [0, 0, 220, 720]\n    },\n    {\n      \"label\": \"Table\",\n      \"collectible\": false,\n      \"bbox_2d\": [208, 335, 412, 600]\n    },\n    {\n      \"label\": \"Fireplace\",\n      \"collectible\": false,\n      \"bbox_2d\": [460, 207, 675, 588]\n    },\n    {\n      \"label\": \"Sack\",\n      \"collectible\": true,\n      \"bbox_2d\": [905, 588, 992, 857]\n    },\n    {\n      \"label\": \"Mask\",\n      \"collectible\": true,\n      \"bbox_2d\": [840, 117, 909, 367]\n    },\n    {\n      \"label\": \"Scales\",\n      \"collectible\": false,\n      \"bbox_2d\": [33, 207, 143, 357]\n    },\n    {\n      \"label\": \"Jar\",\n      \"collectible\": true,\n      \"bbox_2d\": [703, 455, 732, 588]\n    },\n    {\n      \"label\": \"Jar\",\n      \"collectible\": true,\n      \"bbox_2d\": [732, 455, 757, 588]\n    },\n    {\n      \"label\": \"Jar\",\n      \"collectible\": true,\n      \"bbox_2d\": [680, 320, 715, 377]\n    },\n    {\n      \"label\": \"Jar\",\n      \"collectible\": true,\n      \"bbox_2d\": [740, 263, 757, 377]\n    },\n    {\n      \"label\": \"Jar\",\n      \"collectible\": true,\n      \"bbox_2d\": [715, 263, 740, 377]\n    },\n    {\n      \"label\": \"Jar\",\n      \"collectible\": true,\n      \"bbox_2d\": [342, 278, 360, 357]\n    }\n  ],\n  \"view_type\": \"room\",\n  \"scene_description\": \"Wooden room with fireplace and broomstick\"\n}",
+          "output_tokens": 668
+        }
+      ],
+      "world_hotspots": [
+        {
+          "id": "hotspot_af2b3e419d33d2665b546495",
+          "bbox": [
+            1684,
+            531,
+            2165,
+            886
+          ],
+          "kind": "item",
+          "label": "chest",
+          "state": null
+        },
+        {
+          "id": "hotspot_0492fa6e228b987ff08be7a0",
+          "bbox": [
+            2117,
+            635,
+            2322,
+            926
+          ],
+          "kind": "item",
+          "label": "sack",
+          "state": null
+        },
+        {
+          "id": "hotspot_45bbc03de2827f584b246a05",
+          "bbox": [
+            1965,
+            126,
+            2128,
+            397
+          ],
+          "kind": "item",
+          "label": "mask",
+          "state": null
+        },
+        {
+          "id": "hotspot_80b97f28b1f49534525b2cb3",
+          "bbox": [
+            1645,
+            491,
+            1713,
+            636
+          ],
+          "kind": "item",
+          "label": "jar",
+          "state": null
+        },
+        {
+          "id": "hotspot_34091b129a8e7103a1a8db36",
+          "bbox": [
+            1712,
+            491,
+            1772,
+            636
+          ],
+          "kind": "item",
+          "label": "jar",
+          "state": null
+        },
+        {
+          "id": "hotspot_8c6513d6287ecd01e5418da1",
+          "bbox": [
+            1591,
+            345,
+            1674,
+            408
+          ],
+          "kind": "item",
+          "label": "jar",
+          "state": null
+        },
+        {
+          "id": "hotspot_49fcd4df49452266c7a3e874",
+          "bbox": [
+            1731,
+            284,
+            1772,
+            408
+          ],
+          "kind": "item",
+          "label": "jar",
+          "state": null
+        },
+        {
+          "id": "hotspot_fc13318e0b68f8ca2789a5c8",
+          "bbox": [
+            1673,
+            284,
+            1732,
+            408
+          ],
+          "kind": "item",
+          "label": "jar",
+          "state": null
+        },
+        {
+          "id": "hotspot_11cd2c29110b6aa47d3ddb59",
+          "bbox": [
+            800,
+            300,
+            843,
+            386
+          ],
+          "kind": "item",
+          "label": "jar",
+          "state": null
+        },
+        {
+          "id": "hotspot_01bb0b490ee0b53637e52bdd",
+          "bbox": [
+            0,
+            0,
+            515,
+            778
+          ],
+          "kind": "container",
+          "label": "cabinet",
+          "state": null
+        },
+        {
+          "id": "hotspot_e89f0d297c20cf01e3cefe5a",
+          "bbox": [
+            486,
+            361,
+            965,
+            648
+          ],
+          "kind": "unknown",
+          "label": "table",
+          "state": null
+        },
+        {
+          "id": "hotspot_34a0e3f614691ab6eefc8465",
+          "bbox": [
+            1076,
+            223,
+            1580,
+            636
+          ],
+          "kind": "unknown",
+          "label": "fireplace",
+          "state": null
+        },
+        {
+          "id": "hotspot_fb86e6c775d13496d2df7527",
+          "bbox": [
+            77,
+            223,
+            335,
+            386
+          ],
+          "kind": "unknown",
+          "label": "scales",
+          "state": null
+        }
+      ],
+      "inventory": [
+        {
+          "id": "item_e11ab69c744949eca0f3f5097b23d204_0003",
+          "xy": [
+            751,
+            993
+          ],
+          "label": "broom with handle"
+        }
+      ],
+      "puzzle_kind": null
+    },
+    "obs_0047": {
+      "source_frame_sha256": "9565bf362b48e0af9c1b12ca2778fec96f083c40843c26f54f76b3e8d202cb83",
+      "step": 59,
+      "recorded_attempts": [
+        {
+          "stage": "full",
+          "raw_response": "{\n  \"actionable_boxes\": [],\n  \"view_type\": \"room\",\n  \"scene_description\": \"Dusty room with cobwebs and wooden furniture\"\n}",
+          "output_tokens": 34
+        },
+        {
+          "stage": "retry",
+          "raw_response": "{\n  \"actionable_boxes\": [\n    {\n      \"label\": \"spider web\",\n      \"collectible\": false,\n      \"bbox_2d\": [288, 63, 712, 792]\n    },\n    {\n      \"label\": \"wooden chest\",\n      \"collectible\": false,\n      \"bbox_2d\": [718, 492, 927, 822]\n    },\n    {\n      \"label\": \"wooden cabinet\",\n      \"collectible\": false,\n      \"bbox_2d\": [0, 0, 220, 717]\n    },\n    {\n      \"label\": \"wooden shelf\",\n      \"collectible\": false,\n      \"bbox_2d\": [0, 0, 220, 397]\n    },\n    {\n      \"label\": \"wooden table\",\n      \"collectible\": false,\n      \"bbox_2d\": [0, 700, 192, 998]\n    },\n    {\n      \"label\": \"wooden door\",\n      \"collectible\": false,\n      \"bbox_2d\": [712, 0, 998, 998]\n    }\n  ],\n  \"view_type\": \"room\",\n  \"scene_description\": \"Dusty room with cobwebs and old objects\"\n}",
+          "output_tokens": 305
+        }
+      ],
+      "world_hotspots": [
+        {
+          "id": "hotspot_9d76cfc6c9a9cd7c10878faa",
+          "bbox": [
+            673,
+            68,
+            1667,
+            856
+          ],
+          "kind": "unknown",
+          "label": "spider web",
+          "state": null
+        },
+        {
+          "id": "hotspot_d61c1654880e6fea5cc11800",
+          "bbox": [
+            1680,
+            531,
+            2170,
+            888
+          ],
+          "kind": "unknown",
+          "label": "wooden chest",
+          "state": null
+        },
+        {
+          "id": "hotspot_c86fc15f282e194a33aeae57",
+          "bbox": [
+            0,
+            0,
+            515,
+            775
+          ],
+          "kind": "unknown",
+          "label": "wooden cabinet",
+          "state": null
+        },
+        {
+          "id": "hotspot_62ba180d246bf72fe70cf0e6",
+          "bbox": [
+            0,
+            0,
+            515,
+            429
+          ],
+          "kind": "unknown",
+          "label": "wooden shelf",
+          "state": null
+        },
+        {
+          "id": "hotspot_99ad1975bb9cf2179fd7631a",
+          "bbox": [
+            0,
+            756,
+            450,
+            1078
+          ],
+          "kind": "unknown",
+          "label": "wooden table",
+          "state": null
+        },
+        {
+          "id": "hotspot_e7f4bb3b20509316990b2adc",
+          "bbox": [
+            1666,
+            0,
+            2336,
+            1078
+          ],
+          "kind": "unknown",
+          "label": "wooden door",
+          "state": null
+        }
+      ],
+      "inventory": [
+        {
+          "id": "item_e11ab69c744949eca0f3f5097b23d204_0002",
+          "xy": [
+            751,
+            993
+          ],
+          "label": "broom with bristles"
+        },
+        {
+          "id": "item_e11ab69c744949eca0f3f5097b23d204_0004",
+          "xy": [
+            892,
+            993
+          ],
+          "label": null
+        }
+      ],
+      "puzzle_kind": null
+    },
+    "obs_0048": {
+      "source_frame_sha256": "b401b647738b75e73777226fc1f178cd6b777ead0f1029875550bef6388254f4",
+      "step": 60,
+      "recorded_attempts": [
+        {
+          "stage": "full",
+          "raw_response": "{\n  \"actionable_boxes\": [\n    {\n      \"label\": \"Simple key\",\n      \"collectible\": true,\n      \"bbox_2d\": [300, 870, 345, 967]\n    }\n  ],\n  \"view_type\": \"puzzle\",\n  \"foreground_region\": [288, 60, 712, 792],\n  \"puzzle_hints\": [\n    \"Match key to lock mechanism\",\n    \"Use key to unlock wooden panel\"\n  ],\n  \"scene_description\": \"Wooden panel with keyhole and key\"\n}",
+          "output_tokens": 133
+        },
+        {
+          "stage": "retry",
+          "raw_response": "{\n  \"actionable_boxes\": [\n    {\n      \"label\": \"Simple key\",\n      \"collectible\": true,\n      \"bbox_2d\": [300, 870, 345, 967]\n    },\n    {\n      \"label\": \"Wooden door\",\n      \"collectible\": false,\n      \"bbox_2d\": [288, 63, 712, 792]\n    }\n  ],\n  \"view_type\": \"puzzle\",\n  \"foreground_region\": [288, 63, 712, 792],\n  \"puzzle_hints\": [\n    \"Match key to lock mechanism\",\n    \"Use key to unlock door\"\n  ],\n  \"scene_description\": \"Close-up of wooden door with keyhole\"\n}",
+          "output_tokens": 178
+        }
+      ],
+      "world_hotspots": [
+        {
+          "id": "hotspot_9d76cfc6c9a9cd7c10878faa",
+          "bbox": [
+            673,
+            68,
+            1667,
+            856
+          ],
+          "kind": "unknown",
+          "label": "wooden door",
+          "state": null
+        }
+      ],
+      "inventory": [
+        {
+          "id": "item_e11ab69c744949eca0f3f5097b23d204_0005",
+          "xy": [
+            751,
+            993
+          ],
+          "label": null
+        }
+      ],
+      "puzzle_kind": null
+    },
+    "obs_0054": {
+      "source_frame_sha256": "8cf7d0fda8c0e1a734f70979a30312422b9508748c71ef1bf34b469e3f444e70",
+      "step": 66,
+      "recorded_attempts": [
+        {
+          "stage": "full",
+          "raw_response": "{\n  \"actionable_boxes\": [],\n  \"view_type\": \"puzzle\",\n  \"foreground_region\": [0, 0, 1000, 1000],\n  \"puzzle_hints\": [\n    \"Four vertical glass tubes with swirling patterns\",\n    \"Two horizontal glass tubes below, one green, one blue\"\n  ],\n  \"scene_description\": \"Aquatic puzzle with glass tubes and metal framing\"\n}",
+          "output_tokens": 92
+        },
+        {
+          "stage": "retry",
+          "raw_response": "{\n  \"actionable_boxes\": [],\n  \"view_type\": \"puzzle\",\n  \"puzzle_hints\": [\n    \"Four vertical glass tubes with swirling patterns\",\n    \"Two horizontal glass tubes below, one green, one blue\"\n  ],\n  \"scene_description\": \"Aquatic puzzle with glass tubes and metal framing\"\n}",
+          "output_tokens": 69
+        }
+      ],
+      "world_hotspots": [],
+      "inventory": [
+        {
+          "id": "item_e11ab69c744949eca0f3f5097b23d204_0005",
+          "xy": [
+            751,
+            993
+          ],
+          "label": null
+        },
+        {
+          "id": "item_e11ab69c744949eca0f3f5097b23d204_0006",
+          "xy": [
+            892,
+            993
+          ],
+          "label": null
+        }
+      ],
+      "puzzle_kind": "sliding_block"
+    }
+  },
+  "steps": [
+    {
+      "step": 29,
+      "obs_before": "obs_0020",
+      "obs_after": "obs_0021",
+      "target": {
+        "id": "hotspot_1717a6f9dbc7f295a2becb69",
+        "label": "wooden shelf",
+        "kind": "item",
+        "bbox": [
+          1586,
+          385,
+          1861,
+          474
+        ],
+        "state": null
+      },
+      "sent": [
+        {
+          "tap": [
+            751,
+            993
+          ]
+        },
+        {
+          "tap": [
+            1723,
+            429
+          ]
+        }
+      ],
+      "feedback": {
+        "message": "This item is unlikely to be of any use in this situation.",
+        "changed": true,
+        "gained_items": [
+          "item_e11ab69c744949eca0f3f5097b23d204_0003"
+        ],
+        "lost_items": [
+          "item_e11ab69c744949eca0f3f5097b23d204_0002"
+        ]
+      }
+    },
+    {
+      "step": 30,
+      "obs_before": "obs_0021",
+      "obs_after": "obs_0022",
+      "target": {
+        "id": "hotspot_45bbc03de2827f584b246a05",
+        "label": "mask",
+        "kind": "item",
+        "bbox": [
+          1965,
+          126,
+          2128,
+          397
+        ],
+        "state": null
+      },
+      "sent": [
+        {
+          "tap": [
+            2046,
+            261
+          ]
+        }
+      ],
+      "feedback": {
+        "message": null,
+        "changed": true,
+        "gained_items": [],
+        "lost_items": []
+      }
+    },
+    {
+      "step": 31,
+      "obs_before": "obs_0022",
+      "obs_after": "obs_0023",
+      "target": {
+        "id": "hotspot_8683fd3a6a8d8d09574e93ee",
+        "label": "wooden chest",
+        "kind": "item",
+        "bbox": [
+          1684,
+          531,
+          2170,
+          886
+        ],
+        "state": null
+      },
+      "sent": [
+        {
+          "tap": [
+            1927,
+            708
+          ]
+        }
+      ],
+      "feedback": {
+        "message": null,
+        "changed": true,
+        "gained_items": [],
+        "lost_items": []
+      }
+    },
+    {
+      "step": 32,
+      "obs_before": "obs_0023",
+      "obs_after": "obs_0023",
+      "target": {
+        "id": "hotspot_80b97f28b1f49534525b2cb3",
+        "label": "jar",
+        "kind": "item",
+        "bbox": [
+          1645,
+          491,
+          1713,
+          636
+        ],
+        "state": null
+      },
+      "sent": [
+        {
+          "tap": [
+            1679,
+            563
+          ]
+        }
+      ],
+      "feedback": {
+        "message": "No, this item can't be used here...",
+        "changed": false,
+        "gained_items": [],
+        "lost_items": []
+      }
+    },
+    {
+      "step": 58,
+      "obs_before": "obs_0046",
+      "obs_after": "obs_0046",
+      "target": {
+        "id": "hotspot_ef98dc216178ee0cc643a391",
+        "label": "wooden shelf",
+        "kind": "item",
+        "bbox": [
+          1579,
+          212,
+          1861,
+          300
+        ],
+        "state": null
+      },
+      "sent": [
+        {
+          "tap": [
+            1720,
+            256
+          ]
+        }
+      ],
+      "feedback": {
+        "message": "The owner of this house is thrifty and prudent.",
+        "changed": false,
+        "gained_items": [],
+        "lost_items": []
+      }
+    },
+    {
+      "step": 59,
+      "obs_before": "obs_0046",
+      "obs_after": "obs_0047",
+      "target": {
+        "id": "hotspot_499b7628266592b14888b938",
+        "label": "wooden shelf",
+        "kind": "item",
+        "bbox": [
+          1579,
+          39,
+          1861,
+          127
+        ],
+        "state": null
+      },
+      "sent": [
+        {
+          "tap": [
+            1720,
+            83
+          ]
+        }
+      ],
+      "feedback": {
+        "message": null,
+        "changed": true,
+        "gained_items": [],
+        "lost_items": []
+      }
+    },
+    {
+      "step": 60,
+      "obs_before": "obs_0047",
+      "obs_after": "obs_0048",
+      "target": {
+        "id": "hotspot_9d76cfc6c9a9cd7c10878faa",
+        "label": "spider web",
+        "kind": "unknown",
+        "bbox": [
+          673,
+          68,
+          1667,
+          856
+        ],
+        "state": null
+      },
+      "sent": [
+        {
+          "tap": [
+            751,
+            993
+          ]
+        },
+        {
+          "tap": [
+            1170,
+            462
+          ]
+        }
+      ],
+      "feedback": {
+        "message": null,
+        "changed": true,
+        "gained_items": [
+          "item_e11ab69c744949eca0f3f5097b23d204_0005"
+        ],
+        "lost_items": [
+          "item_e11ab69c744949eca0f3f5097b23d204_0002",
+          "item_e11ab69c744949eca0f3f5097b23d204_0004"
+        ]
+      }
+    },
+    {
+      "step": 61,
+      "obs_before": "obs_0048",
+      "obs_after": "obs_0049",
+      "target": {
+        "id": "hotspot_9d76cfc6c9a9cd7c10878faa",
+        "label": "wooden door",
+        "kind": "unknown",
+        "bbox": [
+          673,
+          68,
+          1667,
+          856
+        ],
+        "state": null
+      },
+      "sent": [
+        {
+          "tap": [
+            1170,
+            462
+          ]
+        }
+      ],
+      "feedback": {
+        "message": null,
+        "changed": true,
+        "gained_items": [
+          "item_e11ab69c744949eca0f3f5097b23d204_0006"
+        ],
+        "lost_items": []
+      }
+    }
+  ]
+}
