@@ -141,3 +141,102 @@ def test_non_pickup_repeats_still_count():
     for step, xy in enumerate([(450, 350), (460, 360), (470, 370)], 1):
         tap_xy(w, step, "poker", xy)
     assert unproductive_taps(w, "closeup", opts) == 3
+
+
+# ---------------------------------------------------------------- locks, replies and the visit cap (issue #139)
+KEYS = [hs(f"k{i}", label="key", bbox=(800 + 200 * i, 250, 900 + 200 * i, 400)) for i in range(4)]
+PLATE = (700, 150, 1600, 750)
+BACK_SPOT = hs("back", kind="ui", label="back", bbox=BACK)
+
+
+def closeup(*extra):
+    w = WorldModel()
+    see(w, "closeup", *KEYS, *extra, BACK_SPOT)
+    return w
+
+
+def centre_tap(w, step, h, **kw):
+    tap_xy(w, step, h.id, h.center, **kw)
+
+
+def pending(w, **over):
+    opts = explore_options(over or None)
+    return [h.id for h in w.hotspots("closeup") if pickup_retry_index(w, "closeup", h, opts) is not None]
+
+
+def test_a_reply_to_an_item_use_also_stops_the_retries():
+    """Any answer about the object proves that taps arrive there, not only one to a plain tap."""
+    w = closeup()
+    centre_tap(w, 1, KEYS[0])
+    assert pending(w) == ["k0"]
+    w.update(feedback=Feedback(step=2, action=Action(kind=ActionKind.USE_ITEM, target="k0", item="rope"),
+                               scene_before="closeup", scene_after="closeup", changed=False,
+                               message="No, this item can't be used here..."))
+    assert pending(w) == []
+
+
+@pytest.mark.parametrize(("label", "retried"), [
+    ("metal lock plate", False), ("four keyholes", False), ("padlock", False), ("keypad", False),
+    ("wooden table", True), ("clock", True), (None, True),
+])
+def test_no_retry_inside_a_box_named_as_a_lock(label, retried):
+    w = closeup(hs("plate", label=label, bbox=PLATE))
+    centre_tap(w, 1, KEYS[0])
+    assert pending(w) == (["k0"] if retried else [])
+    assert pending(w, pickup_retry_lock_words=[]) == ["k0"]
+
+
+def test_a_key_next_to_a_lock_is_still_retried():
+    w = closeup(hs("lock", label="lock", bbox=(100, 500, 300, 700)))
+    centre_tap(w, 1, KEYS[0])
+    assert pending(w) == ["k0"]
+
+
+def test_retries_are_capped_per_visit_over_all_pickups():
+    w = closeup()
+    centre_tap(w, 1, KEYS[0])
+    centre_tap(w, 2, KEYS[1])
+    assert pending(w) == ["k0", "k1"]                                  # first taps are not retries
+    tap_xy(w, 3, "k0", (825, 290))
+    assert pending(w) == ["k0", "k1"]
+    tap_xy(w, 4, "k1", (1025, 290))
+    assert pending(w) == []
+    assert pending(w, pickup_retries_per_visit=3) == ["k0", "k1"]
+
+
+def test_the_cap_counts_again_in_the_next_visit():
+    w = closeup()
+    for step, h in enumerate(KEYS[:2], 1):
+        centre_tap(w, step, h)
+        tap_xy(w, step + 2, h.id, (h.bbox[0] + 25, 290))
+    assert pending(w) == []
+    w.update(feedback=Feedback(step=5, action=Action(kind=ActionKind.TAP, target="back"), scene_before="closeup",
+                               scene_after="room", changed=True))
+    see(w, "room", hs("door"), step=5)
+    w.update(feedback=Feedback(step=6, action=Action(kind=ActionKind.TAP, target="door"), scene_before="room",
+                               scene_after="closeup", changed=True))
+    see(w, "closeup", *KEYS, BACK_SPOT, step=6)
+    assert pending(w) == ["k0", "k1"]
+
+
+def test_retries_under_new_ids_count_for_the_cap():
+    w = closeup()
+    centre_tap(w, 1, KEYS[0])
+    renamed = [h.model_copy(update={"id": f"new_{h.id}"}) for h in KEYS]
+    see(w, "closeup", *renamed, BACK_SPOT, step=1)
+    tap_xy(w, 2, "new_k0", (825, 290))
+    assert pending(w) == ["new_k0"] and pending(w, pickup_retries_per_visit=1) == []
+
+
+def test_a_reply_that_was_already_on_screen_is_no_answer():
+    """Run 190208, steps 28-38: the strip still showed the reply to step 27. Text capture marks it stale, so the
+    attempt has no message, and an event it cannot attribute does not count either."""
+    from tricky_doors.contracts.text_feedback import ActionTextEvent, TextCapture
+    w = closeup()
+    old = "The lock has four keyholes for different keys."
+    centre_tap(w, 1, KEYS[0], message=old)
+    centre_tap(w, 2, KEYS[1], text_events=[ActionTextEvent(
+        episode="e", step=2, action_kind="tap", target_id="k1", scene_before="closeup", scene_after="closeup",
+        capture=TextCapture(text=old, confidence=0.9, bbox=(642, 23, 1728, 66), source="early", offset_s=1.0),
+        attribution="uncertain", reason="pre_action_strip_unverified")])
+    assert pending(w) == ["k1"]                                        # k0 was answered, k1 was not

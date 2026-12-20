@@ -1,0 +1,33 @@
+# Items and decor (issue #139, run 190208, steps 135-153): every item was tried on the pot, the cup and the vase,
+# which had only been tapped without effect. The chest says that it is locked; the key lies behind the curtain.
+# Landscape 2340x1080 like the phone.
+start: room
+goal_scene: exit
+screen:
+  size: [2340, 1080]
+  inventory: {bbox: [652, 900, 1686, 1080], first_xy: [760, 992], step: 137}
+scenes:
+  room:
+    hotspots:
+      - {id: rope, bbox: [100, 700, 220, 800], kind: item, label: rope, gives: rope, once: true}
+      - {id: sponge, bbox: [300, 700, 420, 800], kind: item, label: sponge, gives: sponge, once: true}
+      - {id: bell, bbox: [500, 700, 620, 800], kind: item, label: bell, gives: bell, once: true}
+      - {id: pot, bbox: [100, 200, 300, 400], kind: container, label: metal pot}
+      - {id: cup, bbox: [400, 200, 500, 300], kind: container, label: metal cup}
+      - {id: vase, bbox: [600, 200, 750, 450], kind: container, label: silver vase}
+      - {id: chest, bbox: [900, 400, 1300, 700], kind: container, label: wooden chest, requires: key, goto: exit,
+         reply: It is locked with a key.}
+      - {id: curtain, bbox: [1500, 100, 1900, 700], label: curtain, goto: window_closeup}
+      - {id: menu, bbox: [163, 939, 305, 1070], kind: ui, label: menu}
+      - {id: hint, bbox: [1848, 939, 1989, 1070], kind: ui, label: hint}
+      - {id: currency, bbox: [2126, 0, 2324, 75], kind: ui, label: currency}
+      - {id: plus, bbox: [2251, 4, 2317, 72], kind: ui, label: "+"}
+  window_closeup:
+    hotspots:
+      - {id: sill, bbox: [700, 600, 1500, 800], label: window sill}
+      - {id: key, bbox: [1000, 300, 1100, 400], label: key, gives: key, once: true}
+      - {id: menu, bbox: [163, 939, 305, 1070], kind: ui, label: menu}
+      - {id: hint, bbox: [1848, 939, 1989, 1070], kind: ui, label: hint}
+      - {id: currency, bbox: [2126, 0, 2324, 75], kind: ui, label: currency}
+      - {id: plus, bbox: [2251, 4, 2317, 72], kind: ui, label: "+"}
+      - {id: back, bbox: [2098, 939, 2235, 1070], kind: ui, label: back, goto: room}

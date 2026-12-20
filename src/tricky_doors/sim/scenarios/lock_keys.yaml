@@ -1,0 +1,38 @@
+# Keyholes read as keys (issue #139, run 190208, steps 27-38): perception boxes four "key"s in the close-up of a
+# lock, and explore tapped each of them three times. They are listed before the lock plate, so the plate is on top and
+# takes every tap; it answers. The real key lies in the cabinet. Landscape 2340x1080 like the phone.
+start: room
+goal_scene: exit
+screen:
+  size: [2340, 1080]
+  inventory: {bbox: [652, 900, 1686, 1080], first_xy: [760, 992], step: 137}
+scenes:
+  room:
+    hotspots:
+      - {id: lock_box, bbox: [1500, 100, 1950, 600], label: lock box, goto: lock_closeup}
+      - {id: shelf, bbox: [100, 150, 600, 420], label: wooden shelf, goto: shelf_closeup}
+      - {id: menu, bbox: [163, 939, 305, 1070], kind: ui, label: menu}
+      - {id: hint, bbox: [1848, 939, 1989, 1070], kind: ui, label: hint}
+      - {id: currency, bbox: [2126, 0, 2324, 75], kind: ui, label: currency}
+      - {id: plus, bbox: [2251, 4, 2317, 72], kind: ui, label: "+"}
+  lock_closeup:
+    hotspots:
+      - {id: key_1, bbox: [800, 250, 900, 400], label: key}
+      - {id: key_2, bbox: [1000, 250, 1100, 400], label: key}
+      - {id: key_3, bbox: [1200, 250, 1300, 400], label: key}
+      - {id: key_4, bbox: [1400, 250, 1500, 400], label: key}
+      - {id: plate, bbox: [700, 150, 1600, 750], label: metal lock plate, requires: silver_key, goto: exit,
+         reply: It is locked with a key.}
+      - {id: menu, bbox: [163, 939, 305, 1070], kind: ui, label: menu}
+      - {id: hint, bbox: [1848, 939, 1989, 1070], kind: ui, label: hint}
+      - {id: currency, bbox: [2126, 0, 2324, 75], kind: ui, label: currency}
+      - {id: plus, bbox: [2251, 4, 2317, 72], kind: ui, label: "+"}
+      - {id: back, bbox: [2098, 939, 2235, 1070], kind: ui, label: back, goto: room}
+  shelf_closeup:
+    hotspots:
+      - {id: silver_key, bbox: [900, 400, 1100, 500], label: silver key, gives: silver_key, once: true}
+      - {id: menu, bbox: [163, 939, 305, 1070], kind: ui, label: menu}
+      - {id: hint, bbox: [1848, 939, 1989, 1070], kind: ui, label: hint}
+      - {id: currency, bbox: [2126, 0, 2324, 75], kind: ui, label: currency}
+      - {id: plus, bbox: [2251, 4, 2317, 72], kind: ui, label: "+"}
+      - {id: back, bbox: [2098, 939, 2235, 1070], kind: ui, label: back, goto: room}

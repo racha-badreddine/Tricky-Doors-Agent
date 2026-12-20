@@ -17,6 +17,8 @@ perception boxes are loose and the real object sits off the box centre (a key in
   and re-id'd ids too) and `untried`, `hotspot_score` and `leave_target` honour a pending retry.
 * A tap that changed something or gave a message is not retried. Retries are not counted again by the
   unproductive rule (`unproductive._count`) or the breadth rule.
+* No retry for a box whose centre lies in a box named as a lock (`pickup_retry_lock_words`), and at most
+  `pickup_retries_per_visit` (2) retries in one visit of a scene (#139: four keyholes read as keys took 12 taps).
 * `pickup_retries: 0` turns it off.
 
 ## Breadth first (`room_breadth_first`, default on)

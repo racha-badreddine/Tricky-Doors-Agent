@@ -6,8 +6,9 @@ A hotspot that overlaps an earlier, no longer shown id (IoU >= ``iou_threshold``
 (``spatial``), so unstable perception ids do not make a tried object look new.
 
 When a puzzle is open that ``solve_puzzle`` cannot handle (``core.puzzles.puzzle_unsolvable``, the rule
-Member 4's ``leave_puzzle`` uses), explore leaves it: it taps the back control, else sends the back key,
-and never taps the board. This matters when the router forces explore on STUCK (``router.stuck_skill``).
+Member 4's ``leave_puzzle`` uses), explore leaves it: it first uses an item that fits an object on that screen,
+then taps the back control, else sends the back key, and never taps the board. This matters when the router
+forces explore on STUCK (``router.stuck_skill``).
 
 A pickup (``pickup_bonus``) whose tap changed nothing is tapped again at up to ``pickup_retries`` other points
 inside its box (``pickup_offsets``), with ``xy`` set; the retries are exempt from the leave rule below.
@@ -29,6 +30,7 @@ from tricky_doors.core.registries import SKILLS
 from tricky_doors.memory.world_model import WorldModel
 
 from .breadth import breadth_leave_target
+from .candidates import candidate_pairs
 from .frontier import frontier_scenes
 from .navigation import hop_step
 from .scoring import (
@@ -54,8 +56,25 @@ def unsolvable_open_puzzle(world: WorldModel) -> str | None:
     return kind if puzzle_unsolvable(kind, bool(state and "cell_xy" in state)) else None
 
 
+def fitting_item(world: WorldModel) -> tuple[str, str] | None:
+    """(item, hotspot id) on this screen that fit by name and were not tried in this context, else None."""
+    here = world.scene_id or ""
+    return next(((c.item, c.target_id) for c in candidate_pairs(world, limit=1000)
+                 if c.scene_id == here and c.fits), None)
+
+
 def leave_puzzle_proposal(world: WorldModel, kind: str) -> Proposal:
-    """Use each exit control at most once per encounter."""
+    """Get out of an unsolvable puzzle; first use an item that fits an object on its screen.
+
+    While such a puzzle is open the router offers only ``leave_puzzle`` and ``explore`` (both act through this
+    function), so nobody else could put the ruby into the recess of the chest's board (run 190208).
+    Each exit control is used at most once per encounter.
+    """
+    if pair := fitting_item(world):
+        item, target = pair
+        return Proposal(actions=[Action(kind=ActionKind.USE_ITEM, item=item, target=target)],
+                        rationale=f"'{item}' fits '{target}' on the '{kind}' puzzle screen: use it before leaving",
+                        expected="the puzzle opens or changes")
     attempt = world.state.open_puzzle
     if attempt is None or not attempt.exit_tap_attempted:
         back = next((h for h in world.hotspots() if is_back(h)), None)

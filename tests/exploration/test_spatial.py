@@ -155,7 +155,7 @@ def test_candidates_see_plain_taps_under_old_ids():
     tap(w, 1, "statue", "room")                                      # looks locked
     look(w, "room", hs("hotspot_s", bbox=shifted((60, 200, 340, 500))), step=1, items=["key"])
     (c,) = candidate_pairs(w)
-    assert c.target_id == "hotspot_s" and c.score == 1.0             # pair 1.0 (not 0.3 "never tapped")
+    assert c.target_id == "hotspot_s" and c.score == 0.2             # no evidence (not 0.3 "never tapped")
 
 
 class _WorldWithHistory(WorldModel):

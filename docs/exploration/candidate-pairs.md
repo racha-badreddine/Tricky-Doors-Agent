@@ -26,20 +26,26 @@ cands: list[Candidate] = candidate_pairs(world, limit=10, options=None)   # best
 ## Score
 
 ```
-score = scoring.pair_score(world, scene, item, hotspot)    # 0 / 0.3 never tapped / 1.0 tapped, no effect
+score = scoring.pair_score(world, scene, item, hotspot)    # 0 / 0.3 never tapped / 0.2 or 1.0 tapped, no effect
       + locked_bonus      if hotspot.state == "locked"
       + affinity_bonus    if the item fits the target (affinity table)
       - distance_penalty  * scene hops
 ```
 
+An object tapped without effect scores 1.0 only with evidence that it takes an item (#139): it is reported locked,
+memory holds a locked / needs fact or an unfilled `MultiLock` for it, its name is one of `lock_words`, or the item fits
+it (affinity). Otherwise it scores `pair_no_evidence`. Such a pair is below `min_score`; it is offered last, only for
+an object of the current scene, once nothing is left to explore, and each item at most `pair_tries_without_affinity`
+times.
+
 A pair is dropped when any of these holds:
 
 - `scoring.is_blocked` (menu / hint / shop / currency), a back control, or `kind == "ui"`.
-- `pair_score == 0`: the target was already opened, already gave something, or moved us.
+- `pair_score == 0`: the target was already opened, already gave something, or moved us. Exception: it leads into a puzzle the agent cannot solve and the item fits its name or the word "puzzle" (`puzzle_entrance_fit`); each such item is used there once.
 - `world.pair_retry_allowed(item, hotspot, scene_id=...)` is false.
 - The scene cannot be reached through known transitions.
 - The target is in **another scene** and has neither an affinity nor a `"locked"` state. An unrelated object far away is not worth walking to; exploring the current room comes first.
-- The total is below `min_score`.
+- The total is below `min_score` (except the last resort above).
 
 Ties are sorted by `distance`, then by discovery order, so the ranking is deterministic.
 
@@ -51,7 +57,7 @@ The table is hand-written domain knowledge and comes in two parts. The report li
 
 | Part | Content | Rule for an entry |
 |---|---|---|
-| `GENERIC_AFFINITY` | key → door / lock / keyhole / safe / padlock; match, lighter → fireplace / candle / stove; screwdriver → screw / cover; battery → remote / flashlight; coin → slot | A player would guess the pair without having seen the level. |
+| `GENERIC_AFFINITY` | key → door / lock / keyhole / safe / padlock; match, lighter → fireplace / candle / stove; screwdriver → screw / cover; battery → remote / flashlight; coin → slot; broom, brush → cobweb / web / dust; gem, gemstone, ruby, jewel → socket / slot / recess / chest / puzzle; stone, crystal → socket / slot / recess | A player would guess the pair without having seen the level. |
 | `WORLD01_AFFINITY` | match → grate / firebox; paper, fuse, magnet, rope, chair leg, pry tool, chess piece, chip(s), bottle, gloves | Taken from World 01 fixture names (inventory ids, scene and object names). |
 
 `screwdriver` does not list `panel`, because M1 labels keypads `puzzle panel` and a token match would send the screwdriver to a keypad.
@@ -73,6 +79,9 @@ The code default is `false`, so a call without options uses the generic pairs on
 | `locked_bonus` | 0.5 | |
 | `distance_penalty` | 0.25 | Per hop. |
 | `min_score` | 0.5 | |
+| `lock_words` | lock, door, chest, box, socket ... | Names of things that take an item. |
+| `pair_no_evidence` | 0.2 | |
+| `pair_tries_without_affinity` | 1 | Per item and object. |
 | `infer_back` | true | See below. |
 | `blocked_keywords` | same as explore | |
 

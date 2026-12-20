@@ -25,6 +25,10 @@ Hotspot fields:
   ``shows_text``    text added to this scene's persistent ``texts``
   ``hit``           [x1, y1, x2, y2] inside ``bbox``: the tap only works there (the frame still reports ``bbox``),
                     so a tap at the box centre can miss a small object, like a key in a fireplace
+  ``reply``         what the game says when a tap or a wrong item does nothing here (a hotspot still locked, or one
+                    without any effect); in ``texts`` only until the next tap, like the game's message strip
+  ``on_item``       ``{item: <id>, goto?, gives?, unlock?, reveals?}``: using that item here does this instead of what
+                    a plain tap does (a chest that opens its puzzle, unless the ruby is used on it)
   ``kind``, ``label``, ``once`` are descriptive.
 Hotspots listed later are drawn on top: a tap goes to the last visible hotspot containing it.
 
@@ -64,8 +68,9 @@ _DIGIT_RE = re.compile(r"^d[0-9]$")
 _HOTSPOT_KEYS = {
     "id", "bbox", "kind", "label", "goto", "requires", "locked", "gives", "once",
     "hidden", "reveals", "state", "state_after", "shows_text", "undetected", "hit",
-    "unseen_after_use",
+    "unseen_after_use", "reply", "on_item",
 }
+_HOTSPOT_EFFECTS = ("goto", "gives", "reveals", "shows_text", "state_after")
 _EFFECT_KEYS = {"goto", "gives", "unlock", "reveals"}
 _PUZZLE_KINDS = {"queens", "sliding"}
 _PUZZLE_KEYS = {"kind", "board_bbox", "on_success", "n", "board", "queens", "opaque"}
@@ -270,6 +275,8 @@ def _prepare(spec: dict[str, Any], size: tuple[int, int], inv_box: list[int]) ->
             if unknown:
                 raise ScenarioError(f"{where}: unknown fields {sorted(unknown)}")
             _check_bbox(where, h.get("bbox"), size, inv_box, centre_only=True)
+            if "reply" in h and not (isinstance(h["reply"], str) and h["reply"]):
+                raise ScenarioError(f"{where}: reply must be a non-empty text, got {h['reply']!r}")
             if "hit" in h:
                 hit, box = h["hit"], h["bbox"]
                 if not (_is_box(hit) and box[0] <= hit[0] < hit[2] <= box[2] and box[1] <= hit[1] < hit[3] <= box[3]):
@@ -286,10 +293,10 @@ def _prepare(spec: dict[str, Any], size: tuple[int, int], inv_box: list[int]) ->
             if _ref_key(scene, r) not in known:
                 raise ScenarioError(f"{where}: unknown hotspot ref '{r}'")
 
-    def check_effect(where: str, scene: str, eff: dict[str, Any]) -> None:
+    def check_effect(where: str, scene: str, eff: dict[str, Any], name: str = "on_success") -> None:
         unknown = set(eff) - _EFFECT_KEYS
         if unknown:
-            raise ScenarioError(f"{where}: unknown on_success fields {sorted(unknown)}")
+            raise ScenarioError(f"{where}: unknown {name} fields {sorted(unknown)}")
         if eff.get("goto") and eff["goto"] not in targets:
             raise ScenarioError(f"{where}: goto unknown scene '{eff['goto']}'")
         check_refs(where, scene, _as_list(eff.get("unlock")) + _as_list(eff.get("reveals")))
@@ -299,6 +306,11 @@ def _prepare(spec: dict[str, Any], size: tuple[int, int], inv_box: list[int]) ->
             if h.get("goto") and h["goto"] not in targets:
                 raise ScenarioError(f"{sid}/{h['id']}: goto unknown scene '{h['goto']}'")
             check_refs(f"{sid}/{h['id']}", sid, _as_list(h.get("reveals")))
+            if "on_item" in h:
+                eff = h["on_item"]
+                if not (isinstance(eff, dict) and isinstance(eff.get("item"), str)):
+                    raise ScenarioError(f"{sid}/{h['id']}: on_item needs an item name, got {eff!r}")
+                check_effect(f"{sid}/{h['id']}", sid, {k: v for k, v in eff.items() if k != "item"}, "on_item")
         for part in ("keypad", "puzzle"):
             if sc[part] is not None:
                 check_effect(f"{sid}: {part}", sid, sc[part].get("on_success") or {})
@@ -326,6 +338,7 @@ class SimDevice:
         self.scene: str = self.spec["start"]
         self.inventory: list[str] = []
         self.selected: str | None = None
+        self.reply: str | None = None        # the game's answer to the last tap (gone after the next one)
         self.taken: set[str] = set()
         self.unlocked: set[str] = set()      # opened locks stay open
         self.history: list[str] = [self.scene]
@@ -391,7 +404,7 @@ class SimDevice:
             "inventory": [{"id": it, "xy": self._slot_xy(i)} for i, it in enumerate(self.inventory)],
             "puzzle_kind": puzzle["kind"] if puzzle else None,
             "puzzle_state": self._puzzle_state(puzzle) if puzzle else None,
-            "texts": list(self.texts.get(self.scene, [])),
+            "texts": [*self.texts.get(self.scene, []), *([self.reply] if self.reply else [])],
         }, size=self.screen_size)
 
     def _slot_xy(self, i: int) -> tuple[int, int]:
@@ -403,6 +416,7 @@ class SimDevice:
 
     def tap(self, x: int, y: int) -> None:
         self.taps += 1
+        self.reply = None
         scene = self.scene
         if _in(self.inv["bbox"], x, y):            # inventory strip: nearest slot
             self.tap_log.append((scene, x, y, "inventory"))
@@ -417,14 +431,20 @@ class SimDevice:
             return
         hit = next((h for h in reversed(self._visible(scene)) if _in(h.get("hit", h["bbox"]), x, y)), None)  # on top
         self.tap_log.append((scene, x, y, hit["id"] if hit else None))
-        if hit is not None:
+        on_item = hit.get("on_item") if hit else None
+        if on_item and self.selected == on_item["item"]:
+            self._apply(scene, on_item)
+        elif hit is not None:
             key = f"{scene}/{hit['id']}"
             locked = (hit.get("requires") or hit.get("locked")) and key not in self.unlocked
             if not locked:
                 self._activate(scene, hit)
             elif hit.get("requires") and self.selected == hit["requires"]:
                 self.unlocked.add(key)
+                locked = False
                 self._activate(scene, hit)
+            if locked or not any(hit.get(k) for k in _HOTSPOT_EFFECTS):
+                self.reply = hit.get("reply")
         self.selected = None
 
     # --- effects
@@ -452,7 +472,9 @@ class SimDevice:
 
     def _succeed(self, scene: str, part: dict[str, Any]) -> None:
         self.solved.add(scene)
-        eff = part.get("on_success") or {}
+        self._apply(scene, part.get("on_success") or {})
+
+    def _apply(self, scene: str, eff: dict[str, Any]) -> None:
         if eff.get("gives"):
             self.inventory.append(eff["gives"])
         for ref in _as_list(eff.get("unlock")):

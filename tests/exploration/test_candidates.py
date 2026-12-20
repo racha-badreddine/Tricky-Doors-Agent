@@ -132,8 +132,8 @@ def test_affinity_absent_stays_neutral_here():
     see(w, "room", hs("statue"))
     tap(w, 1, "statue", "room")
     see_inv(w, "room", hs("statue"), items=["key"], step=1)
-    (c,) = candidate_pairs(w)
-    assert c.score == 1.0 and "affinity" not in c.reason
+    (c,) = candidate_pairs(w)                       # no evidence (#139): weak, offered as a last resort
+    assert c.score == 0.2 and "affinity" not in c.reason and "last resort" in c.reason
 
 
 def test_distance_penalty_prefers_near_target():
