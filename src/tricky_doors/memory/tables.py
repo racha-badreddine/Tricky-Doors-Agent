@@ -55,6 +55,8 @@ class Attempt(BaseModel):
                                # was given (None: not a tap / use_item, or no position known)
     label: str | None = None   # the target's label when it was acted on (labels change; this one is history)
     message: str | None = None  # what the game said after the action (Feedback.message, else new screen text)
+    kind: str | None = None    # the target's kind when it was acted on ("item", "ui", ...)
+    kept_item: bool = False    # use_item only: the item was not used up, nothing was gained, we did not move
 
 
 class ProvisionalItem(BaseModel):
@@ -68,6 +70,20 @@ class ProvisionalItem(BaseModel):
     step: int
     scene_id: str
     source: str                # "scene/hotspot" whose action gave it
+
+
+class MultiLock(BaseModel):
+    """A lock the game said takes several keys ("The lock has four keyholes for different keys.").
+
+    Uses that worked at its place count as keys put in; it is not "opened" before ``needed`` of them.
+    """
+
+    scene_id: str
+    subject: str               # "scene/hotspot" the reply was about
+    box: Box | None            # where that object was, to find uses on it under other ids
+    needed: int
+    used: list[str] = Field(default_factory=list)   # items that worked on it this episode, in order
+    step: int = 0
 
 
 class Clue(BaseModel):
@@ -136,6 +152,7 @@ class WorldState(BaseModel):
     item_xy: dict[str, Point] = Field(default_factory=dict)  # item id -> its slot in the latest observation
     item_labels: dict[str, str] = Field(default_factory=dict)  # visual labels from the latest visible inventory
     screen_texts: list[str] = Field(default_factory=list)    # texts of the latest observation
+    multi_locks: list[MultiLock] = Field(default_factory=list)  # locks that take several keys (knowledge)
 
 
 class PlanFact(BaseModel):
@@ -165,6 +182,7 @@ class PlanningState(BaseModel):
     opened: tuple[str, ...]                       # locks already opened this episode
     puzzle_kind: str | None = None
     solved_puzzles: tuple[str, ...] = ()
+    keys_wanted: dict[str, int] = Field(default_factory=dict)   # multi-key lock -> keys still to put in
     # Only with to_planning_state(include_hypotheses=True): unverified facts, each labelled
     # status="hypothesis". Never mixed into locks/sources, which stay KNOWN_TRUE only.
     hypotheses: tuple[PlanFact, ...] = ()

@@ -28,9 +28,10 @@ def see(w: WorldModel, scene: str, *spots: Hotspot, step: int = 0) -> None:
 
 
 def tap(w: WorldModel, step: int, target: str, before: str, after: str | None = None,
-        changed: bool = False, item: str | None = None, gained=()) -> None:
+        changed: bool = False, item: str | None = None, gained=(), lost=()) -> None:
     kind = ActionKind.USE_ITEM if item else ActionKind.TAP
     w.update(feedback=Feedback(
         step=step, action=Action(kind=kind, target=target, item=item), scene_before=before,
         scene_after=after or before, changed=changed or after not in (None, before), gained_items=list(gained),
+        lost_items=list(lost),
     ))

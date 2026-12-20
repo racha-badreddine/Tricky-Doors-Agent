@@ -147,7 +147,7 @@ def test_pixel_diff_no_change_on_reid_objects_feeds_retry_rules_and_no_facts():
 def test_pixel_diff_no_change_on_a_known_unlock_still_raises_a_contradiction():
     w = WorldModel()
     w.update(observation=room(("door",), {"door": SHELF}, inv=("key",)))
-    w.update(feedback=fb(1, "door", item="key", changed=True))
+    w.update(feedback=fb(1, "door", item="key", changed=True, lost=["key"]))
     w.start_episode()
     w.update(observation=room(("door",), {"door": SHELF}, inv=("key",)))
     tap(w, 1, "door", room(("door",), {"door": SHELF}, step=1, inv=("key",)), item="key")
