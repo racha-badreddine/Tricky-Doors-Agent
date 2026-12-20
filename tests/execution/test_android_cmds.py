@@ -139,3 +139,19 @@ def test_wake_turns_the_screen_on_and_dismisses_the_swipe_lock():
     calls = []
     AdbDevice(serial="R5", runner=lambda cmd: calls.append(" ".join(cmd)) or b"").wake()
     assert calls == ["adb -s R5 shell input keyevent 224", "adb -s R5 shell wm dismiss-keyguard"]
+
+
+def test_td_adb_serial_picks_the_emulator(monkeypatch):
+    """docs/emulator.md: phone and emulator both connected."""
+    calls = []
+    monkeypatch.setenv("TD_ADB_SERIAL", "emulator-5554")
+    AdbDevice(runner=lambda cmd: calls.append(" ".join(cmd)) or b"").tap(1, 2)
+    assert calls == ["adb -s emulator-5554 shell input tap 1 2"]
+    monkeypatch.delenv("TD_ADB_SERIAL")
+    assert AdbDevice(serial="R5", runner=lambda cmd: b"").serial == "R5"
+
+
+def test_preflight_capture_times_report_the_frame_size():
+    d = AdbDevice(runner=lambda cmd: _raw() if cmd[-1] == "screencap" else __import__(
+        "tricky_doors.execution.android", fromlist=["raw_to_png"]).raw_to_png(_raw()), raw_screencap=True)
+    assert d.capture_times().endswith("frame 4x3")

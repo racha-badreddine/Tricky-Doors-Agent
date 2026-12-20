@@ -35,3 +35,9 @@ Start with the [architecture](architecture.md); read the rest when you work on t
 | [perception/archive/](perception/archive/) | Superseded baselines and workflows (Florence-2, first Qwen + DINO runs), kept for the report |
 
 Notebooks you run (Colab) live in [`notebooks/`](../notebooks/): the perception server for phone runs and the World 01 experiments.
+
+## Testing without the team phone
+
+- [emulator.md](emulator.md): Android Studio emulator at the phone's 2340 x 1080
+- [remote-llm.md](remote-llm.md): share one laptop's Ollama for B2 (`scripts/share_llm.ps1`, `TD_LLM_URL`)
+- [remote-tester.md](remote-tester.md): full guide for a teammate testing on their own phone

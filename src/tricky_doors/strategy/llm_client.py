@@ -5,6 +5,7 @@ import os
 import re
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from collections.abc import Callable
 from typing import Any
@@ -125,8 +126,15 @@ class OpenAICompatLLM:
         retry_backoff: float = 1.0,
         extra_body: dict[str, Any] | None = None,
         transport: Callable[[str, dict[str, str], dict[str, Any], float], dict[str, Any]] | None = None,
+        url_env: str = "TD_LLM_URL",
         **_: Any,
     ) -> None:
+        # ``TD_LLM_URL`` overrides the config, like TD_PERCEPTION_URL: a teammate can use the Ollama of another
+        # laptop through a tunnel without editing configs (docs/remote-llm.md). "https://x.trycloudflare.com"
+        # alone is completed to the OpenAI-compatible path "/v1".
+        env_url = os.environ.get(url_env, "").strip() if url_env else ""
+        if env_url:
+            base_url = env_url if urllib.parse.urlsplit(env_url).path.strip("/") else env_url.rstrip("/") + "/v1"
         self.base_url = base_url.rstrip("/")
         self.model = model
         self.temperature, self.max_tokens, self.timeout = temperature, max_tokens, timeout
