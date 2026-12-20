@@ -413,10 +413,18 @@ def pair_score(world: WorldModel, scene_id: str, item: str, h: Hotspot) -> float
 
     Hotspots we already tapped without any effect look "locked", so they score highest.
     Hotspots that already did something (gave an item, moved us) score 0.
+    An ``opens_with`` fact blocks the item it names, and every item once that use moved us or gave an item;
+    otherwise the other items stay free for the same target.
     """
     opened = world.fact(f"{scene_id}/{h.id}", "opens_with")
     if opened and opened.status == FactStatus.KNOWN_TRUE:
-        return 0.0                      # known to open with something: don't repeat (a doubted fact does not block)
+        # A fact blocks the item it names. Other items stay free unless the opening moved us or gave an item (a
+        # door or a container that was opened and used): a lock that merely changed may take more keys
+        # (20 Dec: four keyholes for different keys).
+        if opened.value == item or any(
+            a.item == opened.value and a.outcome.startswith(("moved:", "gained:")) for a in world.attempts_on(scene_id, h.id)
+        ):
+            return 0.0                  # (a doubted fact does not block)
     taps = [a for a in world.attempts_on(scene_id, h.id) if a.item is None]
     if not taps:
         return 0.3                      # never tapped: Explore should look at it first
