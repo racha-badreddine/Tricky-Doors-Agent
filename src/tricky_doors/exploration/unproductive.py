@@ -24,7 +24,8 @@ from tricky_doors.memory.world_model import WorldModel
 
 from .hud import is_back
 from .puzzle_screen import unrecognized_puzzle
-from .scoring import is_novel, object_attempts, untried
+from .scoring import is_novel, object_attempts, pickup_retry_index, untried
+from .words import has_any_phrase
 
 
 def _progress(a: Attempt, opts: Mapping[str, Any]) -> bool:
@@ -34,12 +35,22 @@ def _progress(a: Attempt, opts: Mapping[str, Any]) -> bool:
 
 
 def _count(visit: Sequence[Attempt], opts: Mapping[str, Any]) -> int:
-    """Plain taps after the last progress in ``visit`` (attempts of one scene, oldest first)."""
+    """Plain taps after the last progress in ``visit`` (attempts of one scene, oldest first).
+
+    A repeated tap on a pickup already tapped since the last progress (a retry, see ``pickup_retries``)
+    is not counted again: the retries must not use up the budget of other objects.
+    """
     n = 0
+    seen: set[str] = set()
     for a in visit:
         if _progress(a, opts):
             n = 0
+            seen.clear()
         elif a.item is None and a.target != "-":
+            name = a.label or a.target          # ids change between frames under noise, labels do not
+            if name in seen and has_any_phrase(name, opts["pickup_words"]):
+                continue
+            seen.add(name)
             n += 1
     return n
 
@@ -62,6 +73,8 @@ def unproductive_taps(world: WorldModel, scene_id: str, options: Mapping[str, An
 
 def leave_target(world: WorldModel, options: Mapping[str, Any]) -> Hotspot | None:
     """The back control to tap because this screen gives nothing, or None (rule does not apply).
+
+    A pickup tapped without effect keeps the screen until its retries (``pickup_retries``) are used.
 
     On a puzzle screen perception does not recognise (``puzzle_screen``) it does not wait: with no
     detected object left untried it leaves at once, and with some left the grace below does not apply.
@@ -99,9 +112,11 @@ def leave_target(world: WorldModel, options: Mapping[str, Any]) -> Hotspot | Non
         return back                 # no solver for this screen: no exceptions, no grace
     if options["unproductive_wait_untried"] and fresh:
         return None
+    thr = float(options["iou_threshold"])
+    if any(pickup_retry_index(world, here, h, options, thr) is not None for h in fresh):
+        return None                 # a pickup that was tapped without effect still has retries (bounded)
     if taps >= limit + max(0, int(options["unproductive_grace"])):
         return back                 # the exceptions below delayed the exit long enough
-    thr = float(options["iou_threshold"])
     if any(is_novel(world, here, h, thr, options) for h in fresh):
         return None
     never_tapped = [h for h in fresh if not [a for a in object_attempts(world, here, h, options, thr) if a.item is None]]

@@ -21,6 +21,8 @@ Hotspot fields:
   ``reveals``       hotspot refs made visible by a successful tap
   ``state`` / ``state_after``  reported state before / after a successful tap (or an unlock)
   ``shows_text``    text added to this scene's persistent ``texts``
+  ``hit``           [x1, y1, x2, y2] inside ``bbox``: the tap only works there (the frame still reports ``bbox``),
+                    so a tap at the box centre can miss a small object, like a key in a fireplace
   ``kind``, ``label``, ``once`` are descriptive.
 Hotspots listed later are drawn on top: a tap goes to the last visible hotspot containing it.
 
@@ -59,7 +61,7 @@ _DIGITS = [f"d{i}" for i in range(10)]
 _DIGIT_RE = re.compile(r"^d[0-9]$")
 _HOTSPOT_KEYS = {
     "id", "bbox", "kind", "label", "goto", "requires", "locked", "gives", "once",
-    "hidden", "reveals", "state", "state_after", "shows_text", "undetected",
+    "hidden", "reveals", "state", "state_after", "shows_text", "undetected", "hit",
 }
 _EFFECT_KEYS = {"goto", "gives", "unlock", "reveals"}
 _PUZZLE_KINDS = {"queens", "sliding"}
@@ -265,6 +267,10 @@ def _prepare(spec: dict[str, Any], size: tuple[int, int], inv_box: list[int]) ->
             if unknown:
                 raise ScenarioError(f"{where}: unknown fields {sorted(unknown)}")
             _check_bbox(where, h.get("bbox"), size, inv_box, centre_only=True)
+            if "hit" in h:
+                hit, box = h["hit"], h["bbox"]
+                if not (_is_box(hit) and box[0] <= hit[0] < hit[2] <= box[2] and box[1] <= hit[1] < hit[3] <= box[3]):
+                    raise ScenarioError(f"{where}: hit {hit!r} must be 4 ints inside the hotspot bbox {box}")
             if puzzle is not None and not puzzle.get("opaque") and _overlap(h["bbox"], puzzle["board_bbox"]):
                 raise ScenarioError(f"{where}: overlaps the puzzle board_bbox")
         scenes[sid] = {"hotspots": hotspots, "keypad": keypad, "puzzle": puzzle}
@@ -404,7 +410,7 @@ class SimDevice:
             self.tap_log.append((scene, x, y, "board"))
             self.selected = None
             return
-        hit = next((h for h in reversed(self._visible(scene)) if _in(h["bbox"], x, y)), None)  # drawn on top
+        hit = next((h for h in reversed(self._visible(scene)) if _in(h.get("hit", h["bbox"]), x, y)), None)  # on top
         self.tap_log.append((scene, x, y, hit["id"] if hit else None))
         if hit is not None:
             key = f"{scene}/{hit['id']}"

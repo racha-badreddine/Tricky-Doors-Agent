@@ -1,0 +1,64 @@
+# The first 25 actions of the 18 Dec phone run (issue #114): a room whose first object leads into a deep chain
+# of close-ups (table -> paper -> chest) that holds nothing, while the key lies in another close-up of the
+# room (the fireplace). Going deep first walks the whole chain before the room is looked at; the
+# breadth-first rule (room_breadth_first) leaves a new close-up after a few taps, tries the room's other
+# objects, and goes deep only once every object of the room was seen. Landscape 2340x1080 with the phone HUD.
+start: room
+goal_scene: exit
+screen:
+  size: [2340, 1080]
+  inventory: {bbox: [652, 900, 1686, 1080], first_xy: [760, 992], step: 137}
+scenes:
+  room:
+    hotspots:
+      - {id: table, bbox: [560, 660, 970, 880], label: table, goto: table_closeup}
+      - {id: cabinet, bbox: [10, 409, 522, 784], label: wooden cabinet}
+      - {id: fireplace, bbox: [1029, 212, 1594, 644], label: stone fireplace, goto: fireplace_closeup}
+      - {id: rug, bbox: [1100, 700, 1700, 880], label: rug}
+      - {id: exit_door, bbox: [1600, 40, 1950, 500], kind: door, label: exit door, requires: key,
+         state: locked, state_after: open, goto: exit}
+      - {id: menu, bbox: [163, 939, 305, 1070], kind: ui, label: menu}
+      - {id: hint, bbox: [1848, 939, 1989, 1070], kind: ui, label: hint}
+      - {id: currency, bbox: [2126, 0, 2324, 75], kind: ui, label: currency}
+      - {id: plus, bbox: [2251, 4, 2317, 72], kind: ui, label: "+"}
+  table_closeup:
+    hotspots:
+      - {id: paper_pile, bbox: [300, 200, 800, 500], label: pile of sheets, goto: paper_closeup}
+      - {id: mug, bbox: [900, 200, 1200, 450], label: mug}
+      - {id: vase, bbox: [1300, 200, 1600, 500], label: vase}
+      - {id: menu, bbox: [163, 939, 305, 1070], kind: ui, label: menu}
+      - {id: hint, bbox: [1848, 939, 1989, 1070], kind: ui, label: hint}
+      - {id: back, bbox: [2098, 939, 2235, 1070], kind: ui, label: back, goto: room}
+      - {id: currency, bbox: [2126, 0, 2324, 75], kind: ui, label: currency}
+      - {id: plus, bbox: [2251, 4, 2317, 72], kind: ui, label: "+"}
+  paper_closeup:
+    hotspots:
+      - {id: chest_sketch, bbox: [300, 200, 800, 500], label: drawing of a chest, goto: chest_closeup}
+      - {id: stamp, bbox: [900, 200, 1200, 450], label: stamp}
+      - {id: ink, bbox: [1300, 200, 1600, 500], label: ink bottle}
+      - {id: menu, bbox: [163, 939, 305, 1070], kind: ui, label: menu}
+      - {id: hint, bbox: [1848, 939, 1989, 1070], kind: ui, label: hint}
+      - {id: back, bbox: [2098, 939, 2235, 1070], kind: ui, label: back, goto: table_closeup}
+      - {id: currency, bbox: [2126, 0, 2324, 75], kind: ui, label: currency}
+      - {id: plus, bbox: [2251, 4, 2317, 72], kind: ui, label: "+"}
+  chest_closeup:
+    hotspots:
+      - {id: lid, bbox: [300, 200, 800, 500], label: lid}
+      - {id: hinge, bbox: [900, 200, 1200, 450], label: hinge}
+      - {id: lining, bbox: [1300, 200, 1600, 500], label: velvet lining}
+      - {id: corner, bbox: [300, 600, 800, 850], label: corner plate}
+      - {id: menu, bbox: [163, 939, 305, 1070], kind: ui, label: menu}
+      - {id: hint, bbox: [1848, 939, 1989, 1070], kind: ui, label: hint}
+      - {id: back, bbox: [2098, 939, 2235, 1070], kind: ui, label: back, goto: paper_closeup}
+      - {id: currency, bbox: [2126, 0, 2324, 75], kind: ui, label: currency}
+      - {id: plus, bbox: [2251, 4, 2317, 72], kind: ui, label: "+"}
+  fireplace_closeup:
+    hotspots:
+      - {id: poker, bbox: [200, 200, 700, 500], label: iron poker}
+      - {id: ash, bbox: [200, 600, 900, 850], label: pile of ash}
+      - {id: key, bbox: [1000, 300, 1400, 600], label: key, gives: key}
+      - {id: menu, bbox: [163, 939, 305, 1070], kind: ui, label: menu}
+      - {id: hint, bbox: [1848, 939, 1989, 1070], kind: ui, label: hint}
+      - {id: back, bbox: [2098, 939, 2235, 1070], kind: ui, label: back, goto: room}
+      - {id: currency, bbox: [2126, 0, 2324, 75], kind: ui, label: currency}
+      - {id: plus, bbox: [2251, 4, 2317, 72], kind: ui, label: "+"}

@@ -11,7 +11,7 @@ from tricky_doors.sim.bench import run_scenario, scenario_names
 
 # Scenarios the default config cannot solve yet: an undetected key needs the sweep skill (Member 4, #89).
 # Not strict: once the skill is wired into the config, the run solves it and the mark can go.
-NEEDS_SWEEP = {"sweep_closeup"}
+NEEDS_SWEEP = {"sweep_closeup", "blind_screens"}
 SCENARIOS = [
     pytest.param(s, marks=pytest.mark.xfail(reason="needs the sweep skill (Member 4)", strict=False))
     if s in NEEDS_SWEEP else s

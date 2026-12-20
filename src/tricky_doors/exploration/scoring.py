@@ -46,6 +46,18 @@ DEFAULTS: dict[str, Any] = {
     # The same small boxes also lose the "item" kind prior (perception labelled barrel rivets kind=item)
     # and get this small penalty instead; other kinds keep their prior.
     "tiny_box_penalty": 0.2,
+    # Breadth first (issue #114): a close-up entered from a room and visited for the first time is left after
+    # ``breadth_closeup_taps`` taps while the room still has objects never tapped (see breadth.py).
+    "room_breadth_first": True,
+    # "depth": no tap limit in a close-up entered from the room, but a close-up entered from another one is left
+    # at once; "taps": every first-visit close-up is left after ``breadth_closeup_taps`` taps.
+    "breadth_mode": "depth",
+    "breadth_closeup_taps": 3,
+    # A tap on something that can be picked up that changed nothing may have missed it: the box is loose and
+    # the object sits off its centre (18 Dec: a key in a fireplace close-up). The tap is repeated at up to
+    # ``pickup_retries`` other points, each (dx, dy) as a share of the box's width and height from its centre.
+    "pickup_retries": 2,
+    "pickup_offsets": [[-0.25, -0.25], [0.25, 0.25]],
     "pickup_words": [
         "key", "keys", "keycard", "coin", "coins", "note", "notes", "letter", "letters", "paper",
         "map", "maps", "photo", "photos", "tool", "tools", "screwdriver", "hammer", "knife",
@@ -256,7 +268,8 @@ def tap_candidates(world: WorldModel, scene_id: str, opts: Mapping[str, Any]) ->
 
 
 def untried(world: WorldModel, scene_id: str, opts: Mapping[str, Any]) -> list[Hotspot]:
-    """Never tapped, or tapped once with a "changed" result (see ``retry_once``).
+    """Never tapped, tapped once with a "changed" result (see ``retry_once``), or a pickup whose taps
+    changed nothing and still has retries left (see ``pickup_retry_index``).
 
     Taps made under an earlier id of the same object count (``spatial``: box overlap).
     """
@@ -267,6 +280,7 @@ def untried(world: WorldModel, scene_id: str, opts: Mapping[str, Any]) -> list[H
         if revisit is True or (revisit is None and (
             not _taps(world, scene_id, h, thr, opts)
             or (opts["retry_changed_once"] and retry_once(world, scene_id, h, thr, opts))
+            or pickup_retry_index(world, scene_id, h, opts, thr) is not None
         )):
             fresh.append(h)
     return fresh
@@ -329,6 +343,33 @@ def pickup_bonus(h: Hotspot, opts: Mapping[str, Any]) -> float:
     return float(opts["pickup_bonus"]) if has_any_phrase(_name(h), opts["pickup_words"]) else 0.0
 
 
+def pickup_retry_index(
+    world: WorldModel, scene_id: str, h: Hotspot, opts: Mapping[str, Any], threshold: float = DEFAULT_IOU,
+) -> int | None:
+    """Which of ``pickup_offsets`` the next retry on ``h`` uses (0 = the first), or None: no retry pending.
+
+    Pending: ``h`` gets the pickup bonus, every plain tap on its object (``object_attempts``, so also taps
+    under other ids and memory's tapped places) changed nothing and the game said nothing, and fewer than
+    ``pickup_retries`` retries were made. Bounded, so it cannot keep the agent on a screen.
+    """
+    retries = int(opts["pickup_retries"])
+    if retries <= 0 or not opts["pickup_offsets"] or not pickup_bonus(h, opts):
+        return None
+    taps = _taps(world, scene_id, h, threshold, opts)
+    if not taps or len(taps) > retries or any(a.outcome != "no_change" or a.message for a in taps):
+        return None
+    return len(taps) - 1
+
+
+def pickup_retry_point(box: tuple[int, int, int, int], index: int, opts: Mapping[str, Any]) -> tuple[int, int]:
+    """The point of retry ``index`` in ``box``: the centre moved by the offset, kept inside the box."""
+    offsets = opts["pickup_offsets"]
+    dx, dy = offsets[index % len(offsets)]
+    dx, dy = max(-0.45, min(0.45, float(dx))), max(-0.45, min(0.45, float(dy)))
+    w, h = box[2] - box[0], box[3] - box[1]
+    return round((box[0] + box[2]) / 2 + dx * w), round((box[1] + box[3]) / 2 + dy * h)
+
+
 def decor_penalty(h: Hotspot, opts: Mapping[str, Any]) -> float:
     """``decor_penalty`` when the label (else id) holds a decor word as whole tokens, else 0."""
     return float(opts["decor_penalty"]) if has_any_phrase(_name(h), opts["decor_words"]) else 0.0
@@ -358,7 +399,8 @@ def hotspot_score(
     thr = float(opts["iou_threshold"])
     if is_novel(world, sid, h, thr, opts):
         score += float(opts["novelty_bonus"])
-    score -= float(opts["attempt_penalty"]) * len(_taps(world, sid, h, thr, opts))
+    if pickup_retry_index(world, sid, h, opts, thr) is None:     # a pending retry keeps its rank
+        score -= float(opts["attempt_penalty"]) * len(_taps(world, sid, h, thr, opts))
     if leaves_scene(world, sid, h, thr, opts) and any(
         o.id != h.id and not leaves_scene(world, sid, o, thr, opts) for o in untried(world, sid, opts)
     ):

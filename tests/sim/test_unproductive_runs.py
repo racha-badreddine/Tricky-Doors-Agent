@@ -13,15 +13,17 @@ from tricky_doors.sim.bench import scenario_names
 def _run(cfg_path, scenario: str, unknown_kinds: bool = False, id_noise: float = 0.0, **explore):
     over = {"device": {"kind": "sim", "options": {"scenario": scenario}},
             "perception": {"kind": "sim", "options": {"unknown_kinds": unknown_kinds, "id_noise": id_noise}}}
-    if explore:
-        over["skills"] = {"explore": explore}
+    # These tests are about the unproductive rule (#87); breadth first (#114) has its own tests.
+    over["skills"] = {"explore": {"room_breadth_first": False, **explore}}
     cfg = load_config(cfg_path(), over)
     parts = build(cfg)
     return Agent(cfg, parts, None).run(), parts
 
 
 def _taps_in(parts, scene: str) -> int:
-    return sum(a.scene_id == scene and a.item is None and a.target != "-" for a in parts.world.state.attempts)
+    """Taps in ``scene``; the photo's off-centre retries (``pickup_retries``) count as one tap."""
+    taps = [a for a in parts.world.state.attempts if a.scene_id == scene and a.item is None and a.target != "-"]
+    return sum(a.label != "photo" for a in taps) + any(a.label == "photo" for a in taps)
 
 
 @pytest.mark.parametrize("unknown_kinds", [False, True])
@@ -45,8 +47,8 @@ def test_key_in_a_left_closeup_is_still_found(cfg_path, unknown_kinds):
     assert [a.scene_id for a in parts.world.state.attempts if a.outcome == "gained:key"] == ["desk_closeup"]
 
 
-# sweep_closeup needs the sweep skill (not enabled in default.yaml): see tests/integration/test_sim_bench.py.
-OLD = [s for s in scenario_names() if not s.startswith("unproductive") and s != "sweep_closeup"]
+# sweep_closeup and blind_screens need the sweep skill (not in default.yaml): see tests/integration/test_sim_bench.py.
+OLD = [s for s in scenario_names() if not s.startswith("unproductive") and s not in ("sweep_closeup", "blind_screens")]
 
 
 @pytest.mark.parametrize("scenario", OLD)
