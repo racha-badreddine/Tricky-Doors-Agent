@@ -106,3 +106,27 @@ def test_item_replacement_and_movement_compare_visual_ids():
     assert fb.changed and fb.gained_items == ["ruby"] and fb.lost_items == ["key"]
     hidden = after.model_copy(update={"inventory": [], "inventory_known": False})
     assert not build_feedback(1, use, before, hidden).changed
+
+
+def test_an_item_that_stays_in_its_slot_keeps_its_id_unless_it_was_used_up():
+    """Safety net behind perception's selected-icon matcher (18 Dec: _0001 <-> _0002 after every failed use)."""
+    from tricky_doors.contracts.actions import Action, ActionKind
+    from tricky_doors.contracts.observation import InventoryItem, Observation
+    from tricky_doors.execution.verifier import build_feedback, keep_item_ids
+
+    before = Observation(step=1, scene_id="table", inventory=[
+        InventoryItem(id="item_0001", xy=(751, 993), label="doll"), InventoryItem(id="key_0003", xy=(892, 993))])
+    after = Observation(step=2, scene_id="table", inventory=[
+        InventoryItem(id="item_0002", xy=(751, 996)), InventoryItem(id="key_0003", xy=(892, 996))])
+    kept = keep_item_ids(before, after)
+    assert [(i.id, i.label) for i in kept.inventory] == [("item_0001", "doll"), ("key_0003", None)]
+    fb = build_feedback(2, Action(kind=ActionKind.USE_ITEM, item="item_0001", target="bowl"), before, kept)
+    assert fb.gained_items == [] and fb.lost_items == []
+    # Rabia's case: the doll was used up by a use that worked, and the reward lands in its slot.
+    reward = keep_item_ids(before, after, used_up="item_0001")
+    assert [i.id for i in reward.inventory] == ["item_0002", "key_0003"]
+    elsewhere = after.model_copy(update={"inventory": [InventoryItem(id="item_0002", xy=(1200, 993)),
+                                                       InventoryItem(id="key_0003", xy=(892, 993))]})
+    assert [i.id for i in keep_item_ids(before, elsewhere).inventory] == ["item_0002", "key_0003"]
+    hidden = after.model_copy(update={"inventory": [], "inventory_known": False})
+    assert keep_item_ids(before, hidden) is hidden

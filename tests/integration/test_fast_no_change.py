@@ -244,7 +244,8 @@ def test_a_small_world_change_can_be_ignored_only_with_stable_inventory():
     from tricky_doors.contracts.actions import Action, ActionKind
     from tricky_doors.execution.frame_diff import FrameChange
 
-    me = SimpleNamespace(USE_MIN_GAME_BLOCKS=Agent.USE_MIN_GAME_BLOCKS)
+    me = SimpleNamespace(USE_MIN_GAME_BLOCKS=Agent.USE_MIN_GAME_BLOCKS, FAILED_USE_WORDS=Agent.FAILED_USE_WORDS)
+    me._says_failed = lambda window: Agent._says_failed(me, window)
     use = Action(kind=ActionKind.USE_ITEM, item="doll", target="bowl")
     failed = FrameChange(changed=True, game_blocks=6, inventory_blocks=0, animated_blocks=0, game_total=1752,
                          unsettled=False, message_blocks=115)
@@ -288,3 +289,26 @@ def test_use_with_only_inventory_change_perceives_consumption_and_reward(tmp_pat
     assert step["feedback"]["changed"] and step["feedback"]["lost_items"] == ["key"]
     assert step["feedback"]["gained_items"] == reward
     assert looks == [phone.screens["room"], phone.screens["hall"]]
+
+
+def test_a_failed_use_the_game_called_failed_needs_no_perception():
+    """The highlight changes the strip (11-15 blocks); the game's reply says the use failed: no perception."""
+    from types import SimpleNamespace
+
+    from tricky_doors.app.agent import Agent
+    from tricky_doors.contracts.actions import Action, ActionKind
+    from tricky_doors.execution.frame_diff import FrameChange
+
+    me = SimpleNamespace(USE_MIN_GAME_BLOCKS=Agent.USE_MIN_GAME_BLOCKS, FAILED_USE_WORDS=Agent.FAILED_USE_WORDS)
+    me._says_failed = lambda window: Agent._says_failed(me, window)
+    use = Action(kind=ActionKind.USE_ITEM, item="doll", target="bowl")
+    highlight = FrameChange(changed=True, game_blocks=6, inventory_blocks=13, animated_blocks=0, game_total=1752,
+                            unsettled=False, message_blocks=115)
+
+    def said(text):
+        return SimpleNamespace(latest_text=lambda: text)
+
+    assert Agent._failed_use(me, use, highlight, said("No, this item can\u2019t be used here..."))
+    assert Agent._failed_use(me, use, highlight, said("Some other item is needed."))
+    assert not Agent._failed_use(me, use, highlight, said("The lock clicks open."))     # may have used it up
+    assert not Agent._failed_use(me, use, highlight)                                    # no OCR: perceive

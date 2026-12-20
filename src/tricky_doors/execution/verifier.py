@@ -14,6 +14,37 @@ from tricky_doors.contracts.observation import Hotspot, Observation
 from tricky_doors.contracts.text_feedback import ActionTextEvent
 
 MATCH_IOU = 0.5     # a hotspot with a new id overlapping an old one this much is the same object
+SLOT_PX = 24        # an inventory item within this many px of where an item was is in the same slot
+
+
+def keep_item_ids(before: Observation, after: Observation, slot_px: int = SLOT_PX,
+                  used_up: str | None = None) -> Observation:
+    """Safety net behind perception's own matching: an item that stays in its inventory slot keeps its id.
+
+    18 Dec phone run: after every use the used item looked selected and came back under a new id
+    (``_0001`` <-> ``_0002``); each failed use then counted as a new item gained, so the agent never left the
+    table. Perception's selected-icon matcher (inventory_identity) now handles the icons it was tested on; this
+    covers the rest. A never-seen id in the slot of an item that just went away is that item, except for
+    ``used_up``: the item of a use that visibly worked may be gone, and a new id in its slot is a new item.
+    """
+    if not (before.inventory_known and after.inventory_known):
+        return after
+    now = {i.id for i in after.inventory}
+    gone = [i for i in before.inventory if i.id not in now and i.id != used_up]
+    if not gone:
+        return after
+    known = {i.id for i in before.inventory}
+    items, renamed = [], False
+    for item in after.inventory:
+        if item.id not in known:
+            same = next((g for g in gone if abs(g.xy[0] - item.xy[0]) <= slot_px
+                         and abs(g.xy[1] - item.xy[1]) <= slot_px), None)
+            if same is not None:
+                gone.remove(same)
+                item = item.model_copy(update={"id": same.id, "label": item.label or same.label})
+                renamed = True
+        items.append(item)
+    return after.model_copy(update={"inventory": items}) if renamed else after
 
 
 def _iou(a: tuple[int, int, int, int], b: tuple[int, int, int, int]) -> float:
