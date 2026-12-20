@@ -271,3 +271,24 @@ def test_unrelated_truncated_array_is_not_grounded():
     text = '{"foreground_objects":[' + json.dumps(box("key", [250, 300, 300, 400], True))
     with pytest.raises(SceneJSONError, match="truncated_json"):
         parse_native(text, ScreenGeometry((400, 200)))
+
+
+def test_an_empty_room_answer_gets_one_more_look(monkeypatch):
+    """20 Dec emulator run: '"actionable_boxes": []' for a room with a fireplace, a chest and a table."""
+    p = ModelPerceiver(model=next(iter(QWEN3_REVISIONS)), collectible_recovery={"enabled": False})
+    hud(monkeypatch, p.pipeline)
+    prompts = []
+    stub(monkeypatch, p.pipeline, [
+        reply([], scene_description="Dark rustic room with fireplace and treasure chest"),
+        reply([box("treasure chest", [720, 500, 900, 800]), box("stone fireplace", [450, 100, 650, 600])]),
+    ])
+    generate = p.pipeline.analyzer.generate
+
+    def recording(image, prompt, limit, attempt):
+        prompts.append(prompt)
+        return generate(image, prompt, limit, attempt)
+
+    monkeypatch.setattr(p.pipeline.analyzer, "generate", recording)
+    result = p.pipeline.predict(Image.new("RGB", (400, 200)))
+    assert sorted(obj.label for obj in result.world) == ["stone fireplace", "treasure chest"]
+    assert "do not return an empty array" in prompts[1] and len(p.pipeline.attempts) == 2

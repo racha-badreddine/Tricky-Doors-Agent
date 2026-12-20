@@ -191,7 +191,9 @@ class Qwen3Pipeline(PredictionHUD):
         elif hints:
             prompt += "\nInspect visible candidates with these names, and omit anything you cannot see: " + ", ".join(hints)
         if stage == "retry":
-            prompt += "\nPrevious output could not be used. Return only the strongest candidates with complete boxes."
+            prompt += ("\nPrevious output could not be used. Return only the strongest candidates with complete boxes."
+                       "\nA game screen always shows things the player can tap: furniture, containers, doors,"
+                       " devices, loose items. Box each visible one; do not return an empty array.")
         limit = OUTPUT_LIMITS[stage]
         attempt = {"input_bbox": viewport.bounds, "stage": stage,
                    "max_new_tokens": limit, "invoked": False}
@@ -254,7 +256,9 @@ class Qwen3Pipeline(PredictionHUD):
                     world = usable(grounded)
                 except SceneJSONError:
                     pass
-            elif not world and self.attempts[0]["rejections"]:
+            elif not world:
+                # 20 Dec emulator run: the room came back as "actionable_boxes": [] (33 tokens) on every look, a
+                # room with a fireplace, a chest and a table. One more call, told that a screen has things to tap.
                 scene, objects = self._generate(image, geometry, "retry")
                 focus = _focus(scene, geometry)
                 scoped = ScreenGeometry(image.size, focus)
