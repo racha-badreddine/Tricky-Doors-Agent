@@ -26,11 +26,17 @@ cands: list[Candidate] = candidate_pairs(world, limit=10, options=None)   # best
 ## Score
 
 ```
-score = scoring.pair_score(world, scene, item, hotspot)    # 0 / 0.3 never tapped / 1.0 tapped, no effect
+score = scoring.pair_score(world, scene, item, hotspot)    # 0 / 0.3 never tapped / 0.2 or 1.0 tapped, no effect
       + locked_bonus      if hotspot.state == "locked"
       + affinity_bonus    if the item fits the target (affinity table)
       - distance_penalty  * scene hops
 ```
+
+An object tapped without effect scores 1.0 only with evidence that it takes an item (#139): it is reported locked,
+memory holds a locked / needs fact or an unfilled `MultiLock` for it, its name is one of `lock_words`, or the item fits
+it (affinity). Otherwise it scores `pair_no_evidence`. Such a pair is below `min_score`; it is offered last, only for
+an object of the current scene, once nothing is left to explore, and each item at most `pair_tries_without_affinity`
+times.
 
 A pair is dropped when any of these holds:
 
@@ -39,7 +45,7 @@ A pair is dropped when any of these holds:
 - `world.pair_retry_allowed(item, hotspot, scene_id=...)` is false.
 - The scene cannot be reached through known transitions.
 - The target is in **another scene** and has neither an affinity nor a `"locked"` state. An unrelated object far away is not worth walking to; exploring the current room comes first.
-- The total is below `min_score`.
+- The total is below `min_score` (except the last resort above).
 
 Ties are sorted by `distance`, then by discovery order, so the ranking is deterministic.
 
@@ -73,6 +79,9 @@ The code default is `false`, so a call without options uses the generic pairs on
 | `locked_bonus` | 0.5 | |
 | `distance_penalty` | 0.25 | Per hop. |
 | `min_score` | 0.5 | |
+| `lock_words` | lock, door, chest, box, socket ... | Names of things that take an item. |
+| `pair_no_evidence` | 0.2 | |
+| `pair_tries_without_affinity` | 1 | Per item and object. |
 | `infer_back` | true | See below. |
 | `blocked_keywords` | same as explore | |
 

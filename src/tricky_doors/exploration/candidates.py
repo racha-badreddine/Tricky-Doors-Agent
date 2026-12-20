@@ -3,7 +3,7 @@
 ``candidate_pairs`` answers "which inventory item should be tried on which hotspot, and where?".
 M4's ``investigate`` skill consumes the list.
 
-Score = ``scoring.pair_score`` (looks locked) + ``locked_bonus`` (state is "locked")
+Score = ``scoring.pair_score`` (evidence that it takes an item) + ``locked_bonus`` (state is "locked")
         + ``affinity_bonus`` (item name fits the target, see ``affinity_table``)
         - ``distance_penalty`` * scene hops (``frontier.scene_distances``; with ``infer_back`` an
           untried back control is assumed to return to the scene we came from).
@@ -14,73 +14,40 @@ hotspot far away is not worth walking to (exploring the new room comes first).
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
 from tricky_doors.contracts.observation import Hotspot
 from tricky_doors.memory.world_model import WorldModel
 
+from .affinity import (  # noqa: F401 (re-exported: callers import the tables from here)
+    DEFAULT_AFFINITY,
+    GENERIC_AFFINITY,
+    WORLD01_AFFINITY,
+    affinity_match,
+    affinity_table,
+    item_words,
+    merge_affinity,
+)
 from .boxes import BOX_DEFAULTS
 from .duplicates import DUPLICATE_DEFAULTS
-from .frontier import scene_distances
+from .frontier import frontier_scenes, scene_distances
 from .hud import HUD_DEFAULTS
 from .scoring import DEFAULTS as EXPLORE_DEFAULTS
-from .scoring import candidates, is_back, object_attempts, pair_score, same_boxes
+from .scoring import (
+    NEVER_TAPPED,
+    PAIR_DEFAULTS,
+    candidates,
+    explore_options,
+    is_back,
+    object_attempts,
+    pair_score,
+    same_boxes,
+    untried,
+)
 from .spatial import DEFAULT_IOU, same_object_ids
-from .words import has_phrase, tokens
-
-# Item word -> target words. Hand-written domain knowledge; none of these pairs is a verified
-# solution step. Two parts, so the level-specific one can be switched off (option ``level_affinity``).
-
-# Common sense in any escape-room game: a player would guess these without seeing the level.
-GENERIC_AFFINITY: dict[str, list[str]] = {
-    "key": ["door", "lock", "keyhole", "safe", "padlock"],
-    "match": ["fireplace", "candle", "stove"],
-    "lighter": ["candle", "fireplace", "stove"],
-    "screwdriver": ["screw", "cover"],      # not "panel": keypads are labelled "puzzle panel"
-    "battery": ["remote", "flashlight"],
-    "coin": ["slot"],
-    # Also common sense, added after the 18 Dec phone runs (the broom and a gem were picked up, then never tried
-    # where they fit): a broom or brush cleans webs and dust; a gem goes into a socket, slot or recess.
-    "broom": ["cobweb", "web", "dust"],
-    "broomstick": ["cobweb", "web", "dust"],
-    "brush": ["cobweb", "web", "dust"],
-    "gem": ["socket", "slot", "recess"],
-    "jewel": ["socket", "slot", "recess"],
-    "ruby": ["socket", "slot", "recess"],
-    "crystal": ["socket", "slot", "recess"],
-}
-
-# Guessed from World 01 label fixtures (inventory ids, scene and object names) only.
-WORLD01_AFFINITY: dict[str, list[str]] = {
-    "match": ["grate", "firebox"],
-    "paper": ["fireplace", "grate", "firebox"],
-    "fuse": ["fuse panel", "fuse", "wiring", "socket"],
-    "magnet": ["aquarium", "tank"],
-    "rope": ["aquarium", "tank", "picture", "magnet"],
-    "chair leg": ["fireplace", "grate"],
-    "pry tool": ["window", "lid", "cover", "grate", "recess"],
-    "chess piece": ["chessboard", "chess", "board"],
-    "chip": ["chip board", "socket", "slot", "recess"],
-    "chips": ["chip board", "socket", "slot", "recess"],
-    "bottle": ["faucet", "sink", "aquarium"],
-    "gloves": ["fireplace", "grate", "bin"],
-}
-
-
-def merge_affinity(*tables: Mapping[str, Sequence[str]]) -> dict[str, list[str]]:
-    """Union per item word, in order: earlier tables' targets first, duplicates dropped."""
-    out: dict[str, list[str]] = {}
-    for table in tables:
-        for item_word, targets in table.items():
-            row = out.setdefault(item_word, [])
-            row.extend(t for t in targets if t not in row)
-    return out
-
-
-# Both parts: the table used with ``level_affinity: true`` (configs/default.yaml sets it for development).
-DEFAULT_AFFINITY: dict[str, list[str]] = merge_affinity(GENERIC_AFFINITY, WORLD01_AFFINITY)
+from .words import has_phrase, tokens  # noqa: F401 (re-exported)
 
 DEFAULTS: dict[str, Any] = {
     "affinity": GENERIC_AFFINITY,               # always used
@@ -94,6 +61,7 @@ DEFAULTS: dict[str, Any] = {
     "locked_bonus": 0.5,        # hotspot.state == "locked"
     "distance_penalty": 0.25,   # per scene hop from the current scene
     "min_score": 0.5,           # candidates below this are dropped
+    **PAIR_DEFAULTS,            # evidence that an object takes an item (scoring.pair_score)
     "iou_threshold": DEFAULT_IOU,   # same object under an earlier id (spatial): its attempts count
     "infer_back": True,         # untried back controls count as the way back (navigation.inferred_back_edges)
     "blocked_keywords": list(EXPLORE_DEFAULTS["blocked_keywords"]),   # never a target (scoring.is_blocked)
@@ -120,13 +88,6 @@ def candidate_options(options: Mapping[str, Any] | None = None) -> dict[str, Any
     return out
 
 
-def affinity_table(opts: Mapping[str, Any]) -> dict[str, list[str]]:
-    """The table ``candidate_pairs`` uses: ``affinity``, plus ``level_affinity_pairs`` if ``level_affinity``."""
-    if opts.get("level_affinity", False):
-        return merge_affinity(opts["affinity"], opts.get("level_affinity_pairs") or {})
-    return merge_affinity(opts["affinity"])
-
-
 def useless(world: WorldModel, scene_id: str, h: Hotspot, opts: Mapping[str, Any]) -> bool:
     """The game answered a tap on this object (any id or box at its place) with "I don't think I'll need this
     container." or "This item is unlikely to be of any use in this situation." (18 Dec phone runs)."""
@@ -140,20 +101,11 @@ def useless(world: WorldModel, scene_id: str, h: Hotspot, opts: Mapping[str, Any
     return False
 
 
-def affinity_match(item: str, h: Hotspot, table: Mapping[str, Sequence[str]]) -> tuple[str, str] | None:
-    """First ``(item_word, target_word)`` of ``table`` that fits; ``None`` = no known fit.
-
-    The target is matched on kind, label and id, so it still works when kind is ``unknown``.
-    """
-    item_toks = tokens(item)
-    target_toks = tokens(f"{h.kind} {h.label or ''} {h.id}")
-    for item_word, targets in table.items():
-        if not has_phrase(item_toks, item_word):
-            continue
-        for target_word in targets:
-            if has_phrase(target_toks, target_word):
-                return item_word, target_word
-    return None
+def _explored_out(world: WorldModel, here: str, opts: Mapping[str, Any], dist: Mapping[str, int]) -> bool:
+    """No untried object here and no other reachable scene with one."""
+    full = explore_options(opts)
+    return not any(not is_back(h) for h in untried(world, here, full)) \
+        and not any(s != here and s in dist for s in frontier_scenes(world, full))
 
 
 def candidate_pairs(
@@ -165,7 +117,9 @@ def candidate_pairs(
     Dropped: blocked hotspots, HUD by position and non-object boxes (``scoring.candidates``), back and ``ui``,
     ``pair_score == 0`` (already opened / gave something / moved us),
     pairs ``world.pair_retry_allowed`` refuses, unreachable scenes, targets in other scenes with
-    neither an affinity nor a "locked" state, and totals below ``min_score``.
+    neither an affinity nor a "locked" state, and totals below ``min_score``. Exception: an object here that was
+    tapped without effect and that nothing says takes an item (``pair_no_evidence``) is offered, last, once
+    there is nothing left to explore (each item at most ``pair_tries_without_affinity`` times).
     Several boxes of one object give one pair; an attempt on any of them counts.
     Ties keep (distance, discovery order), so the result is deterministic.
     """
@@ -177,9 +131,10 @@ def candidate_pairs(
     table = affinity_table(opts)
     dist = scene_distances(world, here, infer_back=bool(opts["infer_back"]))
     out: list[Candidate] = []
+    explored_out: bool | None = None            # asked only when a weak pair turns up
+    weak = float(opts["pair_no_evidence"])
     for item in world.inventory:
-        # Items have hash ids on the phone: match their name (the object they came from), as well as the id.
-        item_words = f"{item} {world.item_label(item) or ''}"
+        words = item_words(world, item)     # hash ids on the phone: the name counts too
         for sid in world.state.scenes:
             d = dist.get(sid)
             if d is None:
@@ -190,17 +145,18 @@ def candidate_pairs(
                 if useless(world, sid, h, opts):
                     continue            # the game said so (18 Dec: items were tried on a "container" it didn't need)
                 # The object may have been tried under earlier ids (spatial); pair_score is per id, so
-                # combine: any 0 (opened / gave / moved / did something) wins, else the best.
+                # combine: any 0 (opened / gave / moved / did something) wins, else the best id that was tapped.
                 alias_spots = [
                     box.model_copy(update={"id": i})
                     for box in same_boxes(world, sid, h, opts) for i in same_object_ids(world, sid, box, thr)
                 ]
-                scores = [pair_score(world, sid, item, a) for a in alias_spots]
-                base = 0.0 if min(scores) <= 0 else max(scores)
+                scores = [pair_score(world, sid, item, a, opts) for a in alias_spots]
+                tapped = [s for s in scores if s != NEVER_TAPPED]
+                base = 0.0 if min(scores) <= 0 else max(tapped or scores)
                 if base <= 0:
                     continue
                 locked = (h.state or "").casefold() == "locked"
-                fit = affinity_match(item_words, h, table)
+                fit = affinity_match(words, h, table)
                 if d > 0 and not (fit or locked):
                     continue
                 if not all(world.pair_retry_allowed(item, a, scene_id=sid) for a in alias_spots):
@@ -217,7 +173,13 @@ def candidate_pairs(
                     score -= float(opts["distance_penalty"]) * d
                     parts.append(f"- distance {d}x{float(opts['distance_penalty']):.2f}")
                 if score < float(opts["min_score"]):
-                    continue
+                    if not (d == 0 and 0 < base == weak):
+                        continue
+                    if explored_out is None:
+                        explored_out = _explored_out(world, here, opts, dist)
+                    if not explored_out:
+                        continue
+                    parts.append("last resort")
                 out.append(Candidate(round(score, 6), item, sid, h.id, d, " + ".join(parts).replace("+ -", "-")))
     out.sort(key=lambda c: (-c.score, c.distance))
     return out[:max(0, limit)]

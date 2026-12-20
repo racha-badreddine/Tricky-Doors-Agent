@@ -16,16 +16,33 @@ from typing import Any
 from tricky_doors.contracts.facts import FactStatus
 from tricky_doors.contracts.observation import Hotspot
 from tricky_doors.core.puzzles import puzzle_unsolvable
-from tricky_doors.memory.ids import context_sig
-from tricky_doors.memory.rules import inside
+from tricky_doors.memory.ids import context_sig, target_key
+from tricky_doors.memory.rules import inside, same_spot
 from tricky_doors.memory.world_model import WorldModel
 
+from .affinity import affinity_match, affinity_table, item_words
 from .background import BACKGROUND_DEFAULTS, background_ids
 from .boxes import BOX_DEFAULTS, non_objects
 from .duplicates import DUPLICATE_DEFAULTS, group
 from .hud import HUD_DEFAULTS, hud_hits, is_back, is_blocked
 from .spatial import DEFAULT_IOU, attempts_for, iou, transition_of
 from .words import has_any_phrase
+
+NEVER_TAPPED = 0.3       # ``pair_score`` of an object nobody tapped yet
+
+# Options of ``pair_score`` (configs: skills.investigate; part of ``candidates.DEFAULTS``).
+PAIR_DEFAULTS: dict[str, Any] = {
+    # Words of things that take an item (whole tokens of the label, else the id; kind "door" counts as "door").
+    "lock_words": [
+        "lock", "locks", "keyhole", "keyholes", "padlock", "padlocks", "door", "doors", "gate", "hatch", "chest",
+        "safe", "box", "trunk", "drawer", "drawers", "cabinet", "cupboard", "socket", "sockets", "slot", "slots",
+        "recess", "recesses",
+    ],
+    # Score of an object tapped without effect that nothing says takes an item. Below ``min_score``, so
+    # ``candidate_pairs`` offers it only as a last resort (nothing left to explore).
+    "pair_no_evidence": 0.2,
+    "pair_tries_without_affinity": 1,   # an item that does not fit such an object is used on it this often at most
+}
 
 # Defaults for ExploreSkill options; configs/default.yaml (skills.explore) mirrors them.
 DEFAULTS: dict[str, Any] = {
@@ -464,14 +481,44 @@ def hotspot_score(
     return score
 
 
-def pair_score(world: WorldModel, scene_id: str, item: str, h: Hotspot) -> float:
+def takes_an_item(world: WorldModel, scene_id: str, h: Hotspot, opts: Mapping[str, Any]) -> bool:
+    """Something says that ``h`` wants an item: it is reported locked, the game said so (memory's ``state`` /
+    ``needs`` facts, a ``MultiLock`` that still takes keys), or its name is one of ``lock_words``."""
+    key = target_key(scene_id, h.id)
+
+    def known(predicate: str) -> str | None:
+        f = world.fact(key, predicate)
+        return f.value if f and f.status == FactStatus.KNOWN_TRUE else None
+
+    state = known("state")
+    if (h.state or "").casefold() == "locked" or state == "locked" or (known("needs") and state != "open"):
+        return True
+    if any(len(lk.used) < lk.needed and (lk.subject == key or same_spot(lk.box, h.bbox))
+           for lk in world.multi_locks(scene_id)):
+        return True
+    return has_any_phrase(f"{h.kind} {_name(h)}", opts["lock_words"])
+
+
+def item_uses(world: WorldModel, scene_id: str, item: str, h: Hotspot) -> int:
+    """How often ``item`` was used on ``h``: by id, at its place under another id, or refused there."""
+    uses = [*world.attempts_on(scene_id, h.id), *world.attempts_at(h, scene_id), *world.refused_uses_at(h, scene_id)]
+    return len({a.step for a in uses if a.item == item})
+
+
+def pair_score(
+    world: WorldModel, scene_id: str, item: str, h: Hotspot, options: Mapping[str, Any] | None = None,
+) -> float:
     """How promising is using ``item`` on ``h``? 0 = don't bother.
 
-    Hotspots we already tapped without any effect look "locked", so they score highest.
+    A hotspot we tapped without any effect scores 1 only when something says it takes an item
+    (``takes_an_item``) or ``item`` fits it (``affinity``). Otherwise it is most likely decor (run 190208:
+    every item was tried on a pot, a cup and a vase): ``pair_no_evidence``, and 0 once the item was used on it
+    ``pair_tries_without_affinity`` times.
     Hotspots that already did something (gave an item, moved us) score 0.
     An ``opens_with`` fact blocks the item it names, and every item once that use moved us or gave an item;
     otherwise the other items stay free for the same target.
     """
+    opts = {**PAIR_DEFAULTS, **(options or {})}
     opened = world.fact(f"{scene_id}/{h.id}", "opens_with")
     if opened and opened.status == FactStatus.KNOWN_TRUE:
         # A fact blocks the item it names. Other items stay free unless the opening moved us or gave an item (a
@@ -483,7 +530,11 @@ def pair_score(world: WorldModel, scene_id: str, item: str, h: Hotspot) -> float
             return 0.0                  # (a doubted fact does not block)
     taps = [a for a in world.attempts_on(scene_id, h.id) if a.item is None]
     if not taps:
-        return 0.3                      # never tapped: Explore should look at it first
-    if all(a.outcome == "no_change" for a in taps):
+        return NEVER_TAPPED             # never tapped: Explore should look at it first
+    if any(a.outcome != "no_change" for a in taps):
+        return 0.0
+    if takes_an_item(world, scene_id, h, opts) or affinity_match(item_words(world, item), h, affinity_table(opts)):
         return 1.0
-    return 0.0
+    if item_uses(world, scene_id, item, h) >= int(opts["pair_tries_without_affinity"]):
+        return 0.0
+    return float(opts["pair_no_evidence"])

@@ -12,6 +12,7 @@ from tricky_doors.sim.simulator import ScenarioError, SimDevice
 
 MODES = [("default", False, 0.0), ("default", True, 0.0), ("default", False, 0.3),
          ("live_phone_b2", False, 0.0), ("live_phone_b2", True, 0.0), ("live_phone_b2", False, 0.3)]
+DECOR = {"metal pot", "metal cup", "silver vase"}
 
 
 def run(cfg_path, scenario, config="default", unknown_kinds=False, id_noise=0.0, explore=None, investigate=None):
@@ -52,3 +53,15 @@ def test_keyholes_read_as_keys_are_tapped_once_each(cfg_path, config, unknown_ki
     on, p_on = run(cfg_path, "lock_keys", config, unknown_kinds, id_noise)
     assert on.solved and off.solved and on.steps < off.steps
     assert key_taps(p_on) <= 4 < key_taps(p_off)
+
+
+@pytest.mark.parametrize(("config", "unknown_kinds", "id_noise"), MODES)
+def test_each_item_is_tried_on_decor_at_most_once(cfg_path, config, unknown_kinds, id_noise):
+    r, parts = run(cfg_path, "decor_items", config, unknown_kinds, id_noise)
+    assert r.solved
+    uses = [(a.item, a.label) for a in parts.world.state.attempts if a.item and a.label in DECOR]
+    assert len(uses) == len(set(uses))
+    old, p_old = run(cfg_path, "decor_items", config, unknown_kinds, id_noise,
+                     investigate={"pair_no_evidence": 1.0, "pair_tries_without_affinity": 99})
+    before = [a for a in p_old.world.state.attempts if a.item and a.label in DECOR]
+    assert len(uses) < len(before) and r.steps < old.steps

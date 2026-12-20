@@ -71,6 +71,10 @@ skills:                      # only listed skills are enabled; options go to the
     unproductive_wait_untried: false          # true = leave only once every detected object was tried (sweep)
   investigate:                # ranking options: exploration/candidates.py (walk: false = this room only)
     min_score: 0.5
+    lock_words: [lock, locks, keyhole, keyholes, padlock, padlocks, door, doors, gate, hatch, chest, safe, box,
+                 trunk, drawer, drawers, cabinet, cupboard, socket, sockets, slot, slots, recess, recesses]
+    pair_no_evidence: 0.2     # tapped without effect and nothing says it takes an item: only as a last resort
+    pair_tries_without_affinity: 1   # ... and each item at most this often on it
     level_affinity: true      # false = generic item/target pairs only (set false for the final evaluation)
   enter_code: {}
   leave_puzzle: {}

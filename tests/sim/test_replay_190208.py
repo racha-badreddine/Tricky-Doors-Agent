@@ -46,6 +46,20 @@ def test_the_keyholes_are_not_tapped_again(config):
     assert not [i for i in range(27, 40) if steps[i].rationale.startswith("retry pickup")]
 
 
+def test_items_are_no_longer_offered_for_decor():
+    uses = phone_uses()
+    offered = [step for step, (_, still) in uses.items() if still]
+    assert len(uses) == 28 and len(offered) <= 10                        # 26 before #139
+    assert not {"wooden stool", "stained glass window", "golden mask", "wooden bench", "metal cup",
+                "metal pitcher"} & {uses[i][0] for i in offered}
+    assert {11, 26, 129} <= set(offered)                                 # keys on the doors and the safe stay
+
+
+def test_the_pot_stays_a_target_because_the_game_asked_for_another_item():
+    """Step 138: "Some other item is needed." is evidence, so steps 139-142 are still offered."""
+    assert all(phone_uses()[i] == ("metal pot", True) for i in (139, 140, 141, 142))
+
+
 def test_the_keyholes_lie_on_the_lock_and_got_no_new_reply():
     """Steps 28-38: no new reply (the strip still showed step 27's), so the lock box rule has to stop the retries."""
     phone_uses()
