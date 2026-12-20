@@ -74,11 +74,9 @@ def log_game_message_prompt(world: WorldModel, llm, calls_before: int | None, co
 def item_name(world: WorldModel, item_id: str) -> str:
     """An inventory item in words: the label of the object whose tap gained it (perception gives items hash ids,
     18 Dec: the LLM saw "item_0837..._0003" for the broom). Falls back to "an item"."""
-    for a in world.state.attempts:
-        if a.outcome == f"gained:{item_id}":
-            label = getattr(a, "label", None) or object_name(world, a.scene_id, a.target)
-            if label and label != "an object":
-                return label
+    label = world.item_label(item_id)
+    if label:
+        return label
     return item_id if not item_id.startswith("item_") else "an item"
 
 
