@@ -237,8 +237,7 @@ def test_a_settled_change_is_perceived_on_the_quick_screenshot(tmp_path, cfg_pat
     assert frames[-1] == phone.screens["hall"]
 
 
-def test_a_failed_use_with_only_the_highlight_and_the_reply_is_no_change():
-    """18 Dec phone run: each failed use showed 6 game blocks (the reply's edge) and the item's highlight."""
+def test_a_small_world_change_can_be_ignored_only_with_stable_inventory():
     from types import SimpleNamespace
 
     from tricky_doors.app.agent import Agent
@@ -247,7 +246,7 @@ def test_a_failed_use_with_only_the_highlight_and_the_reply_is_no_change():
 
     me = SimpleNamespace(USE_MIN_GAME_BLOCKS=Agent.USE_MIN_GAME_BLOCKS)
     use = Action(kind=ActionKind.USE_ITEM, item="doll", target="bowl")
-    failed = FrameChange(changed=True, game_blocks=6, inventory_blocks=13, animated_blocks=0, game_total=1752,
+    failed = FrameChange(changed=True, game_blocks=6, inventory_blocks=0, animated_blocks=0, game_total=1752,
                          unsettled=False, message_blocks=115)
     assert Agent._failed_use(me, use, failed)
     opened = FrameChange(changed=True, game_blocks=80, inventory_blocks=13, animated_blocks=0, game_total=1752,
@@ -255,3 +254,37 @@ def test_a_failed_use_with_only_the_highlight_and_the_reply_is_no_change():
     assert not Agent._failed_use(me, use, opened)                                   # the lock opened
     assert not Agent._failed_use(me, Action(kind=ActionKind.TAP, target="bowl"), failed)   # plain taps: as before
     assert not Agent._failed_use(me, use, None)
+
+
+@pytest.mark.parametrize("reward", [[], ["ruby"]])
+def test_use_with_only_inventory_change_perceives_consumption_and_reward(tmp_path, cfg_path, reward):
+    from tricky_doors.contracts.observation import InventoryItem
+
+    cfg = load_config(cfg_path("default"), {
+        "router": {"skill_priority": ["investigate"]},
+        "run": {"max_steps": 1, "fast_no_change": True, "fast_wait_s": 0,
+                "fast_animation_gap_s": 0, "inventory_recheck_s": 0},
+    })
+    parts = build(cfg)
+    parts.device = phone = Phone()
+    phone.screens = {"room": _png_with_strip((90, 60, 30), (190, 175, 30)),
+                     "hall": _png_with_strip((90, 60, 30), (40, 30, 20) if not reward else (230, 40, 40))}
+    item_xy = (800, 990)
+    lock = Hotspot(id="lock", bbox=DOOR, kind="door", label="lock")
+    looks = []
+
+    def observe(frame, step):
+        looks.append(frame)
+        inventory = ["key"] if frame == phone.screens["room"] else reward
+        return Observation(step=step, scene_id="room", hotspots=[lock],
+                           inventory=[InventoryItem(id=item, xy=item_xy) for item in inventory])
+
+    parts.perceiver = type("P", (), {"observe": staticmethod(observe)})()
+    rec = RunRecorder(tmp_path / "inventory-use", cfg, save_frames=False)
+    Agent(cfg, parts, recorder=rec).run()
+    (step,) = [json.loads(line) for line in (rec.dir / "steps.jsonl").read_text().splitlines() if '"feedback"' in line]
+    assert step["action_detail"]["kind"] == "use_item"
+    assert step["quick_check"]["game_blocks"] == 0 and step["quick_check"]["inventory_blocks"] >= 3
+    assert step["feedback"]["changed"] and step["feedback"]["lost_items"] == ["key"]
+    assert step["feedback"]["gained_items"] == reward
+    assert looks == [phone.screens["room"], phone.screens["hall"]]

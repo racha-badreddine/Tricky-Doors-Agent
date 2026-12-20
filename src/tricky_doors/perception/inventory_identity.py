@@ -18,6 +18,7 @@ from .small_objects import visible_phrase
 _HASH_SIZE = 32
 _HASH_DISTANCE = 10
 _HASH_MARGIN = 4
+_MAX_CHROMA_RMS = 12
 _COSINES = tuple(
     tuple(cos(pi * frequency * (position + 0.5) / _HASH_SIZE) for position in range(_HASH_SIZE))
     for frequency in range(8)
@@ -148,18 +149,57 @@ class InventoryAssignment:
 class _Sample:
     signature: int | None
     fingerprint: str
+    pixels: bytes = b""
 
     @classmethod
     def from_crop(cls, crop: Image.Image) -> _Sample:
         pixels = crop.convert("RGB").resize((_HASH_SIZE, _HASH_SIZE), Image.Resampling.LANCZOS)
-        return cls(_perceptual_hash(crop), blake2s(pixels.tobytes()).hexdigest())
+        return cls(_perceptual_hash(crop), blake2s(pixels.tobytes()).hexdigest(), pixels.convert("YCbCr").tobytes())
 
     def distance(self, other: _Sample) -> int:
         if self.fingerprint == other.fingerprint:
             return 0
-        if self.signature is None or other.signature is None:
+        if self.signature is None or other.signature is None or not _similar_chroma(self.pixels, other.pixels):
             return 64
         return (self.signature ^ other.signature).bit_count()
+
+
+def _similar_chroma(left: bytes, right: bytes) -> bool:
+    if not left or not right:  # older checkpoints cannot rule out a different colour
+        return False
+    shape = (_HASH_SIZE, _HASH_SIZE)
+    # Use RGB as a storage mode for ImageChops. Bytes 1 and 2 hold Cb and Cr.
+    diff = ImageChops.difference(Image.frombytes("RGB", shape, left), Image.frombytes("RGB", shape, right))
+    _, cb, cr = ImageStat.Stat(diff).rms
+    return (cb * cb + cr * cr) / 2 <= _MAX_CHROMA_RMS**2
+
+
+def _matches_selected_icon(before: _Sample, after: _Sample) -> bool:
+    """Match the common lower region when a selected icon grows and clips against its slot."""
+    if before.signature is None or after.signature is None or not (before.pixels and after.pixels):
+        return False
+    try:
+        import cv2  # noqa: PLC0415
+        import numpy as np  # noqa: PLC0415
+    except ImportError:
+        return False
+    a, b = (np.frombuffer(sample.pixels, dtype=np.uint8).reshape(_HASH_SIZE, _HASH_SIZE, 3)
+            for sample in (before, after))
+    for reference, query in ((a, b), (b, a)):
+        for size in (28, 32, 36, 38, 40):
+            scaled = cv2.resize(reference, (size, size))
+            left = (size - 25) // 2
+            patch = scaled[size - 26:size - 5, left:left + 25]
+            luminance = patch[:, :, 0]
+            if int(np.ptp(luminance)) < 12:
+                continue
+            scores = cv2.matchTemplate(query[:, :, 0], luminance, cv2.TM_CCOEFF_NORMED)
+            _, score, _, (x, y) = cv2.minMaxLoc(scores)
+            if score >= 0.92:
+                diff = query[y:y + 21, x:x + 25, 1:].astype(np.int16) - patch[:, :, 1:]
+                if float(np.mean(diff.astype(np.float32)**2)) <= _MAX_CHROMA_RMS**2:
+                    return True
+    return False
 
 
 class OnlineInventory:
@@ -167,28 +207,31 @@ class OnlineInventory:
 
     def __init__(self) -> None:
         self.references: dict[str, tuple[int, ...]] = {}
+        self.reference_pixels: dict[str, bytes] = {}
         self.provisional: dict[str, tuple[_Sample, tuple[tuple[int, str], ...]]] = {}
         self.previous: dict[int, tuple[InventoryAssignment, _Sample]] = {}
 
     def fork(self) -> OnlineInventory:
         staged = OnlineInventory()
         staged.references = self.references.copy()
+        staged.reference_pixels = self.reference_pixels.copy()
         staged.provisional = self.provisional.copy()
         staged.previous = self.previous.copy()
         return staged
 
-    def _same_slot(self, index: int, query: _Sample, item_id: str, distance: int) -> bool:
+    def _same_slot(self, index: int, query: _Sample, item_id: str) -> bool:
         previous = self.previous.get(index)
-        return bool(previous and previous[0].item_id == item_id and previous[1].distance(query) <= distance)
+        return bool(previous and previous[0].item_id == item_id and previous[1].fingerprint == query.fingerprint)
 
     def assign(
         self, crops: Mapping[int, Image.Image], allocate: Callable[[], str],
     ) -> tuple[InventoryAssignment, ...]:
         samples = {index: _Sample.from_crop(crop) for index, crop in sorted(crops.items())}
-        ranked = {
-            index: tuple(sorted(_hash_distances(sample.signature, self.references))) if sample.signature is not None else ()
-            for index, sample in samples.items()
-        }
+        ranked = {index: tuple(sorted(
+            (distance, item_id) for distance, item_id in _hash_distances(sample.signature, self.references)
+            if distance < _HASH_DISTANCE + _HASH_MARGIN
+            and _similar_chroma(sample.pixels, self.reference_pixels.get(item_id, b""))
+        )) if sample.signature is not None else () for index, sample in samples.items()}
         candidates = {index: tuple(row for row in rows if row[0] <= _HASH_DISTANCE) for index, rows in ranked.items()}
         claims: dict[str, list[tuple[int, int]]] = defaultdict(list)
         for index, rows in ranked.items():
@@ -202,14 +245,25 @@ class OnlineInventory:
             if len(contenders) > 1 and contenders[1][0] - distance < _HASH_MARGIN:
                 # Exact visual continuity can retain at most one existing ID.
                 # Equal-looking slots without continuity carry provisional IDs.
-                continuing = [i for _, i in contenders if self._same_slot(i, samples[i], item_id, 0)]
+                continuing = [i for _, i in contenders if self._same_slot(i, samples[i], item_id)]
                 if len(continuing) != 1:
                     continue
                 index = continuing[0]
             assigned[index] = InventoryAssignment(index, item_id, "matched", candidates[index])
 
+        used = {item.item_id for item in assigned.values()}
+        for index, sample in samples.items():
+            if index in assigned or candidates[index] or index not in self.previous:
+                continue
+            prior, previous_sample = self.previous[index]
+            if prior.item_id not in used and _matches_selected_icon(previous_sample, sample):
+                status = "provisional" if prior.status == "provisional" else "matched"
+                assigned[index] = InventoryAssignment(index, prior.item_id, status)
+                used.add(prior.item_id)
+
         remaining = {index: sample for index, sample in samples.items() if index not in assigned}
-        previous = {item.item_id: sample for item, sample in self.previous.values() if item.status == "provisional"}
+        previous = {item.item_id: sample for item, sample in self.previous.values()
+                    if item.status == "provisional" and item.item_id not in used}
         continuations = self._provisional_matches(remaining, previous)
         for index, sample in remaining.items():
             similar_slot = any(
@@ -223,6 +277,7 @@ class OnlineInventory:
             else:
                 item_id = allocate()
                 self.references[item_id] = (sample.signature,)
+                self.reference_pixels[item_id] = sample.pixels
                 assigned[index] = InventoryAssignment(index, item_id, "registered")
 
         for index, item in assigned.items():
@@ -237,7 +292,7 @@ class OnlineInventory:
         matched = {}
         for index, sample in samples.items():
             prior = self.previous.get(index)
-            if prior and prior[0].item_id in previous and prior[1].distance(sample) == 0:
+            if prior and prior[0].item_id in previous and prior[1].fingerprint == sample.fingerprint:
                 matched[index] = prior[0].item_id
         used = set(matched.values())
         edges = {
@@ -252,6 +307,7 @@ class OnlineInventory:
     def to_payload(self) -> dict:
         return {
             "references": self.references,
+            "reference_pixels": {item_id: pixels.hex() for item_id, pixels in self.reference_pixels.items()},
             "provisional": {
                 key: {"hash": sample.signature, "fingerprint": sample.fingerprint, "candidates": candidates}
                 for key, (sample, candidates) in self.provisional.items()
@@ -262,6 +318,8 @@ class OnlineInventory:
     def from_payload(cls, payload: dict) -> OnlineInventory:
         inventory = cls()
         inventory.references = {key: tuple(hashes) for key, hashes in payload["references"].items()}
+        inventory.reference_pixels = {key: bytes.fromhex(pixels)
+                                      for key, pixels in payload.get("reference_pixels", {}).items()}
         inventory.provisional = {
             key: (_Sample(row["hash"], row["fingerprint"]), tuple(tuple(candidate) for candidate in row["candidates"]))
             for key, row in payload["provisional"].items()

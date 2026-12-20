@@ -11,8 +11,8 @@ How it decides (calibrated on the 15 Dec phone frames, 2340x1080):
   least ``density`` of its pixels changed. Scattered noise does not fill a block, real objects do;
 * the bottom HUD band (``hud_band`` of the height: menu, hint, coins, back) is ignored, except its
   middle part, the inventory strip, which is checked on its own: an item gained shows up there;
-* animated areas (water, flames) are found by comparing the two "after" screenshots with each other;
-  blocks that move between them are ignored.
+* animated game areas (water, flames) are found by comparing the two "after" screenshots with each other;
+  blocks that move between them are ignored in the world, while inventory movement calls for a settled capture.
 
 Measured: no-effect taps 0 changed blocks (water board: 12 without the animation mask), a removed key
 10 blocks, a scene change 550-810 blocks. Changed means ``min_blocks`` blocks or more, in the game area
@@ -116,9 +116,11 @@ def compare(before: Any, after: Any, after2: Any = None, **options: Any) -> Fram
     diff = np.abs(a - b).max(axis=2) > int(opts["pixel"])
     changed = _blocks(diff, block, density)
     animated = np.zeros_like(changed)
+    motion = None
     c = _small(after2, opts) if after2 is not None else None
     if c is not None and c.shape == b.shape:
-        moving = _blocks(np.abs(b - c).max(axis=2) > int(opts["pixel"]), block, 0.05)
+        motion = np.abs(b - c).max(axis=2) > int(opts["pixel"])
+        moving = _blocks(motion, block, 0.05)
         animated = moving.copy()                       # grow by one block: animation edges move too
         animated[1:, :] |= moving[:-1, :]
         animated[:-1, :] |= moving[1:, :]
@@ -133,11 +135,13 @@ def compare(before: Any, after: Any, after2: Any = None, **options: Any) -> Fram
     real[:top] = False                                  # a message line is not a change of the scene
     animated[:top] = False
     game = int(real[:band].sum())
-    inventory = int(real[band:, x1:x2].sum())
+    inventory = int(changed[band:, x1:x2].sum())
     need = int(opts["min_blocks"])
     # A transition still running (a zoom into a close-up) moves most of the screen between the two shots;
     # masking it would hide the change itself. Water or flames move a few percent (15 Dec board: 3.6%).
-    unsettled = int(animated[:band].sum()) > float(opts["max_animated"]) * max(1, animated[:band].size)
+    inventory_moving = (motion is not None
+                        and int(_blocks(motion[band * block:, x1 * block:x2 * block], block, density).sum()) >= need)
+    unsettled = inventory_moving or int(animated[:band].sum()) > float(opts["max_animated"]) * max(1, animated[:band].size)
     return FrameChange(changed=game >= need or inventory >= need or unsettled, game_blocks=game,
                        inventory_blocks=inventory, animated_blocks=int(animated.sum()),
                        game_total=int(animated[top:band].size), unsettled=unsettled, message_blocks=message)
@@ -149,4 +153,5 @@ def looks_stable(before: Any, after: Any, max_share: float = 0.02, **options: An
     c = compare(before, after, **options)
     if c is None:
         return None
-    return c.game_blocks <= max(int(DEFAULTS["min_blocks"]), max_share * max(1, c.game_total))
+    need = int(DEFAULTS["min_blocks"])
+    return c.inventory_blocks < need and c.game_blocks <= max(need, max_share * max(1, c.game_total))
