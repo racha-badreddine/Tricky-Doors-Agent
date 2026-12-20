@@ -48,7 +48,9 @@ def test_key_in_a_left_closeup_is_still_found(cfg_path, unknown_kinds):
 
 
 # sweep_closeup and blind_screens need the sweep skill (not in default.yaml): see tests/integration/test_sim_bench.py.
-OLD = [s for s in scenario_names() if not s.startswith("unproductive") and s not in ("sweep_closeup", "blind_screens")]
+# lost_hop needs the leave rule: it is the way out of the close-up that the scenario then has to find again.
+SKIPPED = ("sweep_closeup", "blind_screens", "lost_hop")
+OLD = [s for s in scenario_names() if not s.startswith("unproductive") and s not in SKIPPED]
 
 
 @pytest.mark.parametrize("scenario", OLD)

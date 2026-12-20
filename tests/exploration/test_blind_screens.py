@@ -7,7 +7,7 @@ breaks the other shows up here:
 
   screen                       leave_target  breadth  frontier        sweep_remaining  explore alone
   blind room (start)           None          None     []              > 0              wait (sweep's job)
-  blind room (seen before)     None          None     [the close-up]  > 0              wait (no way to walk there)
+  blind room (seen before)     None          None     [the close-up]  > 0              tap the table's last place
   blind close-up               None          None     itself + room   > 0              tap back (it is untried)
 
 None of the rules fights the sweep: the unproductive and breadth rules count only plain taps (``target``
@@ -106,11 +106,12 @@ def test_blind_room_at_start_belongs_to_the_sweep():
     assert a["explore"].kind == ActionKind.WAIT                      # explore alone has nothing to tap
 
 
-def test_blind_room_that_had_objects_keeps_a_frontier_it_cannot_walk_to():
+def test_blind_room_that_had_objects_walks_to_the_frontier_by_the_last_box():
     a = answers(blind_room_seen_before())
     assert a["leave"] is None and a["breadth"] is None and a["frontier"] == ["desk"]
     assert a["sweep_cells"] > 0 and a["sweep"]                       # the sweep finds the table again
-    assert a["explore"].kind == ActionKind.WAIT                      # no hotspot leads to the desk from here
+    # no hotspot leads to the desk from here, but the table's last box is known: tap its place (issue #127)
+    assert (a["explore"].kind, a["explore"].target) == (ActionKind.TAP, "table") and a["explore"].xy == (765, 770)
 
 
 @pytest.mark.parametrize("room_untried", [True, False])

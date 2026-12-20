@@ -54,6 +54,7 @@ skills:                      # only listed skills are enabled; options go to the
     exit_dominant_min_share: 0.04
     exit_words: [door, gate, hatch, portal, stairs, ladder, lock, padlock, keyhole, keypad, board,
                  chessboard, puzzle, panel, mechanism]
+    puzzle_no_item_kinds: [sliding_block, sliding, queens, maze, jigsaw, tile_swap, lights_out, slider]   # no re-entry after a new item
     room_breadth_first: true   # visit every close-up of a room once before going deep (breadth.py)
     breadth_mode: depth        # depth: go back from a second-level close-up; taps: limit every first visit
     breadth_closeup_taps: 3    # (mode taps) taps allowed in a close-up's first visit while the room has untried objects

@@ -1,0 +1,30 @@
+# A puzzle that takes no items (issue #127, 20 Dec run, steps 50, 66, 110): the sliding board cannot be solved
+# by the agent, and every new item used to send it back in. Three items lie in the room, the puzzle door comes
+# first. The board is entered once; the key is the last item. Landscape 2340x1080 like the phone.
+start: room
+goal_scene: exit
+screen:
+  size: [2340, 1080]
+  inventory: {bbox: [652, 900, 1686, 1080], first_xy: [760, 992], step: 137}
+scenes:
+  room:
+    hotspots:
+      - {id: exit_door, bbox: [1600, 40, 1950, 500], kind: door, label: exit door, requires: key,
+         state: locked, state_after: open, goto: exit}
+      - {id: puzzle_door, bbox: [20, 100, 420, 500], kind: door, label: sliding puzzle, goto: board_screen}
+      - {id: coin, bbox: [560, 700, 700, 800], label: red gem, gives: gem1, once: true}
+      - {id: note, bbox: [760, 700, 900, 800], label: blue gem, gives: gem2, once: true}
+      - {id: lamp, bbox: [1000, 300, 1300, 600], label: lamp}
+      - {id: key, bbox: [1100, 700, 1250, 800], label: green gem, gives: key, once: true}
+      - {id: menu, bbox: [163, 939, 305, 1070], kind: ui, label: menu}
+      - {id: hint, bbox: [1848, 939, 1989, 1070], kind: ui, label: hint}
+      - {id: currency, bbox: [2126, 0, 2324, 75], kind: ui, label: currency}
+      - {id: plus, bbox: [2251, 4, 2317, 72], kind: ui, label: "+"}
+  board_screen:
+    puzzle: {kind: sliding_block, board_bbox: [700, 150, 1700, 850], opaque: true}
+    hotspots:
+      - {id: menu, bbox: [163, 939, 305, 1070], kind: ui, label: menu}
+      - {id: hint, bbox: [1848, 939, 1989, 1070], kind: ui, label: hint}
+      - {id: back, bbox: [2098, 939, 2235, 1070], kind: ui, label: back, goto: room}
+      - {id: currency, bbox: [2126, 0, 2324, 75], kind: ui, label: currency}
+      - {id: plus, bbox: [2251, 4, 2317, 72], kind: ui, label: "+"}

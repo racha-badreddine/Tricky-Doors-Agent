@@ -210,7 +210,8 @@ def _scenes():
 # exploration estimate the screen): in these scenarios exactly these labels are removed (dead_chain too).
 LIVE_LIKE_HUD = {"menu", "hint", "small light switch", "currency", "+"}
 WITH_HUD = {
-    "background_room", "blind_screens", "breadth_room", "dead_chain", "live_like", "pickup_offset", "sweep_closeup",
+    "background_room", "blind_screens", "breadth_room", "dead_chain", "item_free_puzzle", "live_like", "lost_hop",
+    "pickup_offset", "sweep_closeup",
 }
 
 

@@ -107,6 +107,9 @@ DEFAULTS: dict[str, Any] = {
     ],
     # A puzzle screen perception did not report (exploration.puzzle_screen): words that name it, and words
     # that mean a thing lying around ("puzzle piece") instead.
+    # Puzzles that take no items: with no solver for them an entrance is not walked into again when only the
+    # inventory changed (a keypad is different: a new clue can make it worth another visit).
+    "puzzle_no_item_kinds": ["sliding_block", "sliding", "queens", "maze", "jigsaw", "tile_swap", "lights_out", "slider"],
     "unrecognized_puzzle_words": ["puzzle", "mechanism", "board", "chessboard", "panel"],
     "unrecognized_puzzle_not_words": ["piece", "pieces"],
 }
@@ -246,7 +249,13 @@ def candidates(world: WorldModel, scene_id: str, opts: Mapping[str, Any]) -> lis
     return [h for h in world.hotspots(scene_id) if h.id in reps and h.id not in behind]
 
 
-def _puzzle_entry(world: WorldModel, scene_id: str, hotspot: Hotspot, threshold: float) -> bool | None:
+def opts_no_item(opts: Mapping[str, Any]) -> list[str]:
+    return list(opts.get("puzzle_no_item_kinds", DEFAULTS["puzzle_no_item_kinds"]))
+
+
+def _puzzle_entry(
+    world: WorldModel, scene_id: str, hotspot: Hotspot, threshold: float, opts: Mapping[str, Any] | None = None,
+) -> bool | None:
     """Return whether a known unsupported puzzle entrance deserves another plain tap."""
     if is_back(hotspot):
         return None
@@ -256,6 +265,11 @@ def _puzzle_entry(world: WorldModel, scene_id: str, hotspot: Hotspot, threshold:
     kind, board = world.scene_puzzle(destination)
     if not puzzle_unsolvable(kind, board):
         return None
+    if kind in opts_no_item(opts or {}):
+        # A puzzle that takes no items (a sliding board) cannot change with the inventory: with no solver there
+        # is nothing new to try, so it is entered once (20 Dec: re-entered after every new item, steps 50, 66, 110).
+        return not any(a.item is None and a.outcome == f"moved:{destination}"
+                       for a in attempts_for(world, scene_id, hotspot, threshold))
     context = context_sig(world.inventory, hotspot.state)
     visits = [a.step for a in attempts_for(world, scene_id, hotspot, threshold)
               if a.item is None and a.outcome == f"moved:{destination}" and a.context == context]
@@ -267,7 +281,7 @@ def _puzzle_entry(world: WorldModel, scene_id: str, hotspot: Hotspot, threshold:
 def tap_candidates(world: WorldModel, scene_id: str, opts: Mapping[str, Any]) -> list[Hotspot]:
     """Plain exploration taps, with repeat unsupported puzzle entrances suppressed."""
     threshold = float(opts["iou_threshold"])
-    return [h for h in candidates(world, scene_id, opts) if _puzzle_entry(world, scene_id, h, threshold) is not False]
+    return [h for h in candidates(world, scene_id, opts) if _puzzle_entry(world, scene_id, h, threshold, opts) is not False]
 
 
 def untried(world: WorldModel, scene_id: str, opts: Mapping[str, Any]) -> list[Hotspot]:
@@ -279,7 +293,7 @@ def untried(world: WorldModel, scene_id: str, opts: Mapping[str, Any]) -> list[H
     thr = float(opts["iou_threshold"])
     fresh = []
     for h in candidates(world, scene_id, opts):
-        revisit = _puzzle_entry(world, scene_id, h, thr)
+        revisit = _puzzle_entry(world, scene_id, h, thr, opts)
         if revisit is True or (revisit is None and (
             not _taps(world, scene_id, h, thr, opts)
             or (opts["retry_changed_once"] and retry_once(world, scene_id, h, thr, opts))
