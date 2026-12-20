@@ -53,7 +53,13 @@ def edges(
 
 
 def _shown(world: WorldModel, scene_id: str, hotspot_id: str, threshold: float) -> str | None:
-    """``hotspot_id`` as shown now; unchanged when its box was never seen (nothing to compare)."""
+    """``hotspot_id`` as shown now; unchanged when its box was never seen (nothing to compare).
+
+    ``-`` is a coordinate tap (a sweep cell), not a hotspot: no way to tap it again by id (20 Dec emulator run:
+    a sweep tap that opened the chest became a "door", and explore sent ``tap(-)`` six times in a row).
+    """
+    if hotspot_id == "-":
+        return None
     vid = visible_id(world, scene_id, hotspot_id, threshold)
     if vid is None and last_box(world, scene_id, hotspot_id) is None:
         return hotspot_id

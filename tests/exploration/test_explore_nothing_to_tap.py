@@ -33,3 +33,19 @@ def test_a_room_with_nothing_to_tap_still_waits_for_the_next_look():
     _see(w, 0, "room", MENU, HINT)
     p = ExploreSkill().propose(w, GOAL)
     assert p.actions == [Action(kind=ActionKind.WAIT)]
+
+
+def test_a_sweep_tap_that_opened_a_screen_is_not_a_door_to_walk_through():
+    """20 Dec emulator run: explore sent tap(-) six times (a coordinate tap recorded as a transition)."""
+    from tricky_doors.exploration.navigation import first_hop
+
+    w = WorldModel()
+    _see(w, 0, "room", MENU, HINT)
+    w.update(feedback=Feedback(step=1, action=Action(kind=ActionKind.TAP, xy=(1806, 622)), scene_before="room",
+                               scene_after="chest", changed=True))
+    _see(w, 1, "chest", MENU, HINT, BACK)
+    w.update(feedback=Feedback(step=2, action=Action(kind=ActionKind.TAP, target="back"), scene_before="chest",
+                               scene_after="room", changed=True))
+    _see(w, 2, "room", MENU, HINT)
+    assert first_hop(w, "room", "chest") is None
+    assert ExploreSkill().propose(w, GOAL).actions[0].target != "-"
