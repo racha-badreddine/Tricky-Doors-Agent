@@ -15,7 +15,7 @@ from .words import has_phrase, tokens
 
 # Common sense in any escape-room game: a player would guess these without seeing the level.
 GENERIC_AFFINITY: dict[str, list[str]] = {
-    "key": ["door", "lock", "keyhole", "safe", "padlock"],
+    "key": ["door", "lock", "keyhole", "keyholes", "key hole", "key slot", "safe", "padlock"],
     "match": ["fireplace", "candle", "stove"],
     "lighter": ["candle", "fireplace", "stove"],
     "screwdriver": ["screw", "cover"],      # not "panel": keypads are labelled "puzzle panel"
