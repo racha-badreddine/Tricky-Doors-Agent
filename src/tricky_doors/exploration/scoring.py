@@ -129,7 +129,8 @@ DEFAULTS: dict[str, Any] = {
     # A puzzle screen perception did not report (exploration.puzzle_screen): words that name it, and words
     # that mean a thing lying around ("puzzle piece") instead.
     # Puzzles that take no items: with no solver for them an entrance is not walked into again when only the
-    # inventory changed (a keypad is different: a new clue can make it worth another visit).
+    # inventory changed (a keypad is different: a new clue can make it worth another visit), unless a new item
+    # fits the entrance or an object seen on the puzzle screen (``_new_item_fits``).
     "puzzle_no_item_kinds": ["sliding_block", "sliding", "queens", "maze", "jigsaw", "tile_swap", "lights_out", "slider"],
     "unrecognized_puzzle_words": ["puzzle", "mechanism", "board", "chessboard", "panel"],
     "unrecognized_puzzle_not_words": ["piece", "pieces"],
@@ -274,6 +275,22 @@ def opts_no_item(opts: Mapping[str, Any]) -> list[str]:
     return list(opts.get("puzzle_no_item_kinds", DEFAULTS["puzzle_no_item_kinds"]))
 
 
+def _new_item_fits(world: WorldModel, entrance: Hotspot, destination: str, opts: Mapping[str, Any]) -> bool:
+    """An item that came after the last visit of the puzzle ``destination`` fits the entrance's name or an
+    object seen on the puzzle screen (a gem and a "recess"). Going in again uses that up: once per item."""
+    last = next((a for a in reversed(world.state.attempts) if a.outcome == f"moved:{destination}"), None)
+    if last is None:
+        return False
+    had = set(last.context.split("|")[0].removeprefix("inv=").split(","))
+    new = [i for i in world.inventory if i not in had]
+    if not new:
+        return False
+    table = affinity_table(opts)
+    places = [entrance.model_copy(update={"kind": "unknown", "id": _name(entrance)})]   # its name, not "any door"
+    places += [h for h in world.hotspots(destination) if h.kind != "ui" and not is_back(h)]
+    return any(affinity_match(item_words(world, i), h, table) for i in new for h in places)
+
+
 def _puzzle_entry(
     world: WorldModel, scene_id: str, hotspot: Hotspot, threshold: float, opts: Mapping[str, Any] | None = None,
 ) -> bool | None:
@@ -289,8 +306,9 @@ def _puzzle_entry(
     if kind in opts_no_item(opts or {}):
         # A puzzle that takes no items (a sliding board) cannot change with the inventory: with no solver there
         # is nothing new to try, so it is entered once (20 Dec: re-entered after every new item, steps 50, 66, 110).
-        return not any(a.item is None and a.outcome == f"moved:{destination}"
-                       for a in attempts_for(world, scene_id, hotspot, threshold))
+        entered = any(a.item is None and a.outcome == f"moved:{destination}"
+                      for a in attempts_for(world, scene_id, hotspot, threshold))
+        return not entered or _new_item_fits(world, hotspot, destination, opts or {})
     context = context_sig(world.inventory, hotspot.state)
     visits = [a.step for a in attempts_for(world, scene_id, hotspot, threshold)
               if a.item is None and a.outcome == f"moved:{destination}" and a.context == context]
@@ -505,6 +523,23 @@ def item_uses(world: WorldModel, scene_id: str, item: str, h: Hotspot) -> int:
     return len({a.step for a in uses if a.item == item})
 
 
+def puzzle_entrance_fit(
+    world: WorldModel, scene_id: str, item: str, h: Hotspot, table: Mapping[str, Any],
+) -> tuple[str, str] | None:
+    """The affinity of ``item`` with ``h`` as the way into a puzzle the agent cannot solve: with its name, or with
+    the word "puzzle". None when ``h`` does not lead into such a puzzle (as last seen) or nothing fits.
+
+    Perception may list no object on the board itself (run 190208: HUD only), so its entrance is where an item
+    can still be tried.
+    """
+    led_to = (a.outcome.removeprefix("moved:") for a in world.attempts_on(scene_id, h.id)
+              if a.item is None and a.outcome.startswith("moved:"))
+    if is_back(h) or not any(puzzle_unsolvable(*world.scene_puzzle(dst)) for dst in led_to):
+        return None
+    name = h.model_copy(update={"kind": "unknown", "id": _name(h), "label": f"{_name(h)} puzzle"})
+    return affinity_match(item_words(world, item), name, table)
+
+
 def pair_score(
     world: WorldModel, scene_id: str, item: str, h: Hotspot, options: Mapping[str, Any] | None = None,
 ) -> float:
@@ -514,11 +549,16 @@ def pair_score(
     (``takes_an_item``) or ``item`` fits it (``affinity``). Otherwise it is most likely decor (run 190208:
     every item was tried on a pot, a cup and a vase): ``pair_no_evidence``, and 0 once the item was used on it
     ``pair_tries_without_affinity`` times.
-    Hotspots that already did something (gave an item, moved us) score 0.
+    Hotspots that already did something (gave an item, moved us) score 0, except the entrance of a puzzle we
+    cannot solve: an item that fits it (``puzzle_entrance_fit``) scores 1 until it was used there once.
     An ``opens_with`` fact blocks the item it names, and every item once that use moved us or gave an item;
     otherwise the other items stay free for the same target.
     """
     opts = {**PAIR_DEFAULTS, **(options or {})}
+    if puzzle_entrance_fit(world, scene_id, item, h, affinity_table(opts)):
+        # Before opens_with: a use that only opens the same puzzle again looks like an unlock, but says nothing
+        # about another item.
+        return 0.0 if item_uses(world, scene_id, item, h) else 1.0
     opened = world.fact(f"{scene_id}/{h.id}", "opens_with")
     if opened and opened.status == FactStatus.KNOWN_TRUE:
         # A fact blocks the item it names. Other items stay free unless the opening moved us or gave an item (a

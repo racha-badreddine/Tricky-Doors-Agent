@@ -65,3 +65,29 @@ def test_each_item_is_tried_on_decor_at_most_once(cfg_path, config, unknown_kind
                      investigate={"pair_no_evidence": 1.0, "pair_tries_without_affinity": 99})
     before = [a for a in p_old.world.state.attempts if a.item and a.label in DECOR]
     assert len(uses) < len(before) and r.steps < old.steps
+
+
+@pytest.mark.parametrize(("config", "unknown_kinds", "id_noise"), MODES)
+def test_the_gem_is_brought_back_to_the_puzzle(cfg_path, config, unknown_kinds, id_noise):
+    r, parts = run(cfg_path, "gem_puzzle", config, unknown_kinds, id_noise)
+    assert r.solved and r.steps <= 12
+    assert parts.device.history.count("board_screen") == 2            # seen once, entered again with the gem
+    last = parts.world.state.attempts[-1]
+    assert last.item == "item_7f3a" and last.label == "round recess"
+
+
+@pytest.mark.parametrize(("config", "unknown_kinds", "id_noise"), MODES)
+def test_the_gem_is_used_on_the_chest_of_an_empty_puzzle(cfg_path, config, unknown_kinds, id_noise):
+    r, parts = run(cfg_path, "gem_chest", config, unknown_kinds, id_noise)
+    assert r.solved and r.steps <= 12
+    last = parts.world.state.attempts[-1]
+    assert last.item == "item_7f3a" and last.label == "wooden chest"
+
+
+@pytest.mark.parametrize("on_item", [{"goto": "exit"}, {"item": "k", "jump": "exit"}, "k"])
+def test_on_item_is_checked(tmp_path, on_item):
+    path = tmp_path / "s.yaml"
+    path.write_text(yaml.safe_dump({"start": "a", "goal_scene": "exit", "scenes": {"a": {"hotspots": [
+        {"id": "k", "bbox": [100, 100, 300, 300], "on_item": on_item}]}}}), encoding="utf-8")
+    with pytest.raises(ScenarioError):
+        SimDevice(path=str(path))

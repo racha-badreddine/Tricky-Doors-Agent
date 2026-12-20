@@ -26,9 +26,12 @@ GENERIC_AFFINITY: dict[str, list[str]] = {
     "broom": ["cobweb", "web", "dust"],
     "broomstick": ["cobweb", "web", "dust"],
     "brush": ["cobweb", "web", "dust"],
-    "gem": ["socket", "slot", "recess"],
-    "jewel": ["socket", "slot", "recess"],
-    "ruby": ["socket", "slot", "recess"],
+    # Run 190208: the ruby ("colorful gemstone") belongs to a chest whose board perception cannot look into.
+    "gem": ["socket", "slot", "recess", "chest", "puzzle"],
+    "gemstone": ["socket", "slot", "recess", "chest", "puzzle"],
+    "stone": ["socket", "slot", "recess"],
+    "jewel": ["socket", "slot", "recess", "chest", "puzzle"],
+    "ruby": ["socket", "slot", "recess", "chest", "puzzle"],
     "crystal": ["socket", "slot", "recess"],
 }
 

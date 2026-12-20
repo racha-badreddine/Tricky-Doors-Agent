@@ -1,0 +1,35 @@
+# A chest that opens a puzzle without a solver, and nothing but HUD is seen on its screen (issue #139, run 190208). The
+# "colorful gemstone" is found later, in another close-up; used on the chest itself it opens the way. Items have
+# phone-like hash ids, so only the name says what they are. Landscape 2340x1080.
+start: room
+goal_scene: exit
+screen:
+  size: [2340, 1080]
+  inventory: {bbox: [652, 900, 1686, 1080], first_xy: [760, 992], step: 137}
+scenes:
+  room:
+    hotspots:
+      - {id: chest, bbox: [300, 300, 800, 700], kind: container, label: wooden chest, goto: board_screen,
+         on_item: {item: item_7f3a, goto: exit}}
+      - {id: table, bbox: [1200, 400, 1800, 800], label: table, goto: table_closeup}
+      - {id: menu, bbox: [163, 939, 305, 1070], kind: ui, label: menu}
+      - {id: hint, bbox: [1848, 939, 1989, 1070], kind: ui, label: hint}
+      - {id: currency, bbox: [2126, 0, 2324, 75], kind: ui, label: currency}
+      - {id: plus, bbox: [2251, 4, 2317, 72], kind: ui, label: "+"}
+  board_screen:
+    puzzle: {kind: sliding_block, board_bbox: [700, 150, 1500, 850], opaque: true}
+    hotspots:
+      - {id: menu, bbox: [163, 939, 305, 1070], kind: ui, label: menu}
+      - {id: hint, bbox: [1848, 939, 1989, 1070], kind: ui, label: hint}
+      - {id: currency, bbox: [2126, 0, 2324, 75], kind: ui, label: currency}
+      - {id: plus, bbox: [2251, 4, 2317, 72], kind: ui, label: "+"}
+      - {id: back, bbox: [2098, 939, 2235, 1070], kind: ui, label: back, goto: room}
+  table_closeup:
+    hotspots:
+      - {id: plate, bbox: [400, 400, 800, 700], label: plate}
+      - {id: gem, bbox: [1100, 450, 1250, 600], label: colorful gemstone, gives: item_7f3a, once: true}
+      - {id: menu, bbox: [163, 939, 305, 1070], kind: ui, label: menu}
+      - {id: hint, bbox: [1848, 939, 1989, 1070], kind: ui, label: hint}
+      - {id: currency, bbox: [2126, 0, 2324, 75], kind: ui, label: currency}
+      - {id: plus, bbox: [2251, 4, 2317, 72], kind: ui, label: "+"}
+      - {id: back, bbox: [2098, 939, 2235, 1070], kind: ui, label: back, goto: room}

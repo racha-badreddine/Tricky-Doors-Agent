@@ -84,3 +84,13 @@ def test_the_visit_cap_alone_also_limits_the_retries():
         w.update(observation=load_observation(RUN, row["obs_after"]),
                  feedback=Feedback.model_validate({**row["feedback"], "action": _phone_action(row)}))
     assert pending[29] and pending[30] and not any(pending[i] for i in range(31, 39))
+
+
+def test_the_gem_is_offered_for_the_chest_that_opens_the_board():
+    """Perception listed only HUD controls on the board, so the gem goes to its entrance."""
+    phone_uses()
+    w = phone_uses.world
+    best = [c for c in candidate_pairs(w, limit=1000) if w.item_label(c.item) == "colorful gemstone" and c.fits]
+    assert best and best[0].scene_id.endswith("_0002")
+    target = next(h for h in w.hotspots(best[0].scene_id) if h.id == best[0].target_id)
+    assert target.label == "wooden chest"

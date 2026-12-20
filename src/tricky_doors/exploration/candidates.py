@@ -43,6 +43,7 @@ from .scoring import (
     is_back,
     object_attempts,
     pair_score,
+    puzzle_entrance_fit,
     same_boxes,
     untried,
 )
@@ -78,6 +79,7 @@ class Candidate:
     target_id: str      # hotspot id in that scene
     distance: int       # scene hops from the current scene (0 = here)
     reason: str         # score breakdown, for logs and LLM prompts
+    fits: bool = False  # the item fits the target by name (affinity)
 
 
 def candidate_options(options: Mapping[str, Any] | None = None) -> dict[str, Any]:
@@ -115,7 +117,8 @@ def candidate_pairs(
 
     Attempts made under an earlier id of the same object count (``spatial``, box overlap).
     Dropped: blocked hotspots, HUD by position and non-object boxes (``scoring.candidates``), back and ``ui``,
-    ``pair_score == 0`` (already opened / gave something / moved us),
+    ``pair_score == 0`` (already opened / gave something / moved us, unless it is the way
+    into an unsolvable puzzle that the item fits),
     pairs ``world.pair_retry_allowed`` refuses, unreachable scenes, targets in other scenes with
     neither an affinity nor a "locked" state, and totals below ``min_score``. Exception: an object here that was
     tapped without effect and that nothing says takes an item (``pair_no_evidence``) is offered, last, once
@@ -156,7 +159,8 @@ def candidate_pairs(
                 if base <= 0:
                     continue
                 locked = (h.state or "").casefold() == "locked"
-                fit = affinity_match(words, h, table)
+                fit = affinity_match(words, h, table) or next(
+                    (m for a in alias_spots if (m := puzzle_entrance_fit(world, sid, item, a, table))), None)
                 if d > 0 and not (fit or locked):
                     continue
                 if not all(world.pair_retry_allowed(item, a, scene_id=sid) for a in alias_spots):
@@ -180,6 +184,7 @@ def candidate_pairs(
                     if not explored_out:
                         continue
                     parts.append("last resort")
-                out.append(Candidate(round(score, 6), item, sid, h.id, d, " + ".join(parts).replace("+ -", "-")))
+                out.append(Candidate(round(score, 6), item, sid, h.id, d, " + ".join(parts).replace("+ -", "-"),
+                                     bool(fit)))
     out.sort(key=lambda c: (-c.score, c.distance))
     return out[:max(0, limit)]

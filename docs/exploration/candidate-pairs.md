@@ -41,7 +41,7 @@ times.
 A pair is dropped when any of these holds:
 
 - `scoring.is_blocked` (menu / hint / shop / currency), a back control, or `kind == "ui"`.
-- `pair_score == 0`: the target was already opened, already gave something, or moved us.
+- `pair_score == 0`: the target was already opened, already gave something, or moved us. Exception: it leads into a puzzle the agent cannot solve and the item fits its name or the word "puzzle" (`puzzle_entrance_fit`); each such item is used there once.
 - `world.pair_retry_allowed(item, hotspot, scene_id=...)` is false.
 - The scene cannot be reached through known transitions.
 - The target is in **another scene** and has neither an affinity nor a `"locked"` state. An unrelated object far away is not worth walking to; exploring the current room comes first.
@@ -57,7 +57,7 @@ The table is hand-written domain knowledge and comes in two parts. The report li
 
 | Part | Content | Rule for an entry |
 |---|---|---|
-| `GENERIC_AFFINITY` | key → door / lock / keyhole / safe / padlock; match, lighter → fireplace / candle / stove; screwdriver → screw / cover; battery → remote / flashlight; coin → slot | A player would guess the pair without having seen the level. |
+| `GENERIC_AFFINITY` | key → door / lock / keyhole / safe / padlock; match, lighter → fireplace / candle / stove; screwdriver → screw / cover; battery → remote / flashlight; coin → slot; broom, brush → cobweb / web / dust; gem, gemstone, ruby, jewel → socket / slot / recess / chest / puzzle; stone, crystal → socket / slot / recess | A player would guess the pair without having seen the level. |
 | `WORLD01_AFFINITY` | match → grate / firebox; paper, fuse, magnet, rope, chair leg, pry tool, chess piece, chip(s), bottle, gloves | Taken from World 01 fixture names (inventory ids, scene and object names). |
 
 `screwdriver` does not list `panel`, because M1 labels keypads `puzzle panel` and a token match would send the screwdriver to a keypad.

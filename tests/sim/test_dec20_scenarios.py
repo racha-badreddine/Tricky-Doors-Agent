@@ -57,6 +57,10 @@ def test_the_item_free_puzzle_is_entered_once(cfg_path, unknown_kinds, id_noise)
     on, p_on = run(cfg_path, "item_free_puzzle", "default", unknown_kinds, id_noise, **DECOR)
     off, p_off = run(cfg_path, "item_free_puzzle", "default", unknown_kinds, id_noise, puzzle_no_item_kinds=[], **DECOR)
     assert on.solved and off.solved
-    assert p_on.device.history.count("board_screen") == 1
-    assert p_off.device.history.count("board_screen") >= 2
+    def entries(parts, with_item):
+        return [a.item for a in parts.world.state.attempts
+                if a.outcome == "moved:board_screen" and bool(a.item) is with_item]
+    assert len(entries(p_on, False)) == 1 and len(entries(p_off, False)) >= 2
+    used = entries(p_on, True)                      # #139: each gem is used once on the way into the puzzle
+    assert len(used) == len(set(used)) and set(used) <= {"gem1", "gem2"}
     assert on.steps < off.steps
