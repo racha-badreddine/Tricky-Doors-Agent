@@ -7,8 +7,11 @@ from zipfile import ZipFile
 import pytest
 from PIL import Image
 
-from tricky_doors.contracts.observation import Observation
+from tricky_doors.contracts.observation import InventoryItem, Observation
 from tricky_doors.core.geometry import ScreenGeometry
+from tricky_doors.exploration.candidates import candidate_pairs
+from tricky_doors.exploration.scoring import DEFAULTS, pickup_bonus
+from tricky_doors.memory.world_model import WorldModel
 from tricky_doors.perception.hud import HudDetection
 from tricky_doors.perception.model_observe import ModelPerceiver
 from tricky_doors.perception.puzzle_recognition import recognize_puzzle
@@ -60,6 +63,36 @@ def test_normalized_coordinates_and_rejected_entries():
     _, none, rejected = parse_native(reply([box("key", [0, 5, 1001, 20], True)]), ScreenGeometry((120, 80)),
                                      allow_empty=True)       # the retry: an empty screen, not a failure
     assert none == [] and len(rejected) == 1
+
+
+def test_fixed_attachment_boxes_survive_as_item_use_targets_without_pickup_bonus(monkeypatch):
+    p = ModelPerceiver(model=next(iter(QWEN3_REVISIONS)), box_filter={"enabled": True})
+    monkeypatch.setattr(p.pipeline, "_inspect_hud", lambda image: ([], [], {"inventory_strip": True}, []))
+    response = reply([
+        box("empty key hole", [160, 220, 255, 340], True),
+        box("recess for a gem", [290, 350, 400, 515], True),
+        box("key with monograms", [520, 540, 610, 675], True),
+        box("socket wrench", [630, 735, 750, 870], True),
+    ], view_type="close_up")
+    stub(monkeypatch, p.pipeline, [response])
+    observation = p.observe(Image.effect_noise((1200, 540), 38).convert("RGB"), 0)
+    targets = {hotspot.label: hotspot for hotspot in observation.hotspots}
+    assert {label for label, hotspot in targets.items() if hotspot.kind == "item"} == {
+        "key with monograms", "socket wrench",
+    }
+    keyhole = targets["empty key hole"]
+    assert pickup_bonus(keyhole, DEFAULTS) == 0
+    assert pickup_bonus(targets["key with monograms"], DEFAULTS) > 0
+    world = WorldModel()
+    world.update(observation=observation.model_copy(update={"inventory": [
+        InventoryItem(id="held-key", label="gold key", xy=(625, 520)),
+    ]}))
+    assert keyhole.id in {pair.target_id for pair in candidate_pairs(world)}
+    attempt, = p.pipeline.attempts
+    assert attempt["attachment_targets"] == [0, 1]
+    _, recovered, rejections = parse_native(response, ScreenGeometry((1000, 600)), recovery=True)
+    assert [obj.label for obj in recovered] == ["key with monograms", "socket wrench"]
+    assert {row["reason"] for row in rejections} == {"attachment_point_in_collectible_crop"}
 
 
 @pytest.mark.parametrize("model", tuple(QWEN3_REVISIONS))

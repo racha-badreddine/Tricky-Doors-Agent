@@ -14,6 +14,7 @@ from tricky_doors.core.geometry import PixelBox, ScreenGeometry
 from .box_filter import BoxFilterConfig, filter_world
 from .closeup_panel import closeup_panel
 from .collectibles import NATIVE_COLLECTIBLE_PROVENANCE, collectible_key
+from .grounding_labels import grounding_subject, is_attachment_point
 from .hud import is_hud_label
 from .puzzle_inspection import inspect_puzzle_type, inspect_solver_puzzle_type
 from .refinement import RefinementConfig
@@ -30,6 +31,8 @@ MAX_GENERATIONS = 2
 MAX_WORLD_BOXES = 10
 MAX_DECODED_ROWS = 64
 _COLLECTIBLE_SCOPE_IOU = 0.85
+_LOCK_TARGET = re.compile(r"\b(?:lock|lock plate|padlock)$")
+_KEYHOLE_MENTION = re.compile(r"\b(?:key[ -]?holes?|key slots?)\b", re.IGNORECASE)
 # The prompt of the 20 Dec emulator run (5 failed answers in 103 frames). A tighter wording tried later that day
 # made the model answer in other shapes (rows with scene fields mixed in) on both Colab smoke frames.
 BOX_FORMAT = """Return one compact JSON object, with "actionable_boxes" first. Each row is
@@ -52,6 +55,27 @@ Return at most 10 boxes and then "view_type":"close_up". Localize only visibly m
 CROP_PROMPT = BOX_FORMAT + """
 In this crop, return at most 6 boxes for visible loose collectibles only, then "view_type":"close_up"."""
 OUTPUT_LIMITS = {"full": 832, "retry": 576, "named": 640, "recovery": 384}
+
+
+def _lock_slot_aliases(
+    objects: list[GroundedObject], scene: SceneAnalysis, geometry: ScreenGeometry,
+) -> dict[GroundedObject, GroundedObject]:
+    """Use the grounded lock as the target when its slots get boxed as a cluster of generic keys."""
+    if not any(_KEYHOLE_MENTION.search(hint) for hint in (*scene.puzzle_hints, scene.scene_description)):
+        return {}
+    generic_keys = [obj for obj in objects if obj.label in {"key", "keys"}
+                    and obj.provenance == NATIVE_COLLECTIBLE_PROVENANCE]
+    aliases = {}
+    for lock in objects:
+        if lock.provenance == NATIVE_COLLECTIBLE_PROVENANCE or not _LOCK_TARGET.search(grounding_subject(lock.label)):
+            continue
+        target = ScreenGeometry(geometry.size, lock.bbox)
+        contained = [key for key in generic_keys if key.bbox != lock.bbox and target.contains_bbox(key.bbox)]
+        # Multiple distinct key boxes confined to a lock with reported keyholes are weak pickup evidence.
+        # A lone or specifically named key can still be a separate object on the plate.
+        if len(contained) >= 3:
+            aliases.update((key, lock) for key in contained)
+    return aliases
 
 
 def _target_names(scene: SceneAnalysis) -> tuple[str, ...]:
@@ -185,7 +209,7 @@ def parse_native(text: str, geometry: ScreenGeometry, *, recovery: bool = False,
                 attempt["rejections"] = rejected
             return scene, [], rejected
         raise SceneJSONError("invalid_native_boxes", "expected actionable_boxes array")
-    objects, rejected = [], []
+    objects, rejected, attachment_targets = [], [], []
     seen = set()
     if attempt is not None:
         attempt["decoded_rows"] = len(payload)
@@ -209,6 +233,12 @@ def parse_native(text: str, geometry: ScreenGeometry, *, recovery: bool = False,
             rejected.append({"index": index, "reason": "duplicate_native_row"})
             continue
         seen.add(signature)
+        if item and is_attachment_point(label):
+            if recovery:
+                rejected.append({"index": index, "reason": "attachment_point_in_collectible_crop"})
+                continue
+            item = False
+            attachment_targets.append(index)
         objects.append(GroundedObject(
             label, geometry.denormalize_bbox(tuple(edge / 1000 for edge in box)), None,
             stage="small_crop" if recovery else "first_pass",
@@ -217,6 +247,8 @@ def parse_native(text: str, geometry: ScreenGeometry, *, recovery: bool = False,
         ))
     if attempt is not None:
         attempt["rejections"] = rejected
+        if attachment_targets:
+            attempt["attachment_targets"] = attachment_targets
     if payload and not objects and not allow_empty:
         raise SceneJSONError("invalid_native_boxes", "no actionable box survived validation")
     return scene, objects, rejected
@@ -424,6 +456,11 @@ class Qwen3Pipeline(PredictionHUD):
                 duplicates.append(obj.record())
             else:
                 unique.append(obj)
+        lock_aliases = _lock_slot_aliases(unique, scene, geometry) if panel is not None else {}
+        if lock_aliases:
+            unique = [obj for obj in unique if obj not in lock_aliases]
+            world = [obj for obj in world if obj not in lock_aliases]
+            recovery["accepted"] = [obj for obj in recovery["accepted"] if obj not in lock_aliases]
         puzzle_scene = scene.model_copy(update={"foreground_objects": list(dict.fromkeys((
             *scene.foreground_objects, *scene.puzzle_hints, *(obj.label for obj in world),
         )))})
@@ -468,6 +505,10 @@ class Qwen3Pipeline(PredictionHUD):
             **self._hud_audit(rejects, masks),
             "direct_grounding": {"detections": [obj.record() for obj in unique], "duplicates": duplicates,
                                  "scope_rejections": scope_rejections, "panel_rejections": panel_rejections,
+                                 "lock_slot_rejections": [
+                                     {"reason": "generic_key_cluster_inside_lock", **obj.record(), "lock_bbox": lock.bbox}
+                                     for obj, lock in lock_aliases.items()
+                                 ],
                                  "over_box_budget": overflow},
             "collectible_recovery": {**recovery, "accepted": [obj.record() for obj in recovery["accepted"]]},
         }
