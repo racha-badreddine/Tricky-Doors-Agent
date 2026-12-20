@@ -7,6 +7,8 @@ from hashlib import blake2s
 from tricky_doors.execution.frame_diff import _image
 from tricky_doors.execution.selection import BAND, TOLERANCE, TOOLTIP_RGB, tooltip_box
 
+_TOOLTIP_HEIGHTS = {1: (.035, .08), 2: (.065, .11)}
+
 
 class InventoryTooltip:
     def __init__(self, ocr) -> None:
@@ -47,7 +49,8 @@ class InventoryTooltip:
         if not rows.size:
             return observation
         top, bottom = start + int(rows[0]), start + int(rows[-1]) + 1
-        if not (.035 <= (bottom - top) / image.height <= .08
+        height = (bottom - top) / image.height
+        if not (_TOOLTIP_HEIGHTS[1][0] <= height <= _TOOLTIP_HEIGHTS[2][1]
                 and .07 <= (item.xy[1] - bottom) / image.height <= .15
                 and flat[rows[0]:rows[-1] + 1].mean() >= .45):
             return observation
@@ -62,9 +65,12 @@ class InventoryTooltip:
             if result.status == "backend_unavailable":
                 return observation
             label = None
-            if result.status == "read" and result.message and len(result.message.text.splitlines()) == 1:
+            if result.status == "read" and result.message:
+                lines = result.message.text.splitlines()
+                limits = _TOOLTIP_HEIGHTS.get(len(lines))
                 x0, _, x1, _ = result.message.bbox
-                if abs((x0 + x1) / 2 - center) <= (right - left) * .12:
+                if (limits and limits[0] <= height <= limits[1] and all(line.strip() for line in lines)
+                        and abs((x0 + x1) / 2 - center) <= (right - left) * .12):
                     label = normalize_inventory_name(result.message.text)
             self._last = (digest, item.id, label)
         if label is None or label == item.label:

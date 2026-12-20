@@ -1,0 +1,66 @@
+{
+  "responses": {
+    "obs_0009": {
+      "raw_response": "[[1,\"blue key\"],]",
+      "crops": 1,
+      "error": "JSONDecodeError"
+    },
+    "obs_0108": {
+      "raw_response": "[[1,\"ornate key\"],]",
+      "crops": 1,
+      "error": "JSONDecodeError"
+    },
+    "obs_0116": {
+      "raw_response": "[[1,\"straw doll\"],]",
+      "crops": 1,
+      "error": "JSONDecodeError"
+    }
+  },
+  "tooltip": {
+    "scene_id": "scene_f2bacbdc885b4b0b9cbc9794c6590f04_0010",
+    "step": 129,
+    "inventory": [
+      {
+        "id": "item_f2bacbdc885b4b0b9cbc9794c6590f04_0002",
+        "xy": [
+          751,
+          993
+        ],
+        "label": "broom with bristles"
+      },
+      {
+        "id": "item_f2bacbdc885b4b0b9cbc9794c6590f04_0004",
+        "xy": [
+          892,
+          993
+        ],
+        "label": "wooden stick"
+      },
+      {
+        "id": "item_f2bacbdc885b4b0b9cbc9794c6590f04_0005",
+        "xy": [
+          1032,
+          993
+        ],
+        "label": "colorful gemstone"
+      },
+      {
+        "id": "item_f2bacbdc885b4b0b9cbc9794c6590f04_0007",
+        "xy": [
+          1176,
+          993
+        ],
+        "label": "dragon head dagger"
+      },
+      {
+        "id": "item_f2bacbdc885b4b0b9cbc9794c6590f04_0009",
+        "xy": [
+          1319,
+          993
+        ],
+        "label": null
+      }
+    ],
+    "png_sha256": "1e465caf4a43d2c599ddc6ce1fc3e6360ea046aa3b5a37af5d4e7d738d648f8f"
+  }
+}
