@@ -83,6 +83,14 @@ class ExploreSkill(SolverSkill):
             return bool(leave_puzzle_proposal(world, kind).actions)
         return bool(world.hotspots())
 
+    def only_waits(self, world: WorldModel) -> bool:
+        """Nothing to tap and no back control on this screen: explore could only wait for a new look."""
+        here = world.scene_id or ""
+        if unsolvable_open_puzzle(world):
+            return False
+        return not [h for h in tap_candidates(world, here, self.opts) if not is_back(h)] and not any(
+            is_back(h) for h in world.hotspots(here))
+
     def estimate_cost(self, world: WorldModel, goal: Goal) -> float:
         return 3.0
 

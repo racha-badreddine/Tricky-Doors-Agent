@@ -49,3 +49,13 @@ def test_a_sweep_tap_that_opened_a_screen_is_not_a_door_to_walk_through():
     _see(w, 2, "room", MENU, HINT)
     assert first_hop(w, "room", "chest") is None
     assert ExploreSkill().propose(w, GOAL).actions[0].target != "-"
+
+
+
+def test_explore_says_when_it_could_only_wait():
+    """20 Dec emulator run: B2's LLM chose explore over the sweep on a blind room and it waited 25 times."""
+    w = WorldModel()
+    _see(w, 0, "room", MENU, HINT)
+    assert ExploreSkill().only_waits(w)
+    _see(w, 1, "board", MENU, HINT, BACK)
+    assert not ExploreSkill().only_waits(w)                       # a close-up: explore leaves via back

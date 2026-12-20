@@ -57,3 +57,21 @@ def test_llm_that_always_picks_explore_cannot_starve_other_skills():
     parts = build(cfg)
     parts.llm.inner = _Prefers("explore")
     assert Agent(cfg, parts).run().solved
+
+
+def test_an_llm_that_likes_explore_gets_the_sweep_on_a_blind_room():
+    """20 Dec emulator run: B2's LLM chose explore on a room with no boxes and it waited 25 times."""
+    from tricky_doors.app.build import build
+    from tricky_doors.contracts.goals import Goal, GoalKind
+    from tricky_doors.contracts.observation import Hotspot, Observation
+    from tricky_doors.contracts.skill import Event
+    from tricky_doors.core.config import load_config
+
+    cfg = load_config(str(ROOT / "configs/live_phone_b2.yaml"), {"llm": {"kind": "mock"}})
+    parts = build(cfg)
+    parts.llm.inner = _Prefers("explore")
+    parts.world.update(observation=Observation(step=0, scene_id="room", hotspots=[
+        Hotspot(id="menu", bbox=(170, 946, 290, 1064), kind="ui", label="menu"),
+        Hotspot(id="hint", bbox=(1854, 945, 1970, 1065), kind="ui", label="hint")]))
+    sel = parts.router.select(parts.world, Goal(kind=GoalKind.EXPLORE), Event.START)
+    assert "explore" not in sel.eligible and sel.skill.name == "sweep"
