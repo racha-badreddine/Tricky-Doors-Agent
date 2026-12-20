@@ -359,3 +359,18 @@ def test_a_complete_answer_followed_by_more_output_is_kept():
         scene, objects, _ = parse_native(first + tail, ScreenGeometry((1000, 1000)), attempt=attempt)
         assert [o.label for o in objects] == ["wooden chest"] and scene.view_type == "room"
         assert attempt["parse_status"] in {"trailing_content", "complete"}
+
+
+@pytest.mark.parametrize("answer", [
+    # rows with scene fields mixed in (20 Dec Colab: "view_type: Field required")
+    '{"label":"wooden chest","collectible":false,"bbox_2d":[720,492,915,820],"scene_description":"Current screen"}\n'
+    '{"label":"wooden table","collectible":false,"bbox_2d":[200,300,400,600],"view_type":"room"}',
+    # a top-level array of rows
+    '[{"label":"wooden chest","collectible":false,"bbox_2d":[720,492,915,820]},'
+    '{"label":"wooden table","collectible":false,"bbox_2d":[200,300,400,600]}]',
+])
+def test_answers_made_of_box_rows_are_read(answer):
+    attempt = {}
+    scene, objects, _ = parse_native(answer, ScreenGeometry((1000, 1000)), attempt=attempt)
+    assert [o.label for o in objects] == ["wooden chest", "wooden table"] and scene.view_type == "room"
+    assert attempt["parse_status"] in {"reshaped", "trailing_content"}
