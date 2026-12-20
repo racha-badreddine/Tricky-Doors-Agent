@@ -48,14 +48,20 @@ def _parse_labels(raw: str, count: int) -> dict[int, str | None]:
         raw = fence["body"]
     try:
         rows = json.loads(raw)
-    except json.JSONDecodeError:
-        # An unnumbered name can identify a single crop only. Do not salvage broken JSON,
-        # multi-line prose, or a wrapper whose contents failed JSON decoding.
-        plain = raw.strip()
-        if not fence and count == 1 and len(plain.splitlines()) == 1 and not _PLAIN_NON_ITEM.search(plain):
-            if name := normalize_inventory_name(plain):
-                return {0: name}
-        raise
+    except json.JSONDecodeError as error:
+        # Python versions flag either the extra comma or the closing bracket.
+        end = error.pos + (raw[error.pos:error.pos + 1] == ",")
+        prefix, suffix = raw[:end].rstrip(" \t\r\n"), raw[end:]
+        if prefix.endswith(",") and suffix.lstrip(" \t\r\n").startswith("]"):
+            # Repair only the trailing comma at the reported error.
+            # Parse the whole reply again so truncated arrays and extra output still fail.
+            rows = json.loads(prefix[:-1] + suffix)
+        else:
+            plain = raw.strip()
+            if not fence and count == 1 and len(plain.splitlines()) == 1 and not _PLAIN_NON_ITEM.search(plain):
+                if name := normalize_inventory_name(plain):
+                    return {0: name}
+            raise
     if not isinstance(rows, list):
         raise ValueError("Expected an array of numbered inventory labels")
     labels: dict[int, str | None] = {}
