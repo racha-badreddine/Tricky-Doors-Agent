@@ -148,7 +148,9 @@ def recover_actionable_prefix(text: str, limit: int) -> dict:
         except json.JSONDecodeError:
             break
         if len(rows) == limit:
-            return {}
+            # More rows than allowed (20 Dec: the model listed "wooden shelf" until its token cap): keep the first
+            # ones. They come first because the model puts the strongest candidates first.
+            return {"actionable_boxes": rows}
         rows.append(row)
         position = _skip_whitespace(text, end)
         if text[position:position + 1] != ",":

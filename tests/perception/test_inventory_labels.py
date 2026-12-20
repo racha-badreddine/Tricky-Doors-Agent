@@ -23,7 +23,8 @@ KEY_FRAME = "living_room/aquarium/key_in_inventory"
 UNKNOWN_FRAME = "living_room/fuse_panel/cover_open_unknown_item"
 # A room answer with one box: an empty room answer now gets a second look (qwen3.predict), which this test
 # does not count.
-ROOM = '{"actionable_boxes":[{"label":"wooden cabinet","collectible":false,"bbox_2d":[100,100,400,700]}],"view_type":"room"}'
+# Inside the fixtures' close-up frame (boxes outside it are the room behind the panel: closeup_panel).
+ROOM = '{"actionable_boxes":[{"label":"wooden cabinet","collectible":false,"bbox_2d":[350,150,650,700]}],"view_type":"room"}'
 BOARD = '{"actionable_boxes":[],"view_type":"puzzle","puzzle_hints":["keypad"]}'
 
 

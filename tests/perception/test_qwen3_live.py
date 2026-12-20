@@ -322,3 +322,41 @@ def test_inventory_icons_are_read_from_the_original_frame(monkeypatch):
     frame = Image.new("RGB", (400, 200), (200, 200, 200))
     p.pipeline.predict(frame)
     assert seen[0].getpixel((240, 120)) == (200, 200, 200)
+
+
+def test_too_many_rows_keep_the_first_fourteen():
+    """20 Dec emulator run: the retry listed "wooden shelf" until 1152 tokens (55 s) and the frame was lost."""
+    rows = [box(f"wooden shelf {i}", [10 * i, 10, 10 * i + 8, 50]) for i in range(20)]
+    scene, objects, _ = parse_native(reply(rows), ScreenGeometry((1000, 1000)))
+    assert len(objects) == 14 and objects[0].label == "wooden shelf 0"
+    cut = json.dumps({"actionable_boxes": rows})[:-40]                     # cut off inside row 20
+    attempt = {}
+    scene, objects, _ = parse_native(cut, ScreenGeometry((1000, 1000)), attempt=attempt)
+    assert len(objects) == 14 and attempt["parse_status"] == "truncated_prefix"
+
+
+def _closeup_frame():
+    from PIL import ImageDraw
+    im = Image.new("RGB", (2340, 1080), (25, 25, 25))                 # the dimmed room
+    d = ImageDraw.Draw(im)
+    d.rectangle((676, 64, 1662, 860), fill=(140, 140, 140))           # the panel's light rim
+    d.rectangle((684, 71, 1655, 856), fill=(70, 60, 50))              # the close-up picture
+    return im
+
+
+def test_a_framed_closeup_drops_boxes_of_the_room_behind_it(monkeypatch):
+    """20 Dec emulator run: in the cobweb close-up the model also boxed the chest, cabinet and door behind it;
+    tapping them closed the close-up ("left via wooden chest" five times, the golden mask never tapped)."""
+    from tricky_doors.perception.closeup_panel import closeup_panel
+
+    frame = _closeup_frame()
+    found = closeup_panel(frame)
+    assert found is not None and all(abs(a - b) <= 8 for a, b in zip(found, (684, 71, 1655, 856), strict=True))
+    assert closeup_panel(Image.new("RGB", (2340, 1080), (90, 80, 70))) is None
+    p = ModelPerceiver(model=next(iter(QWEN3_REVISIONS)), collectible_recovery={"enabled": False})
+    monkeypatch.setattr(p.pipeline, "_inspect_hud", lambda image: ([], [], {"inventory_strip": True}, []))
+    stub(monkeypatch, p.pipeline, [reply([box("spider web", [300, 70, 700, 780]),
+                                          box("wooden chest", [720, 492, 925, 820]),
+                                          box("wooden cabinet", [0, 0, 220, 720])])])
+    result = p.pipeline.predict(frame)
+    assert [obj.label for obj in result.world] == ["spider web"]
