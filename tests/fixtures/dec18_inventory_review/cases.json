@@ -1,0 +1,1064 @@
+{
+  "143536/9": {
+    "step": 9,
+    "obs_before": "obs_0007",
+    "obs_after": "obs_0008",
+    "action_detail": {
+      "kind": "use_item",
+      "target": "hotspot_510fddcd6a9e034d1d2cbb70",
+      "item": "item_bfbf0970184c43d09a3a9d760898a71d_0002",
+      "xy": null,
+      "xy2": null
+    },
+    "sent": [
+      {
+        "tap": [
+          751,
+          993
+        ]
+      },
+      {
+        "tap": [
+          686,
+          155
+        ]
+      }
+    ],
+    "quick_check": {
+      "changed": true,
+      "game_blocks": 6,
+      "inventory_blocks": 14,
+      "animated_blocks": 0,
+      "unsettled": false,
+      "message_blocks": 110
+    },
+    "text_events": [
+      {
+        "episode": "f4b991e69adf4efc9749d0d936357580",
+        "step": 9,
+        "action_kind": "use_item",
+        "target_id": "hotspot_510fddcd6a9e034d1d2cbb70",
+        "target_label": "metal bowl",
+        "item_id": "item_bfbf0970184c43d09a3a9d760898a71d_0002",
+        "scene_before": "scene_bfbf0970184c43d09a3a9d760898a71d_0001",
+        "scene_after": "scene_bfbf0970184c43d09a3a9d760898a71d_0001",
+        "capture": {
+          "text": "This pot is very small and has no handle.",
+          "confidence": 0.9555555555555556,
+          "bbox": [
+            690,
+            23,
+            1679,
+            66
+          ],
+          "source": "early",
+          "offset_s": 2.25,
+          "capture_seconds": 1.437
+        },
+        "attribution": "likely",
+        "reason": "inventory_use_sequence"
+      }
+    ],
+    "before": {
+      "inventory": [
+        {
+          "id": "0002",
+          "xy": [
+            751,
+            993
+          ]
+        }
+      ],
+      "scene_id": "0001",
+      "source_sha256": "e88f3a97ef184d8ee7078a496e5e83645a522fd1dc7d548c8797e8c330bf7224",
+      "strip_text": null
+    },
+    "after": {
+      "inventory": [
+        {
+          "id": "0001",
+          "xy": [
+            751,
+            993
+          ]
+        }
+      ],
+      "scene_id": "0001",
+      "source_sha256": "b0250a7dcf942ec50fb454b8ffe957eec623fffbdb39c5589859e185f4651d01",
+      "strip_text": "This pot is very small and has no handle."
+    }
+  },
+  "143536/11": {
+    "step": 11,
+    "obs_before": "obs_0008",
+    "obs_after": "obs_0009",
+    "action_detail": {
+      "kind": "use_item",
+      "target": "hotspot_2c229c95b9f208a445a8565e",
+      "item": "item_bfbf0970184c43d09a3a9d760898a71d_0001",
+      "xy": null,
+      "xy2": null
+    },
+    "sent": [
+      {
+        "tap": [
+          751,
+          993
+        ]
+      },
+      {
+        "tap": [
+          652,
+          718
+        ]
+      }
+    ],
+    "quick_check": {
+      "changed": true,
+      "game_blocks": 6,
+      "inventory_blocks": 12,
+      "animated_blocks": 0,
+      "unsettled": false,
+      "message_blocks": 111
+    },
+    "text_events": [],
+    "before": {
+      "inventory": [
+        {
+          "id": "0001",
+          "xy": [
+            751,
+            993
+          ]
+        }
+      ],
+      "scene_id": "0001",
+      "source_sha256": "b0250a7dcf942ec50fb454b8ffe957eec623fffbdb39c5589859e185f4651d01",
+      "strip_text": "This pot is very small and has no handle."
+    },
+    "after": {
+      "inventory": [
+        {
+          "id": "0002",
+          "xy": [
+            751,
+            993
+          ]
+        }
+      ],
+      "scene_id": "0001",
+      "source_sha256": "a59a8ab81ddf810997e5560ed874e110f8e7897f9dd0c12e6944101960980191",
+      "strip_text": null
+    }
+  },
+  "143536/13": {
+    "step": 13,
+    "obs_before": "obs_0009",
+    "obs_after": "obs_0010",
+    "action_detail": {
+      "kind": "use_item",
+      "target": "hotspot_1cc05d43ce547692aea4c5f6",
+      "item": "item_bfbf0970184c43d09a3a9d760898a71d_0002",
+      "xy": null,
+      "xy2": null
+    },
+    "sent": [
+      {
+        "tap": [
+          751,
+          993
+        ]
+      },
+      {
+        "tap": [
+          506,
+          321
+        ]
+      }
+    ],
+    "quick_check": {
+      "changed": true,
+      "game_blocks": 6,
+      "inventory_blocks": 12,
+      "animated_blocks": 0,
+      "unsettled": false,
+      "message_blocks": 114
+    },
+    "text_events": [
+      {
+        "episode": "f4b991e69adf4efc9749d0d936357580",
+        "step": 13,
+        "action_kind": "use_item",
+        "target_id": "hotspot_1cc05d43ce547692aea4c5f6",
+        "target_label": "blue flowers",
+        "item_id": "item_bfbf0970184c43d09a3a9d760898a71d_0002",
+        "scene_before": "scene_bfbf0970184c43d09a3a9d760898a71d_0001",
+        "scene_after": "scene_bfbf0970184c43d09a3a9d760898a71d_0001",
+        "capture": {
+          "text": "Isn't that lavender? It looks quite fresh.",
+          "confidence": 0.9571428571428572,
+          "bbox": [
+            719,
+            23,
+            1652,
+            66
+          ],
+          "source": "early",
+          "offset_s": 2.172,
+          "capture_seconds": 1.375
+        },
+        "attribution": "likely",
+        "reason": "inventory_use_sequence"
+      }
+    ],
+    "before": {
+      "inventory": [
+        {
+          "id": "0002",
+          "xy": [
+            751,
+            993
+          ]
+        }
+      ],
+      "scene_id": "0001",
+      "source_sha256": "a59a8ab81ddf810997e5560ed874e110f8e7897f9dd0c12e6944101960980191",
+      "strip_text": null
+    },
+    "after": {
+      "inventory": [
+        {
+          "id": "0001",
+          "xy": [
+            751,
+            993
+          ]
+        }
+      ],
+      "scene_id": "0001",
+      "source_sha256": "7d65745a3ef2991aa37ded10358b8553145f360e18ea08fa6986267c6e27a914",
+      "strip_text": "Isn't that lavender? It looks quite fresh."
+    }
+  },
+  "143536/18": {
+    "step": 18,
+    "obs_before": "obs_0014",
+    "obs_after": "obs_0015",
+    "action_detail": {
+      "kind": "tap",
+      "target": "hotspot_3584492d29556f3590cf8a3f",
+      "item": null,
+      "xy": null,
+      "xy2": null
+    },
+    "sent": [
+      {
+        "tap": [
+          1166,
+          382
+        ]
+      }
+    ],
+    "quick_check": {
+      "changed": true,
+      "game_blocks": 218,
+      "inventory_blocks": 4,
+      "animated_blocks": 0,
+      "unsettled": false,
+      "message_blocks": 0
+    },
+    "text_events": [],
+    "before": {
+      "inventory": [
+        {
+          "id": "0001",
+          "xy": [
+            751,
+            993
+          ]
+        }
+      ],
+      "scene_id": "0001",
+      "source_sha256": "ba2fcf425935eb5bfaadf5b8084e4d0dbd73f2636f3724b56acc89586a791ac8",
+      "strip_text": null
+    },
+    "after": {
+      "inventory": [
+        {
+          "id": "0001",
+          "xy": [
+            751,
+            993
+          ]
+        },
+        {
+          "id": "0003",
+          "xy": [
+            892,
+            993
+          ]
+        }
+      ],
+      "scene_id": "0001",
+      "source_sha256": "d0f2237e4ccc072b3f4f602750da5432d923e64d0c9a0e240e722044ca008449",
+      "strip_text": null
+    }
+  },
+  "143536/20": {
+    "step": 20,
+    "obs_before": "obs_0015",
+    "obs_after": "obs_0016",
+    "action_detail": {
+      "kind": "use_item",
+      "target": "hotspot_95747fb2f6b3a6dd04b6cb50",
+      "item": "item_bfbf0970184c43d09a3a9d760898a71d_0001",
+      "xy": null,
+      "xy2": null
+    },
+    "sent": [
+      {
+        "tap": [
+          751,
+          993
+        ]
+      },
+      {
+        "tap": [
+          1613,
+          94
+        ]
+      }
+    ],
+    "quick_check": {
+      "changed": true,
+      "game_blocks": 6,
+      "inventory_blocks": 12,
+      "animated_blocks": 0,
+      "unsettled": false,
+      "message_blocks": 115
+    },
+    "text_events": [
+      {
+        "episode": "f4b991e69adf4efc9749d0d936357580",
+        "step": 20,
+        "action_kind": "use_item",
+        "target_id": "hotspot_95747fb2f6b3a6dd04b6cb50",
+        "target_label": "metal cup",
+        "item_id": "item_bfbf0970184c43d09a3a9d760898a71d_0001",
+        "scene_before": "scene_bfbf0970184c43d09a3a9d760898a71d_0001",
+        "scene_after": "scene_bfbf0970184c43d09a3a9d760898a71d_0001",
+        "capture": {
+          "text": "No, this item can't be used here...",
+          "confidence": 0.9157142857142857,
+          "bbox": [
+            793,
+            23,
+            1576,
+            60
+          ],
+          "source": "early",
+          "offset_s": 1.875,
+          "capture_seconds": 1.078
+        },
+        "attribution": "likely",
+        "reason": "inventory_use_sequence"
+      }
+    ],
+    "before": {
+      "inventory": [
+        {
+          "id": "0001",
+          "xy": [
+            751,
+            993
+          ]
+        },
+        {
+          "id": "0003",
+          "xy": [
+            892,
+            993
+          ]
+        }
+      ],
+      "scene_id": "0001",
+      "source_sha256": "d0f2237e4ccc072b3f4f602750da5432d923e64d0c9a0e240e722044ca008449",
+      "strip_text": null
+    },
+    "after": {
+      "inventory": [
+        {
+          "id": "0002",
+          "xy": [
+            751,
+            993
+          ]
+        },
+        {
+          "id": "0003",
+          "xy": [
+            892,
+            993
+          ]
+        }
+      ],
+      "scene_id": "0001",
+      "source_sha256": "8e04d104621e11b876e2ec9cc716df1281b9d3143a4e49f3e82df3e655ecbbbe",
+      "strip_text": "No, this item can't be used here..."
+    }
+  },
+  "143536/22": {
+    "step": 22,
+    "obs_before": "obs_0016",
+    "obs_after": "obs_0017",
+    "action_detail": {
+      "kind": "use_item",
+      "target": "hotspot_f9ecf475645961c52448f292",
+      "item": "item_bfbf0970184c43d09a3a9d760898a71d_0002",
+      "xy": null,
+      "xy2": null
+    },
+    "sent": [
+      {
+        "tap": [
+          751,
+          993
+        ]
+      },
+      {
+        "tap": [
+          854,
+          383
+        ]
+      }
+    ],
+    "quick_check": {
+      "changed": true,
+      "game_blocks": 6,
+      "inventory_blocks": 12,
+      "animated_blocks": 0,
+      "unsettled": false,
+      "message_blocks": 21
+    },
+    "text_events": [
+      {
+        "episode": "f4b991e69adf4efc9749d0d936357580",
+        "step": 22,
+        "action_kind": "use_item",
+        "target_id": "hotspot_f9ecf475645961c52448f292",
+        "target_label": "small ladder",
+        "item_id": "item_bfbf0970184c43d09a3a9d760898a71d_0002",
+        "scene_before": "scene_bfbf0970184c43d09a3a9d760898a71d_0001",
+        "scene_after": "scene_bfbf0970184c43d09a3a9d760898a71d_0001",
+        "capture": {
+          "text": "Where should this little staircase lead?",
+          "confidence": 0.96,
+          "bbox": [
+            729,
+            23,
+            1640,
+            56
+          ],
+          "source": "early",
+          "offset_s": 2.0,
+          "capture_seconds": 1.188
+        },
+        "attribution": "likely",
+        "reason": "inventory_use_sequence"
+      }
+    ],
+    "before": {
+      "inventory": [
+        {
+          "id": "0002",
+          "xy": [
+            751,
+            993
+          ]
+        },
+        {
+          "id": "0003",
+          "xy": [
+            892,
+            993
+          ]
+        }
+      ],
+      "scene_id": "0001",
+      "source_sha256": "8e04d104621e11b876e2ec9cc716df1281b9d3143a4e49f3e82df3e655ecbbbe",
+      "strip_text": "No, this item can't be used here..."
+    },
+    "after": {
+      "inventory": [
+        {
+          "id": "0001",
+          "xy": [
+            751,
+            993
+          ]
+        },
+        {
+          "id": "0003",
+          "xy": [
+            892,
+            993
+          ]
+        }
+      ],
+      "scene_id": "0001",
+      "source_sha256": "ed8504004eb2d4e4cd6874ac23bab17d8ee88a11c464489b58506d8d2bdea502",
+      "strip_text": "Where should this little staircase lead?"
+    }
+  },
+  "143536/24": {
+    "step": 24,
+    "obs_before": "obs_0017",
+    "obs_after": "obs_0018",
+    "action_detail": {
+      "kind": "use_item",
+      "target": "hotspot_02c688639205d0eaeb08e022",
+      "item": "item_bfbf0970184c43d09a3a9d760898a71d_0001",
+      "xy": null,
+      "xy2": null
+    },
+    "sent": [
+      {
+        "tap": [
+          751,
+          993
+        ]
+      },
+      {
+        "tap": [
+          1150,
+          305
+        ]
+      }
+    ],
+    "quick_check": {
+      "changed": true,
+      "game_blocks": 6,
+      "inventory_blocks": 14,
+      "animated_blocks": 0,
+      "unsettled": false,
+      "message_blocks": 21
+    },
+    "text_events": [
+      {
+        "episode": "f4b991e69adf4efc9749d0d936357580",
+        "step": 24,
+        "action_kind": "use_item",
+        "target_id": "hotspot_02c688639205d0eaeb08e022",
+        "target_label": "leaves",
+        "item_id": "item_bfbf0970184c43d09a3a9d760898a71d_0001",
+        "scene_before": "scene_bfbf0970184c43d09a3a9d760898a71d_0001",
+        "scene_after": "scene_bfbf0970184c43d09a3a9d760898a71d_0001",
+        "capture": {
+          "text": "No, this item can't be used here...",
+          "confidence": 0.9285714285714286,
+          "bbox": [
+            793,
+            23,
+            1576,
+            60
+          ],
+          "source": "early",
+          "offset_s": 1.875,
+          "capture_seconds": 1.062
+        },
+        "attribution": "likely",
+        "reason": "inventory_use_sequence"
+      }
+    ],
+    "before": {
+      "inventory": [
+        {
+          "id": "0001",
+          "xy": [
+            751,
+            993
+          ]
+        },
+        {
+          "id": "0003",
+          "xy": [
+            892,
+            993
+          ]
+        }
+      ],
+      "scene_id": "0001",
+      "source_sha256": "ed8504004eb2d4e4cd6874ac23bab17d8ee88a11c464489b58506d8d2bdea502",
+      "strip_text": "Where should this little staircase lead?"
+    },
+    "after": {
+      "inventory": [
+        {
+          "id": "0002",
+          "xy": [
+            751,
+            993
+          ]
+        },
+        {
+          "id": "0003",
+          "xy": [
+            892,
+            993
+          ]
+        }
+      ],
+      "scene_id": "0001",
+      "source_sha256": "416decb274ac146c52668007d197ec19194405cbeb4f24f6585a0f70c8c378e5",
+      "strip_text": "No, this item can't be used here..."
+    }
+  },
+  "143536/26": {
+    "step": 26,
+    "obs_before": "obs_0018",
+    "obs_after": "obs_0019",
+    "action_detail": {
+      "kind": "use_item",
+      "target": "hotspot_8b5a3d2a0f52025ade8f6a96",
+      "item": "item_bfbf0970184c43d09a3a9d760898a71d_0002",
+      "xy": null,
+      "xy2": null
+    },
+    "sent": [
+      {
+        "tap": [
+          751,
+          993
+        ]
+      },
+      {
+        "tap": [
+          1853,
+          162
+        ]
+      }
+    ],
+    "quick_check": {
+      "changed": true,
+      "game_blocks": 6,
+      "inventory_blocks": 15,
+      "animated_blocks": 0,
+      "unsettled": false,
+      "message_blocks": 24
+    },
+    "text_events": [
+      {
+        "episode": "f4b991e69adf4efc9749d0d936357580",
+        "step": 26,
+        "action_kind": "use_item",
+        "target_id": "hotspot_8b5a3d2a0f52025ade8f6a96",
+        "target_label": "metal vial",
+        "item_id": "item_bfbf0970184c43d09a3a9d760898a71d_0002",
+        "scene_before": "scene_bfbf0970184c43d09a3a9d760898a71d_0001",
+        "scene_after": "scene_bfbf0970184c43d09a3a9d760898a71d_0001",
+        "capture": {
+          "text": "I don't think I'll need this container.",
+          "confidence": 0.9271428571428572,
+          "bbox": [
+            754,
+            23,
+            1617,
+            56
+          ],
+          "source": "early",
+          "offset_s": 1.891,
+          "capture_seconds": 1.094
+        },
+        "attribution": "likely",
+        "reason": "inventory_use_sequence"
+      }
+    ],
+    "before": {
+      "inventory": [
+        {
+          "id": "0002",
+          "xy": [
+            751,
+            993
+          ]
+        },
+        {
+          "id": "0003",
+          "xy": [
+            892,
+            993
+          ]
+        }
+      ],
+      "scene_id": "0001",
+      "source_sha256": "416decb274ac146c52668007d197ec19194405cbeb4f24f6585a0f70c8c378e5",
+      "strip_text": "No, this item can't be used here..."
+    },
+    "after": {
+      "inventory": [
+        {
+          "id": "0001",
+          "xy": [
+            751,
+            993
+          ]
+        },
+        {
+          "id": "0003",
+          "xy": [
+            892,
+            993
+          ]
+        }
+      ],
+      "scene_id": "0001",
+      "source_sha256": "c7dbb4c9d86cafdafcb681f041b0b956ff01b708afb03264e55437abe2fc5aed",
+      "strip_text": "I don't think I'll need this container."
+    }
+  },
+  "150429/9": {
+    "step": 9,
+    "obs_before": "obs_0005",
+    "obs_after": "obs_0006",
+    "action_detail": {
+      "kind": "tap",
+      "target": "hotspot_1004315a1bf0d72058e80ab0",
+      "item": null,
+      "xy": null,
+      "xy2": null
+    },
+    "sent": [
+      {
+        "tap": [
+          1617,
+          92
+        ]
+      }
+    ],
+    "quick_check": {
+      "changed": true,
+      "game_blocks": 217,
+      "inventory_blocks": 5,
+      "animated_blocks": 0,
+      "unsettled": false,
+      "message_blocks": 0
+    },
+    "text_events": [],
+    "before": {
+      "inventory": [],
+      "scene_id": "0001",
+      "source_sha256": "1dc6caa1096dd00dabffbc4c0cfefc70cfed4aa3bb54a492c67e8ee8f5096d82",
+      "strip_text": null
+    },
+    "after": {
+      "inventory": [
+        {
+          "id": "0001",
+          "xy": [
+            751,
+            993
+          ]
+        }
+      ],
+      "scene_id": "0001",
+      "source_sha256": "13135c420eeadb322a15c4357399ec7431d2291445ce49b1b9800af714bc29b4",
+      "strip_text": null
+    }
+  },
+  "150429/10": {
+    "step": 10,
+    "obs_before": "obs_0006",
+    "obs_after": "obs_0007",
+    "action_detail": {
+      "kind": "use_item",
+      "target": "hotspot_8eea94debd5108f033a3f141",
+      "item": "item_b1f2627c54ef4c5597c071734b91193e_0001",
+      "xy": null,
+      "xy2": null
+    },
+    "sent": [
+      {
+        "tap": [
+          751,
+          993
+        ]
+      },
+      {
+        "tap": [
+          1417,
+          414
+        ]
+      }
+    ],
+    "quick_check": {
+      "changed": true,
+      "game_blocks": 6,
+      "inventory_blocks": 13,
+      "animated_blocks": 0,
+      "unsettled": false,
+      "message_blocks": 115
+    },
+    "text_events": [
+      {
+        "episode": "9d8580744baa4aab8004f2e32b1ee8f9",
+        "step": 10,
+        "action_kind": "use_item",
+        "target_id": "hotspot_8eea94debd5108f033a3f141",
+        "target_label": "book with wolf emblem",
+        "item_id": "item_b1f2627c54ef4c5597c071734b91193e_0001",
+        "scene_before": "scene_b1f2627c54ef4c5597c071734b91193e_0001",
+        "scene_after": "scene_b1f2627c54ef4c5597c071734b91193e_0001",
+        "capture": {
+          "text": "No, this item can't be used here...",
+          "confidence": 0.9214285714285714,
+          "bbox": [
+            793,
+            23,
+            1576,
+            60
+          ],
+          "source": "early",
+          "offset_s": 1.984,
+          "capture_seconds": 1.187
+        },
+        "attribution": "uncertain",
+        "reason": "pre_action_strip_unverified"
+      }
+    ],
+    "before": {
+      "inventory": [
+        {
+          "id": "0001",
+          "xy": [
+            751,
+            993
+          ]
+        }
+      ],
+      "scene_id": "0001",
+      "source_sha256": "13135c420eeadb322a15c4357399ec7431d2291445ce49b1b9800af714bc29b4",
+      "strip_text": null
+    },
+    "after": {
+      "inventory": [
+        {
+          "id": "0002",
+          "xy": [
+            751,
+            993
+          ]
+        }
+      ],
+      "scene_id": "0001",
+      "source_sha256": "b1b2619cd2837bee7401a395442c48ccba33eaabb210a1ce8a0c75295e4eab14",
+      "strip_text": "No, this item can't be used here..."
+    }
+  },
+  "150429/26": {
+    "step": 26,
+    "obs_before": "obs_0020",
+    "obs_after": "obs_0021",
+    "action_detail": {
+      "kind": "use_item",
+      "target": "hotspot_fdadc7ac8c63cb10e168197a",
+      "item": "item_b1f2627c54ef4c5597c071734b91193e_0001",
+      "xy": null,
+      "xy2": null
+    },
+    "sent": [
+      {
+        "tap": [
+          751,
+          993
+        ]
+      },
+      {
+        "tap": [
+          1857,
+          162
+        ]
+      }
+    ],
+    "quick_check": {
+      "changed": true,
+      "game_blocks": 6,
+      "inventory_blocks": 11,
+      "animated_blocks": 0,
+      "unsettled": false,
+      "message_blocks": 115
+    },
+    "text_events": [
+      {
+        "episode": "9d8580744baa4aab8004f2e32b1ee8f9",
+        "step": 26,
+        "action_kind": "use_item",
+        "target_id": "hotspot_fdadc7ac8c63cb10e168197a",
+        "target_label": "blue glass bottle",
+        "item_id": "item_b1f2627c54ef4c5597c071734b91193e_0001",
+        "scene_before": "scene_b1f2627c54ef4c5597c071734b91193e_0001",
+        "scene_after": "scene_b1f2627c54ef4c5597c071734b91193e_0001",
+        "capture": {
+          "text": "Some other item is needed.",
+          "confidence": 0.956,
+          "bbox": [
+            869,
+            23,
+            1501,
+            56
+          ],
+          "source": "early",
+          "offset_s": 2.016,
+          "capture_seconds": 1.203
+        },
+        "attribution": "likely",
+        "reason": "inventory_use_sequence"
+      }
+    ],
+    "before": {
+      "inventory": [
+        {
+          "id": "0001",
+          "xy": [
+            751,
+            993
+          ]
+        },
+        {
+          "id": "0003",
+          "xy": [
+            892,
+            993
+          ]
+        }
+      ],
+      "scene_id": "0001",
+      "source_sha256": "1b2b5503f68300ce6f19e08b52e3bad5b6f14be99f981d7688cb75684df8d79d",
+      "strip_text": null
+    },
+    "after": {
+      "inventory": [
+        {
+          "id": "0002",
+          "xy": [
+            751,
+            993
+          ]
+        },
+        {
+          "id": "0003",
+          "xy": [
+            892,
+            993
+          ]
+        }
+      ],
+      "scene_id": "0001",
+      "source_sha256": "b4dfddc4a993e3d01ea3bafa16775a402e8e4261f309cee7a9e7dcfdad56340a",
+      "strip_text": "Some other item is needed."
+    }
+  },
+  "223838/34": {
+    "step": 34,
+    "obs_before": "obs_0014",
+    "obs_after": "obs_0015",
+    "action_detail": {
+      "kind": "use_item",
+      "target": "hotspot_752b9d26020cdb67ec5f7a89",
+      "item": "item_0837a860835f4c9e9d5c9aceccf6b95d_0001",
+      "xy": null,
+      "xy2": null
+    },
+    "sent": [
+      {
+        "tap": [
+          751,
+          993
+        ]
+      },
+      {
+        "tap": [
+          1185,
+          401
+        ]
+      }
+    ],
+    "quick_check": {
+      "changed": true,
+      "game_blocks": 0,
+      "inventory_blocks": 4,
+      "animated_blocks": 0,
+      "unsettled": false,
+      "message_blocks": 0
+    },
+    "text_events": [],
+    "before": {
+      "inventory": [
+        {
+          "id": "0001",
+          "xy": [
+            751,
+            993
+          ]
+        }
+      ],
+      "scene_id": "0006",
+      "source_sha256": "0623ee77c6f6904c70bf75914d1c5b7081ab305b29b933c020b4ce012e13a2a3",
+      "strip_text": null
+    },
+    "after": {
+      "inventory": [],
+      "scene_id": "0006",
+      "source_sha256": "769bd281276adf020dc6e0671ca6cb0c4eae9de17565683c78ae9033270ccc31",
+      "strip_text": null
+    }
+  },
+  "223838/38": {
+    "step": 38,
+    "obs_before": "obs_0017",
+    "obs_after": "obs_0018",
+    "action_detail": {
+      "kind": "tap",
+      "target": "hotspot_34697a156cbd4816a6a4721b",
+      "item": null,
+      "xy": null,
+      "xy2": null
+    },
+    "sent": [
+      {
+        "tap": [
+          1167,
+          381
+        ]
+      }
+    ],
+    "quick_check": {
+      "changed": true,
+      "game_blocks": 161,
+      "inventory_blocks": 0,
+      "animated_blocks": 0,
+      "unsettled": false,
+      "message_blocks": 0
+    },
+    "text_events": [],
+    "before": {
+      "inventory": [],
+      "scene_id": "0004",
+      "source_sha256": "f534054b6f722fbedeea09d18f92a73e2681bc92ba516ba5d31389f093710dfe",
+      "strip_text": null
+    },
+    "after": {
+      "inventory": [
+        {
+          "id": "0003",
+          "xy": [
+            751,
+            993
+          ]
+        }
+      ],
+      "scene_id": "0004",
+      "source_sha256": "5699857f23eec4f8b15d3b7861dcc57508757dcca6dc1a8e279a4382d18a8015",
+      "strip_text": null
+    }
+  }
+}

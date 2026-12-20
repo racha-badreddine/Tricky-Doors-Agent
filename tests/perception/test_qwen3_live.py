@@ -142,7 +142,7 @@ def test_sliding_block_recognized_with_native_scene_semantics_absent(monkeypatch
         frame = capture.read("eval_phone_b1-20261216-155853/frames/obs_0009.png")
     p = ModelPerceiver(model=next(iter(QWEN3_REVISIONS)))
     hud(monkeypatch, p.pipeline)
-    stub(monkeypatch, p.pipeline, [reply()])
+    stub(monkeypatch, p.pipeline, [reply(), reply()])  # the empty-room retry also provides no puzzle semantics
     with Image.open(BytesIO(frame)) as bitmap:
         observation = p.observe(bitmap, 0)
     assert observation.puzzle_kind == "sliding_block" and observation.puzzle_state is None

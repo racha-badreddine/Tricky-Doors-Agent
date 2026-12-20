@@ -8,12 +8,51 @@ a paired hotspot changed ``state``, or a hotspot appeared / disappeared (no part
 
 from __future__ import annotations
 
-from tricky_doors.contracts.actions import Action
+from tricky_doors.contracts.actions import Action, ActionKind
 from tricky_doors.contracts.feedback import Feedback
-from tricky_doors.contracts.observation import Hotspot, Observation
+from tricky_doors.contracts.observation import Hotspot, InventoryItem, Observation
 from tricky_doors.contracts.text_feedback import ActionTextEvent
 
 MATCH_IOU = 0.5     # a hotspot with a new id overlapping an old one this much is the same object
+SLOT_PX = 24
+
+
+def inventory_slot_matches(
+    before: list[InventoryItem], after: list[InventoryItem], *,
+    excluded: str | None = None, visual_continuity: bool = False,
+) -> dict[str, InventoryItem]:
+    """Conservatively pair a disappeared ID with a unique replacement in its slot."""
+    old_ids = {item.id for item in before}
+    current_ids = {item.id for item in after}
+    gone = [item for item in before if item.id not in current_ids and item.id != excluded]
+    candidates = {
+        item.id: [old for old in gone
+                  if all(abs(a - b) <= SLOT_PX for a, b in zip(old.xy, item.xy, strict=True))
+                  and (visual_continuity or not old.label or not item.label
+                       or old.label.casefold() == item.label.casefold())]
+        for item in after if item.id not in old_ids
+    }
+    return {key: options[0] for key, options in candidates.items()
+            if len(options) == 1 and sum(options[0] in peers for peers in candidates.values()) == 1}
+
+
+def keep_item_ids(
+    before: Observation, after: Observation, action: Action | None = None, *,
+    world_changed: bool = False, visual_continuity: bool = False,
+) -> Observation:
+    """Keep a continuing item's ID after perception, with a guard for successful use."""
+    if not (before.inventory_known and after.inventory_known):
+        return after
+    excluded = (action.item if action is not None and action.kind == ActionKind.USE_ITEM
+                and (world_changed or before.scene_id != after.scene_id) else None)
+    matches = inventory_slot_matches(before.inventory, after.inventory, excluded=excluded,
+                                     visual_continuity=visual_continuity)
+    if not matches:
+        return after
+    return after.model_copy(update={"inventory": [
+        item.model_copy(update={"id": matches[item.id].id, "label": item.label or matches[item.id].label})
+        if item.id in matches else item for item in after.inventory
+    ]})
 
 
 def _iou(a: tuple[int, int, int, int], b: tuple[int, int, int, int]) -> float:

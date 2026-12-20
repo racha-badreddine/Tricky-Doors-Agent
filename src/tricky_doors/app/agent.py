@@ -17,8 +17,9 @@ from tricky_doors.core.registries import SOLVERS
 from tricky_doors.execution import frame_diff
 from tricky_doors.execution.capture import stable_frame
 from tricky_doors.execution.executor import ExecutionError, Executor, FrameGeometryError
+from tricky_doors.execution.inventory_check import InventoryEffect, inventory_effect
 from tricky_doors.execution.text_capture import ActionTextWindow
-from tricky_doors.execution.verifier import build_feedback
+from tricky_doors.execution.verifier import build_feedback, keep_item_ids
 from tricky_doors.memory.long_term import EpisodeLeak
 from tricky_doors.perception.action_text import StripOCR
 from tricky_doors.strategy.episode_log import EpisodeLog
@@ -90,13 +91,36 @@ class Agent:
             return False                       # a new screen repaints the strip too (15 Dec: 15-39 strip blocks)
         return {i.id for i in after.inventory} <= {i.id for i in before.inventory}
 
-    USE_MIN_GAME_BLOCKS = 12      # ignore small world changes only when the inventory strip is also stable
+    USE_MIN_GAME_BLOCKS = 12      # larger world changes warrant fresh perception
 
-    def _failed_use(self, action, quick) -> bool:
-        """Discount small world changes from replies only when the inventory has no material change."""
+    def _failed_use(self, action, quick, effect: InventoryEffect = "unavailable", *, fresh_failure=False) -> bool:
+        """Keep small reply changes on the fast path when inventory evidence agrees."""
         return (quick is not None and action.kind == ActionKind.USE_ITEM and not quick.unsettled
-                and quick.inventory_blocks < frame_diff.DEFAULTS["min_blocks"]
-                and quick.game_blocks < self.USE_MIN_GAME_BLOCKS)
+                and quick.game_blocks < self.USE_MIN_GAME_BLOCKS
+                and (quick.inventory_blocks == 0 or effect == "selection" or (effect == "ambiguous" and fresh_failure)))
+
+    def _reconcile_inventory(self, before, after, action, quick, before_frame, window):
+        """Use slot continuity after visual matching when there is no evidence of a replacement."""
+        if not (before.inventory_known and after.inventory_known):
+            return after
+        old_ids, new_ids = {i.id for i in before.inventory}, {i.id for i in after.inventory}
+        gone = old_ids - new_ids
+        if not gone or not new_ids - old_ids:
+            return after
+        change = quick if quick is not None else frame_diff.compare(before_frame, self.last_frame)
+        affected = action.item if action.item in gone else next(iter(gone)) if len(gone) == 1 else None
+        effect = inventory_effect(before_frame, self.last_frame, before, affected)
+        continuity = effect == "selection" or (
+            effect == "ambiguous" and action.kind == ActionKind.USE_ITEM
+            and window is not None and window.confirms_failed_use(before)
+        )
+        strip_quiet = change is None or (
+            not change.unsettled and change.inventory_blocks < frame_diff.DEFAULTS["min_blocks"]
+        )
+        if not (continuity or (effect == "unavailable" and strip_quiet)):
+            return after
+        return keep_item_ids(before, after, action, visual_continuity=continuity,
+                             world_changed=change is not None and change.game_blocks >= self.USE_MIN_GAME_BLOCKS)
 
     def _wake(self) -> None:
         """Turn the phone screen on and dismiss a swipe lock screen, if the device can (adb)."""
@@ -320,6 +344,7 @@ class Agent:
                     if window is not None:
                         window.origin = t_see
                     recheck = None
+                    before_frame = self.last_frame
                     try:
                         # A wait changes nothing on purpose: look again for real (18 Dec: the same empty
                         # observation was reused 28 times).
@@ -327,7 +352,16 @@ class Agent:
                             self._quick_frame, quick = None, None
                         else:
                             quick = self._quick_check(window)
-                        if quick is not None and (not quick.changed or self._failed_use(action, quick)):
+                        effect = "unavailable"
+                        if (quick is not None and action.kind == ActionKind.USE_ITEM and not quick.unsettled
+                                and 0 < quick.inventory_blocks and quick.game_blocks < self.USE_MIN_GAME_BLOCKS):
+                            effect = inventory_effect(before_frame, self._quick_frame, obs, action.item)
+                        fresh_failure = effect == "ambiguous" and window is not None and window.confirms_failed_use(obs)
+                        unchanged = quick is not None and not quick.changed and (
+                            action.kind != ActionKind.USE_ITEM or quick.inventory_blocks == 0
+                        )
+                        fast_reuse = unchanged or self._failed_use(action, quick, effect, fresh_failure=fresh_failure)
+                        if fast_reuse:
                             after = obs.model_copy(update={"step": step})
                             if window is not None:
                                 previous = obs.feedback_strip.text if obs.feedback_strip else None
@@ -338,12 +372,14 @@ class Agent:
                         else:
                             after, observed_size = self._observe(step, window, frame_hint=self._quick_frame)
                         self._quick_frame = None
-                        if self._item_maybe_missed(quick, obs, after):
+                        if not fast_reuse and self._item_maybe_missed(quick, obs, after):
                             time.sleep(self.cfg.run.inventory_recheck_s)
                             again, size_again = self._observe(step, window)
                             recheck = {"items_before": [i.id for i in after.inventory],
                                        "items_after": [i.id for i in again.inventory]}
                             after, observed_size = again, size_again
+                        if not fast_reuse:
+                            after = self._reconcile_inventory(obs, after, action, quick, before_frame, window)
                     except PerceptionGaveUp:
                         if window is not None:
                             texts, text_audit = window.finish(episode, step, action, obs, None, target)
@@ -353,7 +389,7 @@ class Agent:
                     texts, text_audit = window.finish(episode, step, action, obs, after, target) if window else ([], None)
                     perceive_s = round(time.monotonic() - t_see, 3)
                     fb = build_feedback(step, action, obs, after, text_events=texts)
-                    world.update(observation=after, feedback=fb)
+                    world.update(observation=after, feedback=fb, reconcile_inventory=False)
                     contradiction = world.contradiction()
                     term = sel.skill.check_termination(world, fb)
                     self.log.write(

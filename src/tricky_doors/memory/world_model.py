@@ -15,6 +15,7 @@ from tricky_doors.contracts.feedback import Feedback
 from tricky_doors.contracts.goals import GoalChange
 from tricky_doors.contracts.observation import Hotspot, InventoryItem, Observation
 from tricky_doors.contracts.text_feedback import ActionTextEvent
+from tricky_doors.execution.verifier import inventory_slot_matches
 from tricky_doors.exploration.hud import is_back
 
 from . import ids, rules
@@ -82,6 +83,8 @@ class WorldModel:
         feedback: Feedback | None = None,
         goal_change: GoalChange | None = None,
         facts: list[Fact] | None = None,
+        *,
+        reconcile_inventory: bool = True,
     ) -> None:
         """Apply one step of evidence.
 
@@ -98,7 +101,10 @@ class WorldModel:
                            outcome or f"error: {feedback.error}")
         if observation is not None:
             texts_before = self.state.screen_texts
-            self._apply_observation(observation)
+            excluded = (feedback.action.item if feedback is not None and feedback.action.kind == ActionKind.USE_ITEM
+                        and (feedback.scene_before != feedback.scene_after or feedback.action.item in feedback.lost_items)
+                        else None)
+            self._apply_observation(observation, reconcile_inventory=reconcile_inventory, excluded_item=excluded)
             if attempt is not None and attempt.message is None and observation.scene_id == attempt.scene_id:
                 # The game's reply to a tap shows up as screen text perception had not read before it.
                 said = [t for t in self.state.screen_texts if t not in texts_before]
@@ -164,7 +170,7 @@ class WorldModel:
             s.solved_puzzles.append(f"{op.scene_id}/{op.kind}")
         s.open_puzzle = None
 
-    def _apply_observation(self, obs: Observation) -> None:
+    def _apply_observation(self, obs: Observation, *, reconcile_inventory: bool, excluded_item: str | None) -> None:
         s = self.state
         self._track_puzzle(obs)
         s.clock += 1
@@ -190,7 +196,7 @@ class WorldModel:
                 hist.seen = [*hist.seen, s.clock][-BOX_HISTORY:]
         s.inventory_known = obs.inventory_known
         if obs.inventory_known:
-            self._apply_inventory(obs.inventory)
+            self._apply_inventory(obs.inventory, reconcile_inventory, excluded_item)
         s.puzzle_kind = obs.puzzle_kind
         s.puzzle_state = obs.puzzle_state
         # The feedback strip is the game's reply to the last action: untrusted OCR evidence handled by
@@ -201,18 +207,26 @@ class WorldModel:
             if not any(c.text == text and c.scene_id == obs.scene_id for c in s.clues):
                 s.clues.append(Clue(step=obs.step, scene_id=obs.scene_id, text=text))
 
-    def _apply_inventory(self, items: list[InventoryItem]) -> None:
+    def _apply_inventory(self, items: list[InventoryItem], reconcile_slots: bool, excluded: str | None) -> None:
         """Inventory = what perception lists, plus provisional items it does not list (yet).
 
         A provisional item is settled when perception lists it under its own name, or replaced by
         the first item perception lists that it has never listed before in this episode.
 
-        Visible item identity is assigned by perception. A slot is only a tap position.
+        A unique same-slot match can carry over previous knowledge when the caller has
+        not already reconciled the visible observations.
         """
         s = self.state
         listed = [i.id for i in items]
         pending = {p.id for p in s.provisional_items}
         new = [i for i in listed if i not in s.items_seen and i not in pending]
+        if reconcile_slots and new:
+            previous = [InventoryItem(id=key, xy=xy, label=s.item_labels.get(key)) for key, xy in s.item_xy.items()]
+            matches = inventory_slot_matches(previous, items, excluded=excluded)
+            for item_id, old in matches.items():
+                if item_id in new:
+                    self._rename_item(old.id, item_id)
+                    new.remove(item_id)
         kept = []
         for p in s.provisional_items:
             if p.id in listed:

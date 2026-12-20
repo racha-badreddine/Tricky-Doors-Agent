@@ -13,6 +13,11 @@ from tricky_doors.contracts.text_feedback import ActionTextEvent, TextCapture
 from tricky_doors.perception.action_text import StripOCR, StripRead
 from tricky_doors.perception.hud_guard import hud_box_rejection
 
+_FAILED_USE = re.compile(
+    r"\b(?:can(?:'t|not) be used here|some other item is needed|"
+    r"no,? this item (?:does(?:n't| not) (?:fit|work)|is(?:n't| not) (?:needed|suitable)))\b",
+    re.IGNORECASE,
+)
 
 @dataclass(frozen=True)
 class _Frame:
@@ -83,6 +88,27 @@ class ActionTextWindow:
         if self._last is not None and self._last.image is frame:
             return self._last
         return _Frame(frame, monotonic(), 0.0)
+
+    def confirms_failed_use(self, before: Observation) -> bool:
+        """Look only at fresh, in-window replies against the actual pre-action capture."""
+        if self._before is None:
+            return False
+        baseline = self._read(self._before)
+        if baseline.status not in {"clear", "read"}:
+            return False
+        previous = baseline.message.text if baseline.message else None
+        stale_texts = (previous, self.previous_text)
+        for frame in (*self._early, self._last):
+            if frame is None or not 0 <= frame.completed - self.origin <= self.ocr.cfg.early_budget_s:
+                continue
+            result = self._read(frame)
+            message = result.message
+            if (result.status == "read" and message is not None and message.confidence >= self.ocr.cfg.min_confidence
+                    and not self._in_hud(result, before)
+                    and not any(text and _same_text(text, message.text) for text in stale_texts)
+                    and _FAILED_USE.search(" ".join(message.text.replace("’", "'").split()))):
+                return True
+        return False
 
     def finish(
         self, episode: str, step: int, action: Action, before: Observation, after: Observation | None,

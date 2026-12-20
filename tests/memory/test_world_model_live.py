@@ -327,14 +327,27 @@ def test_new_visual_id_in_the_same_slot_does_not_inherit_pickup_knowledge():
     w = WorldModel()
     w.update(observation=obs(hotspots=("chest",)))
     after = obs(hotspots=("chest",), step=1)
-    after.inventory = _inv(("item_s_0001", (300, 1000)))
+    after.inventory = [_inv(("item_s_0001", (300, 1000)))[0].model_copy(update={"label": "key"})]
     w.update(observation=after, feedback=fb(1, "chest", changed=True, gained=["item_s_0001"]))
     assert w.fact("hall/chest", "gives").value == "item_s_0001"
     again = obs(hotspots=("chest",), step=2)
-    again.inventory = _inv(("item_s_0002", (302, 1001)))
+    again.inventory = [_inv(("item_s_0002", (302, 1001)))[0].model_copy(update={"label": "broom"})]
     w.update(observation=again)
     assert w.inventory == ["item_s_0002"]
     assert w.fact("hall/chest", "gives").value == "item_s_0001"
+
+
+def test_memory_continues_pickup_knowledge_for_a_unique_same_slot_match():
+    w = WorldModel()
+    w.update(observation=obs(hotspots=("chest",)))
+    first = obs(hotspots=("chest",), step=1)
+    first.inventory = _inv(("item_s_0001", (300, 1000)))
+    w.update(observation=first, feedback=fb(1, "chest", changed=True, gained=["item_s_0001"]))
+    again = obs(hotspots=("chest",), step=2)
+    again.inventory = _inv(("item_s_0002", (301, 1000)))
+    w.update(observation=again)
+    assert w.inventory == ["item_s_0002"]
+    assert w.fact("hall/chest", "gives").value == "item_s_0002"
 
 
 def test_a_used_item_replaced_in_its_slot_is_not_renamed():
