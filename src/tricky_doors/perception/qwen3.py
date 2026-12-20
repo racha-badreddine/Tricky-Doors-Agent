@@ -29,20 +29,23 @@ MAX_GENERATIONS = 2
 MAX_WORLD_BOXES = 10
 MAX_DECODED_ROWS = 64
 _COLLECTIBLE_SCOPE_IOU = 0.85
-BOX_FORMAT = """Return compact JSON with "actionable_boxes" first. Each row is
+# The prompt of the 20 Dec emulator run (5 failed answers in 103 frames). A tighter wording tried later that day
+# made the model answer in other shapes (rows with scene fields mixed in) on both Colab smoke frames.
+BOX_FORMAT = """Return one compact JSON object, with "actionable_boxes" first. Each row is
 {"label":"short object name","collectible":false,"bbox_2d":[x1,y1,x2,y2]}.
-Use tight integer XYXY edges normalized 0–1000. Mark only loose pickable items collectible=true.
-One box per physical instance. Never repeat coordinates or relabel an already boxed object.
-Box distinct instances separately even if they share a name. Ignore HUD, printed symbols and hidden items.
-Close the array and object promptly. Never guess coordinates. No Markdown or prose."""
-FULL_PROMPT = BOX_FORMAT + f"""
-At most {MAX_WORLD_BOXES} boxes. Prioritize loose items, locks, puzzle pieces and controls, then other foreground targets.
-Use [] only if none can be localized. Next give "view_type": "room", "close_up", or "puzzle".
-For a framed close-up or puzzle, give "foreground_region" as its outer XYXY box.
-Use up to two short "puzzle_hints" for puzzle structure and "scene_description" for instructions or reference sheets.
-Name unboxed visible targets once in "foreground_objects" (up to 6) or
-"small_objects" as {{"label":"short loose item name","parent":"visible containing object name"}}.
-Omit empty optional fields and background descriptions."""
+Use tight integer XYXY edges normalized 0–1000 on the supplied image. Mark visible loose pickable
+items collectible=true. Ignore HUD, inventory icons, printed symbols, and hidden objects.
+Use [] only when no candidate can be localized. Never guess coordinates. No Markdown or prose."""
+FULL_PROMPT = BOX_FORMAT + """
+Give up to 14 visible interaction candidates, one box per physical instance. Put loose items first,
+including tiny keys, notes, or tools, then controls and objects the player could interact with.
+Next give "view_type": "room", "close_up", or "puzzle". For a framed close-up or puzzle only, give
+"foreground_region" as its outer XYXY box in the same units; omit it if the view fills the image.
+For a puzzle give up to two short "puzzle_hints" on its family and structure. Use "scene_description"
+(up to eight words) only to clarify the view or identify reference sheets or instructions.
+If a visible candidate cannot be localized, name it once in "foreground_objects" (up to 6), or in
+"small_objects" as {"label":"short loose item name","parent":"visible containing object name"}.
+Omit empty optional fields. Do not repeat boxed names in lists or describe background scenery."""
 NAMED_PROMPT = BOX_FORMAT + """
 Return at most 10 boxes and then "view_type":"close_up". Localize only visibly matching objects: """
 CROP_PROMPT = BOX_FORMAT + """
@@ -57,16 +60,50 @@ def _target_names(scene: SceneAnalysis) -> tuple[str, ...]:
     ))[:10]
 
 
+_SCENE_KEYS = ("view_type", "scene_description", "foreground_region", "foreground_objects", "background_objects",
+               "ui_objects", "puzzle_hints", "possible_interaction_targets", "small_objects", "grid")
+_ROW_KEYS = ("label", "collectible", "bbox_2d")
+
+
 def _first_object(text: str) -> str | None:
-    """The first complete JSON object of ``text`` (after an optional code fence), or ``None``."""
-    start = text.find("{")
-    if start < 0:
+    """The answer as one scene object: the first complete scene object of ``text``, or one rebuilt from box rows
+    (a top-level array of rows, rows one after another, rows carrying scene fields). ``None`` if nothing usable."""
+    starts = [i for i in (text.find("{"), text.find("[")) if i >= 0]
+    if not starts:
         return None
-    try:
-        _, end = json.JSONDecoder().raw_decode(text, start)
-    except (ValueError, RecursionError):
+    decoder, values, i = json.JSONDecoder(), [], min(starts)
+    while i < len(text):
+        try:
+            value, i = decoder.raw_decode(text, i)
+        except (ValueError, RecursionError):
+            break
+        values.append(value)
+        while i < len(text) and text[i] in " \t\r\n,":
+            i += 1
+        if i < len(text) and text[i] not in "{[":
+            break
+    if not values:
         return None
-    return text[start:end]
+    if isinstance(values[0], dict) and isinstance(values[0].get("actionable_boxes"), list):
+        return json.dumps(values[0])                       # a complete answer: what follows it is ignored
+    rows: list[dict] = []
+    scene: dict = {}
+    for value in values:
+        for entry in value if isinstance(value, list) else [value]:
+            if not isinstance(entry, dict):
+                continue
+            if isinstance(entry.get("actionable_boxes"), list):
+                rows += entry["actionable_boxes"]
+            elif "bbox_2d" in entry:
+                rows.append({key: entry[key] for key in _ROW_KEYS if key in entry})
+            scene.update({key: entry[key] for key in _SCENE_KEYS if key in entry and key not in scene})
+    if not rows:
+        return None
+    if scene.get("view_type") not in ("room", "close_up", "puzzle"):
+        scene["view_type"] = "room"
+    if not isinstance(scene.get("scene_description"), str):
+        scene.pop("scene_description", None)
+    return json.dumps({"actionable_boxes": rows, **scene})
 
 
 def parse_native(text: str, geometry: ScreenGeometry, *, recovery: bool = False, allow_empty: bool = False,
@@ -77,12 +114,12 @@ def parse_native(text: str, geometry: ScreenGeometry, *, recovery: bool = False,
         try:
             scene = parse_analysis(text, native_grounding=True)
         except SceneJSONError as exc:
-            # A complete answer followed by more output (20 Dec Colab smoke test: the server stopped on
-            # "unexpected content after the JSON object"): the first object is the answer.
-            if exc.kind != "invalid_envelope" or (first := _first_object(text)) is None:
+            # 20 Dec Colab smoke tests: a complete answer followed by more output ("unexpected content after the
+            # JSON object"), and answers made of box rows with scene fields mixed in ("view_type: Field required").
+            if exc.kind not in {"invalid_envelope", "invalid_schema"} or (first := _first_object(text)) is None:
                 raise
             scene = parse_analysis(first, native_grounding=True)
-            parse_status = "trailing_content"
+            parse_status = "reshaped" if exc.kind == "invalid_schema" else "trailing_content"
     except SceneJSONError as exc:
         if exc.kind not in {"truncated_json", "malformed_json"}:
             raise
@@ -262,8 +299,10 @@ class Qwen3Pipeline(PredictionHUD):
         elif hints:
             prompt += "\nInspect visible candidates with these names, and omit anything you cannot see: " + ", ".join(hints)
         if stage == "retry":
-            prompt += ("\nTry the strongest visible targets first. If one can be localized, do not return an empty array."
-                       "\nStop after the distinct candidates above. Close the JSON even if there are fewer.")
+            prompt += ("\nPrevious output could not be used. Return only the strongest candidates with complete boxes."
+                       "\nA game screen always shows things the player can tap: furniture, containers, doors,"
+                       " devices, loose items. Box up to 12 of them, the most distinct first, each object once;"
+                       " do not return an empty array. Answer with one JSON object as described above.")
         limit = OUTPUT_LIMITS[stage]
         attempt = {"input_bbox": viewport.bounds, "stage": stage,
                    "max_new_tokens": limit, "invoked": False}

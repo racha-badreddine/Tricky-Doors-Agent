@@ -192,7 +192,15 @@ def serve(
         if smoke_frames:
             print(json.dumps({"backend": service.perceiver.profile()}), flush=True)
             for step, path in enumerate(smoke_frames):
-                result = service.observe(Path(path).read_bytes(), step)
+                try:
+                    result = service.observe(Path(path).read_bytes(), step)
+                except Exception as e:  # noqa: BLE001
+                    # The model loaded and answered, but the answer could not be read: the agent retries such
+                    # frames in a run (a 422), so this must not stop the server (20 Dec Colab).
+                    if type(e).__name__ != "SceneJSONError":
+                        raise
+                    print(json.dumps({"smoke_frame": Path(path).name, "unreadable_answer": str(e)[:300]}), flush=True)
+                    continue
                 obs = result["observation"]
                 print(json.dumps({
                     "smoke_frame": Path(path).name, "seconds": result["seconds"],

@@ -27,7 +27,6 @@ def _perceiver(monkeypatch, replies):
         response = next(responses)
         assert limit == OUTPUT_LIMITS[attempt["stage"]]
         assert '"actionable_boxes" first' in prompt
-        assert "Never repeat coordinates" in prompt
         attempt.update(invoked=True, output_tokens=response.get("output_tokens", 100))
         return response["raw_response"]
 
