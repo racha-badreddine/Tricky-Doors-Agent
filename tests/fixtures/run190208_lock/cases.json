@@ -1,0 +1,306 @@
+{
+  "obs_0025": {
+    "sha256_png": "05d86a957344541a2ac3870b77993055132d75787d44c1ba8f5aac6f01b9b0ae",
+    "step": 26,
+    "attempts": [
+      {
+        "stage": "full",
+        "input_bbox": [
+          0,
+          0,
+          2340,
+          1080
+        ],
+        "raw_response": "{\n  \"actionable_boxes\": [\n    {\n      \"label\": \"metal lock plate\",\n      \"collectible\": false,\n      \"bbox_2d\": [443, 273, 570, 477]\n    },\n    {\n      \"label\": \"key\",\n      \"collectible\": true,\n      \"bbox_2d\": [459, 350, 488, 410]\n    },\n    {\n      \"label\": \"key\",\n      \"collectible\": true,\n      \"bbox_2d\": [468, 340, 494, 390]\n    },\n    {\n      \"label\": \"key\",\n      \"collectible\": true,\n      \"bbox_2d\": [478, 325, 502, 370]\n    },\n    {\n      \"label\": \"key\",\n      \"collectible\": true,\n      \"bbox_2d\": [488, 310, 512, 350]\n    },\n    {\n      \"label\": \"key\",\n      \"collectible\": true,\n      \"bbox_2d\": [500, 295, 524, 335]\n    },\n    {\n      \"label\": \"wooden door\",\n      \"collectible\": false,\n      \"bbox_2d\": [289, 67, 710, 788]\n    }\n  ],\n  \"view_type\": \"close_up\",\n  \"foreground_region\": [289, 67, 710, 788],\n  \"puzzle_hints\": [\n    \"metal plate with multiple keyholes\",\n    \"keys aligned with lock slots\"\n  ],\n  \"scene_description\": \"wooden door with metal lock plate\"\n}"
+      }
+    ],
+    "world": [
+      {
+        "label": "key",
+        "kind": "item",
+        "bbox": [
+          1074,
+          378,
+          1142,
+          443
+        ]
+      },
+      {
+        "label": "key",
+        "kind": "item",
+        "bbox": [
+          1095,
+          367,
+          1156,
+          422
+        ]
+      },
+      {
+        "label": "key",
+        "kind": "item",
+        "bbox": [
+          1118,
+          351,
+          1175,
+          400
+        ]
+      },
+      {
+        "label": "key",
+        "kind": "item",
+        "bbox": [
+          1141,
+          334,
+          1199,
+          378
+        ]
+      },
+      {
+        "label": "key",
+        "kind": "item",
+        "bbox": [
+          1170,
+          318,
+          1227,
+          362
+        ]
+      },
+      {
+        "label": "metal lock plate",
+        "kind": "unknown",
+        "bbox": [
+          1036,
+          294,
+          1334,
+          516
+        ]
+      },
+      {
+        "label": "wooden door",
+        "kind": "unknown",
+        "bbox": [
+          676,
+          72,
+          1662,
+          852
+        ]
+      }
+    ]
+  },
+  "obs_0026": {
+    "sha256_png": "441311bdcedfddd21855473a1b37565d53a7deeb656ae516869ddd29a122ce91",
+    "step": 26,
+    "attempts": [
+      {
+        "stage": "full",
+        "input_bbox": [
+          0,
+          0,
+          2340,
+          1080
+        ],
+        "raw_response": "{\n  \"actionable_boxes\": [\n    {\n      \"label\": \"metal lock plate\",\n      \"collectible\": false,\n      \"bbox_2d\": [443, 273, 571, 478]\n    }\n  ],\n  \"view_type\": \"close_up\",\n  \"foreground_region\": [289, 63, 711, 792],\n  \"puzzle_hints\": [\n    \"metal plate with keyholes and rings\",\n    \"requires keys or tools to unlock\"\n  ],\n  \"scene_description\": \"wooden door with metal lock plate\"\n}"
+      },
+      {
+        "stage": "recovery",
+        "input_bbox": [
+          657,
+          44,
+          1682,
+          875
+        ],
+        "raw_response": "[\n    {\"label\":\"key\",\"collectible\":true,\"bbox_2d\": [427, 410, 470, 520]},\n    {\"label\":\"key\",\"collectible\":true,\"bbox_2d\": [405, 432, 452, 478]},\n    {\"label\":\"key\",\"collectible\":true,\"bbox_2d\": [458, 398, 495, 442]},\n    {\"label\":\"key\",\"collectible\":true,\"bbox_2d\": [495, 327, 540, 400]},\n    {\"label\":\"key\",\"collectible\":true,\"bbox_2d\": [538, 317, 587, 372]},\n    {\"label\":\"key\",\"collectible\":true,\"bbox_2d\": [578, 360, 617, 400]}\n]\nview_type:\"close_up\""
+      }
+    ],
+    "world": [
+      {
+        "label": "key",
+        "kind": "item",
+        "bbox": [
+          1094,
+          384,
+          1139,
+          477
+        ]
+      },
+      {
+        "label": "key",
+        "kind": "item",
+        "bbox": [
+          1072,
+          402,
+          1121,
+          442
+        ]
+      },
+      {
+        "label": "key",
+        "kind": "item",
+        "bbox": [
+          1126,
+          374,
+          1165,
+          412
+        ]
+      },
+      {
+        "label": "key",
+        "kind": "item",
+        "bbox": [
+          1164,
+          315,
+          1211,
+          377
+        ]
+      },
+      {
+        "label": "key",
+        "kind": "item",
+        "bbox": [
+          1208,
+          307,
+          1259,
+          354
+        ]
+      },
+      {
+        "label": "key",
+        "kind": "item",
+        "bbox": [
+          1249,
+          343,
+          1290,
+          377
+        ]
+      },
+      {
+        "label": "metal lock plate",
+        "kind": "unknown",
+        "bbox": [
+          1036,
+          294,
+          1337,
+          517
+        ]
+      }
+    ]
+  },
+  "obs_0107": {
+    "sha256_png": "459423404d7517fe2a4eced2f7f9895e56ab16d46a82136d369c5cbabd3ebd87",
+    "step": 124,
+    "attempts": [
+      {
+        "stage": "full",
+        "input_bbox": [
+          0,
+          0,
+          2340,
+          1080
+        ],
+        "raw_response": "{\n  \"actionable_boxes\": [\n    {\n      \"label\": \"Key with monograms\",\n      \"collectible\": true,\n      \"bbox_2d\": [392, 160, 605, 550]\n    },\n    {\n      \"label\": \"Small key\",\n      \"collectible\": true,\n      \"bbox_2d\": [479, 360, 520, 457]\n    },\n    {\n      \"label\": \"Note\",\n      \"collectible\": true,\n      \"bbox_2d\": [399, 534, 542, 725]\n    },\n    {\n      \"label\": \"Broom\",\n      \"collectible\": true,\n      \"bbox_2d\": [197, 450, 327, 705]\n    },\n    {\n      \"label\": \"Metal pot\",\n      \"collectible\": true,\n      \"bbox_2d\": [234, 30, 350, 260]\n    },\n    {\n      \"label\": \"Metal cup\",\n      \"collectible\": true,\n      \"bbox_2d\": [650, 0, 728, 175]\n    },\n    {\n      \"label\": \"Glass bottle\",\n      \"collectible\": true,\n      \"bbox_2d\": [753, 12, 832, 292]\n    },\n    {\n      \"label\": \"Silver vase\",\n      \"collectible\": true,\n      \"bbox_2d\": [768, 258, 832, 437]\n    },\n    {\n      \"label\": \"Book with skull\",\n      \"collectible\": true,\n      \"bbox_2d\": [602, 168, 678, 534]\n    },\n    {\n      \"label\": \"Paper\",\n      \"collectible\": true,\n      \"bbox_2d\": [704, 405, 832, 580]\n    }\n  ],\n  \"view_type\": \"room\",\n  \"scene_description\": \"Wooden table with scattered objects\"\n}"
+      }
+    ],
+    "world": [
+      {
+        "label": "key with monograms",
+        "kind": "item",
+        "bbox": [
+          917,
+          172,
+          1416,
+          594
+        ]
+      },
+      {
+        "label": "small key",
+        "kind": "item",
+        "bbox": [
+          1120,
+          388,
+          1217,
+          494
+        ]
+      },
+      {
+        "label": "note",
+        "kind": "item",
+        "bbox": [
+          933,
+          576,
+          1269,
+          783
+        ]
+      },
+      {
+        "label": "broom",
+        "kind": "item",
+        "bbox": [
+          460,
+          486,
+          766,
+          762
+        ]
+      },
+      {
+        "label": "metal pot",
+        "kind": "item",
+        "bbox": [
+          547,
+          32,
+          819,
+          281
+        ]
+      },
+      {
+        "label": "metal cup",
+        "kind": "item",
+        "bbox": [
+          1521,
+          0,
+          1704,
+          189
+        ]
+      },
+      {
+        "label": "glass bottle",
+        "kind": "item",
+        "bbox": [
+          1762,
+          12,
+          1947,
+          316
+        ]
+      },
+      {
+        "label": "silver vase",
+        "kind": "item",
+        "bbox": [
+          1797,
+          278,
+          1947,
+          472
+        ]
+      },
+      {
+        "label": "book with skull",
+        "kind": "item",
+        "bbox": [
+          1408,
+          181,
+          1587,
+          577
+        ]
+      },
+      {
+        "label": "paper",
+        "kind": "item",
+        "bbox": [
+          1647,
+          437,
+          1947,
+          627
+        ]
+      }
+    ]
+  }
+}
