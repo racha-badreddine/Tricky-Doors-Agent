@@ -144,6 +144,8 @@ def generate_tap_candidates(
 
     ranked = []
     for point, origin, steps in proposals:
+        if current.kind != "ui" and not frame.allows_world_point(point):
+            continue
         hits = [list(region) for region in hud_regions if _contains(region, point)]
         if hits:
             if hud_rejections is not None:

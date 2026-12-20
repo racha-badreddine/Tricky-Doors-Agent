@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from math import hypot
 from typing import Literal
 
-from tricky_doors.core.geometry import PixelBox, ScreenGeometry, UnitBox
+from tricky_doors.core.geometry import PixelBox, PixelPoint, ScreenGeometry, UnitBox
 
 from .grounding_labels import normalize_label
 from .hud_guard import hud_box_rejection
@@ -32,6 +32,7 @@ class HotspotFrame:
     step: int
     excluded_regions: tuple[PixelBox, ...] = ()
     hud_overlap_fraction: float | None = None
+    foreground_panel: PixelBox | None = None
 
     def __post_init__(self) -> None:
         frame = ScreenGeometry(self.geometry.size)
@@ -39,6 +40,16 @@ class HotspotFrame:
             raise ValueError("Expected a nonnegative step and valid screenshot exclusions.")
         if self.hud_overlap_fraction is not None and not 0 < self.hud_overlap_fraction <= 1:
             raise ValueError("Invalid HUD overlap threshold.")
+        if self.foreground_panel is not None and not frame.contains_bbox(self.foreground_panel):
+            raise ValueError("Foreground panel must lie inside the screenshot.")
+
+    def allows_world_point(self, point: PixelPoint) -> bool:
+        panel = self.foreground_panel
+        return panel is None or ScreenGeometry(self.geometry.size, panel).contains_point(point)
+
+    def allows_world_box(self, box: PixelBox) -> bool:
+        x1, y1, x2, y2 = box
+        return self.allows_world_point(((x1 + x2) // 2, (y1 + y2) // 2))
 
     def accepts(self, earlier: HotspotFrame) -> bool:
         """Check context, chronology and the aspect of the declared game viewport."""
@@ -100,6 +111,12 @@ class HotspotHistory:
         compatible = (self.current, *(sample for sample in earlier[:previous_limit] if frame.accepts(sample.frame)))
         allowed = []
         for sample in compatible:
+            if sample.kind != "ui" and frame.foreground_panel is not None:
+                box = frame.geometry.denormalize_bbox(sample.frame.geometry.normalize_bbox(sample.bbox))
+                if not frame.allows_world_box(box):
+                    if sample is self.current:
+                        return ()
+                    continue
             if rejected := history_hud_rejection(sample, frame):
                 if hud_rejections is not None:
                     hud_rejections.append({**rejected, "hotspot_id": self.hotspot_id})

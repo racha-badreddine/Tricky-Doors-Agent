@@ -363,9 +363,13 @@ class Qwen3Pipeline(PredictionHUD):
         scoped = ScreenGeometry(image.size, focus)
         rejects: list[dict] = []
         scope_rejections: list[dict] = []
+        panel_rejections: list[dict] = []
         clear = self._world_clearance(image.size, masks, rejects, "qwen3_vl")
 
         def clear_scope(obj, *, rechecked=False):
+            if panel is not None and not scoped.contains_point(obj.tap_point):
+                panel_rejections.append({"reason": "tap_outside_closeup_panel", **obj.record()})
+                return False
             if (focus is not None and obj.provenance == NATIVE_COLLECTIBLE_PROVENANCE
                     and _iou(obj.bbox, focus) >= _COLLECTIBLE_SCOPE_IOU
                     and (rechecked or collectible_key(obj.label) or any(
@@ -377,13 +381,15 @@ class Qwen3Pipeline(PredictionHUD):
 
         def usable(detections):
             return [obj for obj in detections
-                    if _non_hud_label(obj) and scoped.contains_point(obj.tap_point) and clear_scope(obj)]
+                    if _non_hud_label(obj) and (panel is not None or scoped.contains_point(obj.tap_point))
+                    and clear_scope(obj)]
 
         world = usable(objects)
         if len(self.attempts) < MAX_GENERATIONS and not (scope_rejections and self.collectible_recovery.enabled):
             names = _target_names(scene)
             # The size filter can remove every geometrically valid box, leaving the agent with only names.
-            unfiltered = TwoStagePrediction({"view_type": scene.view_type, "foreground_bbox": focus},
+            unfiltered = TwoStagePrediction({"view_type": scene.view_type, "foreground_bbox": focus,
+                                             "closeup_panel": panel},
                                             world, ui, inventory, [])
             actionable = filter_world(unfiltered, geometry, self.box_filter).world
             if names and not actionable:
@@ -431,7 +437,7 @@ class Qwen3Pipeline(PredictionHUD):
         overflow = []
         if len(unique) > MAX_WORLD_BOXES:
             preview = TwoStagePrediction(
-                {"view_type": scene.view_type, "foreground_bbox": focus, "puzzle": puzzle,
+                {"view_type": scene.view_type, "foreground_bbox": focus, "puzzle": puzzle, "closeup_panel": panel,
                  "small_objects": [hint.model_dump() for hint in scene.small_objects]}, unique, ui, inventory, [],
             )
             publishable = {obj.bbox for obj in filter_world(preview, geometry, self.box_filter).world}
@@ -450,6 +456,7 @@ class Qwen3Pipeline(PredictionHUD):
             unique = [panel_target]
         records = {
             **puzzle_scene.model_dump(mode="json"),
+            "view_type": "close_up" if panel is not None and scene.view_type != "puzzle" else scene.view_type,
             "analyzer": {"model": self.analyzer.model_id, "revision": self.analyzer.revision},
             "grounder": {"model": self.analyzer.model_id, "revision": self.analyzer.revision},
             "foreground_bbox": focus,
@@ -460,7 +467,8 @@ class Qwen3Pipeline(PredictionHUD):
             **self._hud_records(original, ui, inventory, visibility, masks),
             **self._hud_audit(rejects, masks),
             "direct_grounding": {"detections": [obj.record() for obj in unique], "duplicates": duplicates,
-                                 "scope_rejections": scope_rejections, "over_box_budget": overflow},
+                                 "scope_rejections": scope_rejections, "panel_rejections": panel_rejections,
+                                 "over_box_budget": overflow},
             "collectible_recovery": {**recovery, "accepted": [obj.record() for obj in recovery["accepted"]]},
         }
         return TwoStagePrediction(records, unique, ui, inventory, [])
