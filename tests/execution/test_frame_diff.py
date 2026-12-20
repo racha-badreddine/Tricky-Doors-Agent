@@ -74,6 +74,17 @@ def test_hud_band_is_ignored_but_the_inventory_strip_counts():
     assert c.changed and c.inventory_blocks >= 3 and c.game_blocks == 0
 
 
+def test_inventory_animation_forces_fresh_perception_even_if_first_shot_is_unchanged():
+    from tricky_doors.execution.frame_diff import looks_stable
+
+    before = _room()
+    landed = _paint(before, (700, 920, 860, 1060), (230, 230, 230))
+    for first, second in ((before, landed), (landed, before)):
+        diff = compare(before, first, second)
+        assert diff.changed and diff.unsettled and diff.game_blocks == 0
+        assert not looks_stable(first, second)
+
+
 def test_unsupported_frames_give_none():
     assert compare({"scene": "a"}, {"scene": "a"}) is None             # simulator frames
     assert compare(_room(), Image.new("RGB", (1600, 720))) is None    # different sizes

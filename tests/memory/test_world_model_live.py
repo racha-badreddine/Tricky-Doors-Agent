@@ -323,8 +323,7 @@ def _inv(*items):
     return [InventoryItem(id=i, xy=xy) for i, xy in items]
 
 
-def test_an_item_whose_id_changes_in_its_slot_is_followed():
-    """Perception's provisional inventory ids can be new on every look; the slot stays."""
+def test_new_visual_id_in_the_same_slot_does_not_inherit_pickup_knowledge():
     w = WorldModel()
     w.update(observation=obs(hotspots=("chest",)))
     after = obs(hotspots=("chest",), step=1)
@@ -335,7 +334,7 @@ def test_an_item_whose_id_changes_in_its_slot_is_followed():
     again.inventory = _inv(("item_s_0002", (302, 1001)))
     w.update(observation=again)
     assert w.inventory == ["item_s_0002"]
-    assert w.fact("hall/chest", "gives").value == "item_s_0002"
+    assert w.fact("hall/chest", "gives").value == "item_s_0001"
 
 
 def test_a_used_item_replaced_in_its_slot_is_not_renamed():

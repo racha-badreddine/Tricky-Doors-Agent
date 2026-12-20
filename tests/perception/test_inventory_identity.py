@@ -72,6 +72,41 @@ def test_online_items_register_move_disappear_and_reappear():
     assert item.item_id == "item_1" and item.status == "matched"
 
 
+def test_genuine_selected_icon_and_same_slot_replacement():
+    pytest.importorskip("cv2")
+    directory = ROOT / "tests/fixtures/inventory_fast_path"
+    key, selected, broom = [Image.open(directory / f"{name}.png").convert("RGB")
+                            for name in ("key", "key_selected", "broom")]
+    inventory = OnlineInventory()
+    allocate = iter(["old", "new"]).__next__
+    [original] = inventory.assign({0: key}, allocate)
+    [highlighted] = inventory.assign({0: selected}, allocate)
+    [moved] = inventory.assign({2: key}, allocate)
+    [replacement] = inventory.assign({2: broom}, allocate)
+    assert original.item_id == highlighted.item_id == moved.item_id == "old"
+    assert replacement.item_id == "new"
+
+
+def test_visual_colour_difference_rejects_a_luminance_hash_collision():
+    # These fills have equal luminance, giving the two otherwise identical icons the same hash.
+    icons = []
+    for color in ((220, 20, 20), (20, 84, 220)):
+        icon = Image.new("RGB", (36, 36), (35, 24, 21))
+        ImageDraw.Draw(icon).ellipse((6, 5, 29, 30), fill=color)
+        icons.append(icon)
+    first, second = icons
+    assert first.convert("L").tobytes() == second.convert("L").tobytes()
+    inventory = OnlineInventory()
+    allocate = iter(["old", "new"]).__next__
+    assert inventory.assign({1: first}, allocate)[0].item_id == "old"
+    assert inventory.assign({1: second}, allocate)[0].item_id == "new"
+    resumed = OnlineInventory.from_payload(inventory.to_payload())
+    assert resumed.assign({5: second}, allocate)[0].item_id == "new"
+    assert resumed.assign({4: first}, allocate)[0].item_id == "old"
+    legacy = OnlineInventory.from_payload({"references": {"old": inventory.references["old"]}, "provisional": {}})
+    assert legacy.assign({1: second}, iter(["new"]).__next__)[0].item_id == "new"
+
+
 def test_online_duplicate_claims_use_visual_continuity_and_provisional_ids():
     first, _ = _icons()
     inventory = OnlineInventory()

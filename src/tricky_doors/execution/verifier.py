@@ -14,36 +14,6 @@ from tricky_doors.contracts.observation import Hotspot, Observation
 from tricky_doors.contracts.text_feedback import ActionTextEvent
 
 MATCH_IOU = 0.5     # a hotspot with a new id overlapping an old one this much is the same object
-SLOT_PX = 24        # an inventory item within this many px of where an item was is in the same slot
-
-
-def keep_item_ids(before: Observation, after: Observation, slot_px: int = SLOT_PX) -> Observation:
-    """An item that stays in its inventory slot keeps its id.
-
-    18 Dec phone run: after every use, the used item looked selected and perception gave it a new id
-    (``_0001`` <-> ``_0002``). Each failed use then counted as a new item gained, i.e. progress: the
-    per-screen limit never fired and ``investigate`` tried every object once per id. A never-seen id in
-    the slot of an item that just went away is that item. (A reward appearing in the very slot of an item
-    that was used up is the case this cannot tell apart; the game adds new items after the others.)
-    """
-    if not (before.inventory_known and after.inventory_known):
-        return after
-    now = {i.id for i in after.inventory}
-    gone = [i for i in before.inventory if i.id not in now]
-    if not gone:
-        return after
-    known = {i.id for i in before.inventory}
-    items, renamed = [], False
-    for item in after.inventory:
-        if item.id not in known:
-            same = next((g for g in gone if abs(g.xy[0] - item.xy[0]) <= slot_px
-                         and abs(g.xy[1] - item.xy[1]) <= slot_px), None)
-            if same is not None:
-                gone.remove(same)
-                item = item.model_copy(update={"id": same.id})
-                renamed = True
-        items.append(item)
-    return after.model_copy(update={"inventory": items}) if renamed else after
 
 
 def _iou(a: tuple[int, int, int, int], b: tuple[int, int, int, int]) -> float:

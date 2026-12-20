@@ -18,7 +18,7 @@ from tricky_doors.execution import frame_diff
 from tricky_doors.execution.capture import stable_frame
 from tricky_doors.execution.executor import ExecutionError, Executor, FrameGeometryError
 from tricky_doors.execution.text_capture import ActionTextWindow
-from tricky_doors.execution.verifier import build_feedback, keep_item_ids
+from tricky_doors.execution.verifier import build_feedback
 from tricky_doors.memory.long_term import EpisodeLeak
 from tricky_doors.perception.action_text import StripOCR
 from tricky_doors.strategy.episode_log import EpisodeLog
@@ -90,14 +90,12 @@ class Agent:
             return False                       # a new screen repaints the strip too (15 Dec: 15-39 strip blocks)
         return {i.id for i in after.inventory} <= {i.id for i in before.inventory}
 
-    USE_MIN_GAME_BLOCKS = 12      # a use that changes fewer game blocks than this changed nothing
+    USE_MIN_GAME_BLOCKS = 12      # ignore small world changes only when the inventory strip is also stable
 
     def _failed_use(self, action, quick) -> bool:
-        """A use_item that changed nothing but the item's highlight in the strip and a few blocks under the
-        game's reply ("No, this item can't be used here..."). 18 Dec phone run: every failed use showed
-        6 game blocks and 12-13 strip blocks and cost a full perception (50-100 s). A use that works
-        changes the scene (a lock opens, a new screen) far more than this."""
+        """Discount small world changes from replies only when the inventory has no material change."""
         return (quick is not None and action.kind == ActionKind.USE_ITEM and not quick.unsettled
+                and quick.inventory_blocks < frame_diff.DEFAULTS["min_blocks"]
                 and quick.game_blocks < self.USE_MIN_GAME_BLOCKS)
 
     def _wake(self) -> None:
@@ -329,7 +327,7 @@ class Agent:
                             self._quick_frame, quick = None, None
                         else:
                             quick = self._quick_check(window)
-                        if quick is not None and not quick.changed or self._failed_use(action, quick):
+                        if quick is not None and (not quick.changed or self._failed_use(action, quick)):
                             after = obs.model_copy(update={"step": step})
                             if window is not None:
                                 previous = obs.feedback_strip.text if obs.feedback_strip else None
@@ -354,7 +352,6 @@ class Agent:
                         raise
                     texts, text_audit = window.finish(episode, step, action, obs, after, target) if window else ([], None)
                     perceive_s = round(time.monotonic() - t_see, 3)
-                    after = keep_item_ids(obs, after)             # a selected item keeps its id
                     fb = build_feedback(step, action, obs, after, text_events=texts)
                     world.update(observation=after, feedback=fb)
                     contradiction = world.contradiction()

@@ -47,9 +47,6 @@ TRANSITION_CONFIRMATIONS = 2  # a transition must be seen this often before a di
 # An attempt's box overlapping a hotspot this much was made on that object. Live runs (15 Dec): a
 # re-detected object overlaps its old box >= 0.94 (often under another label); different objects <= 0.56.
 REGION_IOU = 0.7
-# An inventory slot whose id changed between two looks (perception's provisional ids can) is the same
-# item when the new id was never listed and its tap point is within this many px of the old one.
-SLOT_PX = 24
 _TAPS = (ActionKind.TAP, ActionKind.USE_ITEM)   # actions whose position is a tapped place
 # Board moves: how solve_puzzle acts (raw-xy taps, see execution/solve_skill.py). Hotspot taps carry a target.
 _BOARD_MOVES = (ActionKind.TAP, ActionKind.SWIPE, ActionKind.WAIT)
@@ -92,17 +89,16 @@ class WorldModel:
         context and the verified box describe the screen the action was actually taken on.
         """
         self._fresh, self._logged = [], 0
-        attempt, used = None, None
+        attempt = None
         if feedback is not None:
             self._game_messages = [*self._game_messages, *feedback.text_events][-50:]
             outcome = self._apply_feedback(feedback, observation)
             attempt = self.state.attempts[-1] if outcome is not None else None
-            used = feedback.action.item
             self._remember("feedback", feedback.step, feedback.scene_before, feedback.action.describe(),
                            outcome or f"error: {feedback.error}")
         if observation is not None:
             texts_before = self.state.screen_texts
-            self._apply_observation(observation, used_item=used)
+            self._apply_observation(observation)
             if attempt is not None and attempt.message is None and observation.scene_id == attempt.scene_id:
                 # The game's reply to a tap shows up as screen text perception had not read before it.
                 said = [t for t in self.state.screen_texts if t not in texts_before]
@@ -168,7 +164,7 @@ class WorldModel:
             s.solved_puzzles.append(f"{op.scene_id}/{op.kind}")
         s.open_puzzle = None
 
-    def _apply_observation(self, obs: Observation, used_item: str | None = None) -> None:
+    def _apply_observation(self, obs: Observation) -> None:
         s = self.state
         self._track_puzzle(obs)
         s.clock += 1
@@ -194,7 +190,7 @@ class WorldModel:
                 hist.seen = [*hist.seen, s.clock][-BOX_HISTORY:]
         s.inventory_known = obs.inventory_known
         if obs.inventory_known:
-            self._apply_inventory(obs.inventory, used_item)
+            self._apply_inventory(obs.inventory)
         s.puzzle_kind = obs.puzzle_kind
         s.puzzle_state = obs.puzzle_state
         # The feedback strip is the game's reply to the last action: untrusted OCR evidence handled by
@@ -205,30 +201,18 @@ class WorldModel:
             if not any(c.text == text and c.scene_id == obs.scene_id for c in s.clues):
                 s.clues.append(Clue(step=obs.step, scene_id=obs.scene_id, text=text))
 
-    def _apply_inventory(self, items: list[InventoryItem], used_item: str | None = None) -> None:
+    def _apply_inventory(self, items: list[InventoryItem]) -> None:
         """Inventory = what perception lists, plus provisional items it does not list (yet).
 
         A provisional item is settled when perception lists it under its own name, or replaced by
         the first item perception lists that it has never listed before in this episode.
 
-        An item whose id changes between two looks (an item perception cannot name gets a fresh
-        provisional id) is followed rather than dropped: a never-listed id in the slot of an item
-        that just went away is that item, unless the action just used it (``used_item``).
+        Visible item identity is assigned by perception. A slot is only a tap position.
         """
         s = self.state
         listed = [i.id for i in items]
         pending = {p.id for p in s.provisional_items}
         new = [i for i in listed if i not in s.items_seen and i not in pending]
-        for item in items:
-            if item.id not in new:
-                continue
-            gone = next((old for old, xy in s.item_xy.items()
-                         if old not in listed and old != used_item
-                         and abs(xy[0] - item.xy[0]) <= SLOT_PX and abs(xy[1] - item.xy[1]) <= SLOT_PX), None)
-            if gone is not None:
-                self._rename_item(gone, item.id)
-                del s.item_xy[gone]
-                new.remove(item.id)
         kept = []
         for p in s.provisional_items:
             if p.id in listed:
