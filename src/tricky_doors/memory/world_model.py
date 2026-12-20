@@ -225,7 +225,7 @@ class WorldModel:
         s.items_seen = [*s.items_seen, *(i for i in listed if i not in s.items_seen)]
         s.inventory = [*listed, *(p.id for p in kept if p.id not in listed)]
         s.item_xy = {i.id: tuple(i.xy) for i in items}
-        s.item_labels = {i.id: i.label for i in items if i.label}
+        s.item_labels = {i.id: label for i in items if (label := i.label or s.item_labels.get(i.id))}
 
     def _rename_item(self, old: str, new: str) -> None:
         """A provisional item turned out to be ``new``: what memory learned about it carries over."""

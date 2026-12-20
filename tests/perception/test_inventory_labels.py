@@ -92,7 +92,7 @@ def test_label_cache_handles_changed_crops_duplicates_and_failed_calls():
     labels, audit = labeler.recognize({"a": failed}, analyzer)
     assert labels == {"a": None} and audit["attempt"]["error"] == "RuntimeError"
     assert not labeler.recognize({"a": failed}, analyzer)[1]["attempt"]["invoked"]
-    assert analyzer.calls == 3
+    assert analyzer.calls == 4  # a failed read is not shared as a cached abstention with the new ID
 
 
 def test_moved_consumed_duplicate_and_hidden_items_keep_identity_behavior(monkeypatch):

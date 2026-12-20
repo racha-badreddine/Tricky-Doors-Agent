@@ -55,10 +55,7 @@ class StripOCR:
             return StripRead("unreadable", detail=type(exc).__name__)
 
     def _read(self, frame: object) -> StripRead:
-        import cv2  # noqa: PLC0415 (optional local dependency)
-        import numpy as np  # noqa: PLC0415 (optional local dependency)
-        from PIL import Image, ImageOps  # noqa: PLC0415 (optional local dependency)
-        from tesserocr import RIL  # noqa: PLC0415 (optional local dependency)
+        from PIL import Image  # noqa: PLC0415 (optional local dependency)
 
         if isinstance(frame, (bytes, Path)):
             with Image.open(BytesIO(frame) if isinstance(frame, bytes) else frame) as image:
@@ -66,9 +63,25 @@ class StripOCR:
         if not isinstance(frame, Image.Image) or not 2.14 <= frame.width / frame.height <= 2.24:
             return StripRead("unreadable")
 
-        left, top, right, bottom = (
+        region = tuple(
             round(edge * side) for edge, side in zip(self.cfg.region, (*frame.size, *frame.size), strict=True)
         )
+        return self._read_region(frame, region, center=frame.width / 2)
+
+    def read_region(self, frame, region, *, center: float) -> StripRead:
+        """Reuse the same OCR backend and confidence gates for a detected tooltip."""
+        self._open_backend()
+        if self._api is None:
+            return StripRead("backend_unavailable")
+        return self._read_region(frame, region, center=center)
+
+    def _read_region(self, frame, region, *, center: float) -> StripRead:
+        import cv2  # noqa: PLC0415 (optional local dependency)
+        import numpy as np  # noqa: PLC0415 (optional local dependency)
+        from PIL import Image, ImageOps  # noqa: PLC0415 (optional local dependency)
+        from tesserocr import RIL  # noqa: PLC0415 (optional local dependency)
+
+        left, top, right, bottom = region
         crop = frame.crop((left, top, right, bottom)).convert("RGB")
         gray = np.asarray(ImageOps.grayscale(crop))
         # The game renders near-white glyphs, including over a partially transparent banner.
@@ -116,8 +129,8 @@ class StripOCR:
         x1, y1 = min(b[0] for b in boxes), min(b[1] for b in boxes)
         x2, y2 = max(b[2] for b in boxes), max(b[3] for b in boxes)
         bbox = (left + x1 // 2 - 8, top + y1 // 2 - 8, left + (x2 + 1) // 2 - 8, top + (y2 + 1) // 2 - 8)
-        center_x = (bbox[0] + bbox[2]) / (2 * frame.width)
-        if (abs(center_x - 0.5) > 0.07 or sum(char.isalpha() for char in text) < 3
+        center_x = (bbox[0] + bbox[2]) / 2
+        if (abs(center_x - center) > 0.07 * frame.width or sum(char.isalpha() for char in text) < 3
                 or bbox[0] <= left + 1 or bbox[2] >= right - 1 or bbox[3] >= bottom - 1):
             return StripRead("unreadable")
         return StripRead("read", VisibleGameText(text=text, confidence=confidence, bbox=bbox))
