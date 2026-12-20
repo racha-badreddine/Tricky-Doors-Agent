@@ -237,7 +237,8 @@ class ModelPerceiver:
             collectible_recovery=CollectibleRecoveryConfig(**(collectible_recovery or {})),
         )
         if model in QWEN3_REVISIONS:
-            self.pipeline = Qwen3Pipeline(Qwen3Analyzer(model, device, visual_tokens), **settings)
+            self.pipeline = Qwen3Pipeline(Qwen3Analyzer(model, device, visual_tokens), box_filter=self.box_filter,
+                                          **settings)
         elif model == QwenSceneAnalyzer.model_id:
             self.pipeline = TwoStagePerceiver(
                 QwenSceneAnalyzer(device, visual_tokens, direct_grounding=direct_grounding),

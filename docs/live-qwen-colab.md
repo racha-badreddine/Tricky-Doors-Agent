@@ -53,11 +53,23 @@ On any model host with the dependencies installed, the exact server entry point 
 python -m tricky_doors.perception.remote serve --config configs/live_perception_server.yaml --model Qwen/Qwen3-VL-4B-Instruct --smoke-frame key.png --smoke-frame puzzle.png
 ```
 
-The server config enables exact prediction reuse, positioned HUD filtering, box filtering, and collectible recovery. Its live mode loads one pipeline before serving and keeps it resident across run resets. Qwen3 uses one full-frame structured generation plus at most one targeted crop or malformed-output retry. Native grounding uses integer XYXY edges normalized to 0–1000 relative to its input viewport. The same pixel geometry maps full-frame and crop coordinates to the screenshot. Qwen3 bypasses DINO even if hybrid is requested.
+The server config enables exact prediction reuse, positioned HUD filtering, box filtering, and collectible recovery. Its live mode loads one pipeline before serving and keeps it resident across run resets. Qwen3 puts actionable boxes first and can retain complete, validated rows after a cutoff. The initial generation shares a two-call budget with named-object grounding, a malformed-output retry, and a collectible crop. Native grounding uses integer XYXY edges normalized to 0–1000 relative to its input viewport. The same pixel geometry maps full-frame and crop coordinates to the screenshot. Qwen3 bypasses DINO even if hybrid is requested.
 
 Perception records include backend and checkpoint, timings, model calls, GPU peak allocator memory, raw responses, normalized detections, duplicate and filter decisions, puzzle evidence, and cache status. The Android log records sent coordinates, verified inventory gains, exits and OCR feedback. A screenshot smoke result provides advisory key candidates and a puzzle classification. Startup errors are fatal to the selected process.
 
 Qwen3-VL live gameplay is experimental. CPU tests cover the adapter, native parsing and mappings, the remote Observation contract, and genuine screenshot puzzle recognition. Model weights, GPU memory use during actual generation, live key pickup and physical puzzle exits await evaluation with the notebook.
+
+## Compare Qwen3 output on real frames
+
+On an L4 with the live requirements installed and the repository available, run this from the checkout. The script reads the baseline adapter from Git at `e2dd3ef`, so fetch that commit if the checkout is shallow. Use the original smoke ZIP above and a real room screenshot. The example room frame comes from the repository fixtures.
+
+```bash
+PYTHONPATH=src python scripts/compare_qwen3_live.py live-qwen-smoke-input.zip --room-frame fixtures/screenshots/world01/living_room/overview/dark_empty_inventory.jpg --repeats 2
+```
+
+The baseline and revised pipelines use the same resident checkpoint and a 640-token visual cap. JSON Lines output includes the parsed box count, parse status per call, generated and image tokens, retries, elapsed time, CUDA peak memory, puzzle recognition, and chest-key box overlap and tap-center accuracy against a manually inspected reference. The first measurement can include CUDA warm-up, so compare the second pass as well. Repeat with `--model Qwen/Qwen3-VL-8B-Instruct` to check 8B separately.
+
+Add `--room-visual-tokens 512` to include an extra revised trial only for the explicitly supplied room images. Compare box and small-collectible recall as well as observed image-token counts before selecting a lower live cap. Production input resolution stays at the configured `visual_tokens` value, including for the key, puzzle, and recovery crops. The December 18 B2 capture is absent from the local dataset used for this change. If it becomes available, pass the reported room frames individually with `--room-frame`.
 
 - [Qwen3-VL inference and compatibility](https://github.com/QwenLM/Qwen3-VL#quickstart)
 - [Qwen3-VL grounding example](https://github.com/QwenLM/Qwen3-VL/blob/main/cookbooks/2d_grounding.ipynb)

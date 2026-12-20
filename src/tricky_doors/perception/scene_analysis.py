@@ -108,6 +108,7 @@ _CODE_FENCE = re.compile(
 )
 _JSON_START = re.compile(r"[{\[]")
 _JSON_DELIMITER = re.compile(r"[{}\[\]]")
+_ACTIONABLE_PREFIX = re.compile(r'^\s*\{\s*"actionable_boxes"\s*:\s*\[')
 
 
 def _unique_object(pairs: list[tuple[str, object]]) -> dict:
@@ -121,6 +122,64 @@ def _unique_object(pairs: list[tuple[str, object]]) -> dict:
 
 def _reject_constant(value: str) -> None:
     raise SceneJSONError("malformed_json", f"{value} is not a JSON value")
+
+
+def _skip_whitespace(text: str, start: int) -> int:
+    while start < len(text) and text[start] in " \t\n\r":
+        start += 1
+    return start
+
+
+def recover_actionable_prefix(text: str, limit: int) -> dict:
+    """Read complete rows from a truncated boxes-first response, without repairing JSON."""
+    fence = _CODE_FENCE.fullmatch(text.strip())
+    if fence and fence["language"].lower() in {"", "json"}:
+        text = fence["body"]
+    match = _ACTIONABLE_PREFIX.match(text)
+    if match is None:
+        return {}
+
+    decoder = json.JSONDecoder(object_pairs_hook=_unique_object, parse_constant=_reject_constant)
+    rows: list[object] = []
+    position = _skip_whitespace(text, match.end())
+    while text[position:position + 1] not in {"", "]"}:
+        try:
+            row, end = decoder.raw_decode(text, position)
+        except json.JSONDecodeError:
+            break
+        if len(rows) == limit:
+            return {}
+        rows.append(row)
+        position = _skip_whitespace(text, end)
+        if text[position:position + 1] != ",":
+            break
+        position = _skip_whitespace(text, position + 1)
+
+    fields = {"actionable_boxes": rows}
+    if text[position:position + 1] != "]":
+        return fields
+
+    # Once the array closes, trailing scene fields can also survive the cutoff.
+    position = _skip_whitespace(text, position + 1)
+    while text[position:position + 1] == ",":
+        try:
+            key, end = decoder.raw_decode(text, _skip_whitespace(text, position + 1))
+            colon = _skip_whitespace(text, end)
+            if not isinstance(key, str) or key in fields:
+                return {}
+            if colon == len(text):
+                break
+            if text[colon] != ":":
+                return {}
+            value, end = decoder.raw_decode(text, _skip_whitespace(text, colon + 1))
+        except json.JSONDecodeError:
+            break
+        position = _skip_whitespace(text, end)
+        # A scalar cut off mid-number can decode as a different number.
+        if text[position:position + 1] not in {",", "}"} and type(value) in {int, float}:
+            break
+        fields[key] = value
+    return fields
 
 
 def parse_analysis(text: str, *, direct_grounding: bool = False, native_grounding: bool = False) -> SceneAnalysis:
@@ -168,6 +227,8 @@ def parse_analysis(text: str, *, direct_grounding: bool = False, native_groundin
             value.pop("collectible_boxes", None)
         if not native_grounding:
             value.pop("actionable_boxes", None)
+        else:
+            value.setdefault("scene_description", "Current screen")
         # Reject lone surrogate escapes before writing predictions as UTF-8.
         json.dumps(value, ensure_ascii=False).encode("utf-8")
         return SceneAnalysis.model_validate(value)

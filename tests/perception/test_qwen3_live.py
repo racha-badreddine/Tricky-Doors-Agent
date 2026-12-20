@@ -11,6 +11,7 @@ from tricky_doors.contracts.observation import Observation
 from tricky_doors.core.geometry import ScreenGeometry
 from tricky_doors.perception.hud import HudDetection
 from tricky_doors.perception.model_observe import ModelPerceiver
+from tricky_doors.perception.puzzle_recognition import recognize_puzzle
 from tricky_doors.perception.qwen3 import QWEN3_REVISIONS, Qwen3Pipeline, parse_native
 from tricky_doors.perception.qwen_scene import QwenSceneAnalyzer
 from tricky_doors.perception.remote import PerceptionService, RemotePerceiver, build_perceiver
@@ -147,13 +148,18 @@ def test_sliding_block_recognized_with_native_scene_semantics_absent(monkeypatch
     assert observation.puzzle_kind == "sliding_block" and observation.puzzle_state is None
 
 
-def test_named_objects_without_boxes_are_grounded_once_more(monkeypatch):
+@pytest.mark.parametrize("with_empty_array", [True, False])
+def test_named_objects_without_boxes_are_grounded_once_more(monkeypatch, with_empty_array):
     """18 Dec phone runs: a room answered with object names and no boxes, so the agent saw nothing to tap."""
     p = ModelPerceiver(model=next(iter(QWEN3_REVISIONS)), collectible_recovery={"enabled": False})
     hud(monkeypatch, p.pipeline)
     prompts = []
+    scene = {"scene_description": "Current view", "view_type": "room",
+             "foreground_objects": ["wooden chest", "stone fireplace"]}
+    if with_empty_array:
+        scene["actionable_boxes"] = []
     stub(monkeypatch, p.pipeline, [
-        reply([], foreground_objects=["wooden chest", "stone fireplace"]),
+        json.dumps(scene),
         reply([box("wooden chest", [600, 450, 900, 800]), box("stone fireplace", [300, 150, 600, 600])]),
     ])
     generate = p.pipeline.analyzer.generate
@@ -165,3 +171,103 @@ def test_named_objects_without_boxes_are_grounded_once_more(monkeypatch):
     result = p.pipeline.predict(Image.new("RGB", (400, 200)))
     assert sorted(obj.label for obj in result.world) == ["stone fireplace", "wooden chest"]
     assert "Localize only visibly matching objects: wooden chest, stone fireplace" in prompts[1]
+    assert [attempt["stage"] for attempt in p.pipeline.attempts] == ["full", "named"]
+    assert [attempt["valid_boxes"] for attempt in p.pipeline.attempts] == [0, 2]
+    assert 'with "actionable_boxes" first' in prompts[0]
+
+
+@pytest.mark.parametrize("fenced", [False, True])
+def test_truncated_rows_keep_only_complete_valid_boxes(monkeypatch, fenced):
+    p = ModelPerceiver(model=next(iter(QWEN3_REVISIONS)))
+    hud(monkeypatch, p.pipeline)
+    complete = json.dumps([
+        box("key", [250, 300, 300, 400], True),
+        box("bad length", [200, 300, 500], True),
+        box("bad type", [200.5, 300, 500, 600]),
+    ])[:-1]
+    text = '{"actionable_boxes":' + complete + ',{"label":"unfinished","collectible":true,"bbox_2d":[100,200,'
+    stub(monkeypatch, p.pipeline, [("```json\n" if fenced else "") + text])
+    observation = p.observe(Image.new("RGB", (400, 180)), 0)
+    assert [(h.label, h.bbox) for h in observation.hotspots] == [("key", (100, 54, 120, 72))]
+    attempt, = p.last_inference["qwen_attempts"]
+    assert attempt["parse_status"] == "truncated_prefix"
+    assert attempt["valid_boxes"] == 1 and len(attempt["rejections"]) == 2
+    assert p.last_inference["model_calls"]["qwen_generations"] == 1
+
+
+def test_truncated_puzzle_preserves_finished_scene_fields(monkeypatch):
+    p = ModelPerceiver(model=next(iter(QWEN3_REVISIONS)))
+    hud(monkeypatch, p.pipeline)
+    text = ('{"actionable_boxes":' + json.dumps([box("blue button", [400, 400, 450, 500])])
+            + ',"view_type":"puzzle","puzzle_hints":["number pad"],"scene_description":"unfinished')
+    stub(monkeypatch, p.pipeline, [text])
+    bitmap = Image.new("RGB", (400, 200))
+    prediction = p.pipeline.predict(bitmap)
+    assert recognize_puzzle(bitmap, prediction.records).kind == "keypad"
+    assert len(p.pipeline.attempts) == 1
+
+
+def test_cutoff_after_scene_field_name_preserves_boxes():
+    text = '{"actionable_boxes":' + json.dumps([box("key", [250, 300, 300, 400], True)]) + ',"view_type"'
+    _, objects, _ = parse_native(text, ScreenGeometry((400, 200)))
+    assert [obj.label for obj in objects] == ["key"]
+
+
+def test_truncated_names_with_no_usable_boxes_trigger_named_grounding(monkeypatch):
+    p = ModelPerceiver(model=next(iter(QWEN3_REVISIONS)))
+    hud(monkeypatch, p.pipeline)
+    stub(monkeypatch, p.pipeline, [
+        '{"actionable_boxes":[],"view_type":"room","foreground_objects":["pedestal"]',
+        reply([box("pedestal", [400, 400, 550, 650])]),
+    ])
+    prediction = p.pipeline.predict(Image.new("RGB", (400, 200)))
+    assert [obj.label for obj in prediction.world] == ["pedestal"]
+    assert [attempt["stage"] for attempt in p.pipeline.attempts] == ["full", "named"]
+
+
+def test_named_grounding_after_only_candidate_fails_live_box_filter(monkeypatch):
+    p, _ = build_perceiver(ROOT / "configs/live_perception_server.yaml")
+    hud(monkeypatch, p.pipeline)
+    stub(monkeypatch, p.pipeline, [
+        reply([box("floor", [0, 0, 950, 950])], foreground_objects=["pedestal"]),
+        reply([box("pedestal", [400, 400, 550, 550])]),
+    ])
+    observed = p.observe(Image.new("RGB", (400, 180)), 0)
+    assert [h.label for h in observed.hotspots] == ["pedestal"]
+    assert p.last_inference["model_calls"]["qwen_generations"] == 2
+
+
+def test_retry_with_named_objects_does_not_start_third_call(monkeypatch):
+    p = ModelPerceiver(model=next(iter(QWEN3_REVISIONS)), collectible_recovery={"enabled": True})
+    hud(monkeypatch, p.pipeline)
+    stub(monkeypatch, p.pipeline, [
+        "garbled",
+        reply(foreground_objects=["pedestal"], view_type="close_up", foreground_region=[200, 100, 750, 850]),
+    ])
+    obs = p.observe(Image.new("RGB", (400, 180)), 0)
+    assert obs.hotspots == []
+    assert [attempt["stage"] for attempt in p.last_inference["qwen_attempts"]] == ["full", "retry"]
+    assert p.last_inference["model_calls"]["qwen_generations"] == 2
+
+
+def test_failed_named_invocation_is_counted(monkeypatch):
+    p = ModelPerceiver(model=next(iter(QWEN3_REVISIONS)))
+    hud(monkeypatch, p.pipeline)
+
+    def generate(image, prompt, limit, attempt):
+        attempt["invoked"] = True
+        if "Localize only" in prompt:
+            raise RuntimeError("GPU generation failed")
+        return reply(foreground_objects=["pedestal"])
+
+    monkeypatch.setattr(p.pipeline.analyzer, "generate", generate)
+    with pytest.raises(RuntimeError, match="GPU generation failed"):
+        p.observe(Image.new("RGB", (400, 180)), 0)
+    assert p.last_inference["model_calls"]["qwen_generations"] == 2
+    assert p.last_inference["qwen_attempts"][-1]["error"]["kind"] == "generation_failed"
+
+
+def test_unrelated_truncated_array_is_not_grounded():
+    text = '{"foreground_objects":[' + json.dumps(box("key", [250, 300, 300, 400], True))
+    with pytest.raises(SceneJSONError, match="truncated_json"):
+        parse_native(text, ScreenGeometry((400, 200)))
