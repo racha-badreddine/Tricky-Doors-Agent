@@ -69,10 +69,15 @@ class Agent:
         self._inventory_tooltip = InventoryTooltip(self._ocr) if self._ocr is not None else None
         self.last_frame = None                    # screenshot of the latest perceived observation
         self._quick_frame = None                  # the fast path's last screenshot, when it showed a settled change
+        self._quick_last = None                   # the fast path's last screenshot, settled or not
+        self._newest = None                       # the newest screenshot of either kind (selected-item check)
 
-    def _selected(self, obs: Observation) -> tuple[int, int] | None:
+    def _selected(self, obs: Observation, frame=None) -> tuple[int, int] | None:
         """Inventory point of the item the game shows selected on the newest frame (its name box), or ``None``."""
-        frame = self._quick_frame if self._quick_frame is not None else getattr(self, "last_frame", None)
+        if frame is None:
+            frame = getattr(self, "_newest", None)
+        if frame is None:
+            frame = self._quick_frame if self._quick_frame is not None else getattr(self, "last_frame", None)
         if frame is None or not obs.inventory_known:
             return None
         try:
@@ -80,15 +85,15 @@ class Agent:
         except Exception:  # noqa: BLE001 (a detector problem must not stop a run; the action runs as before)
             return None
 
-    def _still_selected(self, before: Observation, item: str | None, after: Observation) -> bool:
+    def _still_selected(self, before: Observation, item: str | None, after: Observation, frame=None) -> bool:
         """The game still shows the used item selected after the use: it did not work, the item is still there."""
         old = next((i for i in before.inventory if i.id == item), None)
-        now = self._selected(after)
+        now = self._selected(after, frame)
         return old is not None and now is not None and abs(now[0] - old.xy[0]) <= 40
 
     def _share_frame(self, frame) -> tuple[int, int] | None:
         """Remember the perceived frame (fast path) and give it and its size to skills (e.g. sweep)."""
-        self.last_frame = frame
+        self.last_frame = self._newest = frame
         size = frame_size(frame)
         for skill in self.p.skills.values():
             skill.ctx.extras["frame_size"] = size
@@ -111,6 +116,8 @@ class Agent:
         return {i.id for i in after.inventory} <= {i.id for i in before.inventory}
 
     USE_MIN_GAME_BLOCKS = 12      # ignore small world changes only when the inventory strip is also stable
+    USE_SELECTED_MAX_GAME_BLOCKS = 80   # item still selected: up to this much change is its name box and the reply
+                                        # (20 Dec failed uses: 4-34 blocks; a scene change: about 1100)
 
     FAILED_USE_WORDS = ("can't be used", "cant be used", "can not be used", "cannot be used", "some other item",
                         "won't work", "doesn't fit", "does not fit", "not like this", "nothing happens",
@@ -125,9 +132,16 @@ class Agent:
         failed use cost 50-100 s of perception). A use that works changes the scene or says nothing of the kind.
         The game also keeps an item selected (its name box shown) only when the use did not work (20 Dec).
         """
-        if quick is None or action.kind != ActionKind.USE_ITEM or quick.unsettled:
+        if quick is None or action.kind != ActionKind.USE_ITEM:
             return False
-        if quick.game_blocks >= self.USE_MIN_GAME_BLOCKS:
+        # The item is still selected (its name box is on the newest screenshot) and the scene changed little: the
+        # use did not work, whatever the strip shows. 20 Dec run 190208: the name box and the game's reply made the
+        # check "unsettled" or over USE_MIN_GAME_BLOCKS on 25 failed uses; each then cost 40-80 s of perception and
+        # was saved as "opens_with" (the pot "opened" with four different items).
+        if (obs is not None and quick.game_blocks < self.USE_SELECTED_MAX_GAME_BLOCKS
+                and self._still_selected(obs, action.item, obs, getattr(self, "_quick_last", None))):
+            return True
+        if quick.unsettled or quick.game_blocks >= self.USE_MIN_GAME_BLOCKS:
             return False
         if quick.inventory_blocks < frame_diff.DEFAULTS["min_blocks"]:
             return True
@@ -155,7 +169,7 @@ class Agent:
         caller perceives as usual). Costs two screenshots (~2-3 s on a phone) instead of a model call.
         """
         run = self.cfg.run
-        self._quick_frame = None
+        self._quick_frame = self._quick_last = None
         if not run.fast_no_change or self.last_frame is None:
             return None
         try:
@@ -175,6 +189,7 @@ class Agent:
             return None
         change = frame_diff.compare(self.last_frame, first, second)
         self._quick_frame = second if change is not None and not change.unsettled else None
+        self._quick_last = self._newest = second  # the newest screenshot, settled or not (selected-item check)
         return change
 
     def _elapsed(self) -> float:
@@ -379,9 +394,10 @@ class Agent:
                                                                  "texts": [t for t in obs.texts if t != previous]})
                                 if self._quick_frame is not None:
                                     after = window.visible(self._quick_frame, after)
-                            if self._inventory_tooltip is not None and self._quick_frame is not None:
+                            shot = self._quick_frame if self._quick_frame is not None else getattr(self, "_quick_last", None)
+                            if self._inventory_tooltip is not None and shot is not None:
                                 # a failed use leaves the item selected: its name box is on this screenshot
-                                after = self._inventory_tooltip.apply(self._quick_frame, after)
+                                after = self._inventory_tooltip.apply(shot, after)
                         else:
                             after, observed_size = self._observe(step, window, frame_hint=self._quick_frame)
                         self._quick_frame = None

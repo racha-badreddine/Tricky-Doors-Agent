@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import re
 from time import perf_counter
 
 from PIL import ImageDraw
@@ -50,7 +51,7 @@ NAMED_PROMPT = BOX_FORMAT + """
 Return at most 10 boxes and then "view_type":"close_up". Localize only visibly matching objects: """
 CROP_PROMPT = BOX_FORMAT + """
 In this crop, return at most 6 boxes for visible loose collectibles only, then "view_type":"close_up"."""
-OUTPUT_LIMITS = {"full": 832, "retry": 768, "named": 640, "recovery": 384}
+OUTPUT_LIMITS = {"full": 832, "retry": 576, "named": 640, "recovery": 384}
 
 
 def _target_names(scene: SceneAnalysis) -> tuple[str, ...]:
@@ -63,6 +64,27 @@ def _target_names(scene: SceneAnalysis) -> tuple[str, ...]:
 _SCENE_KEYS = ("view_type", "scene_description", "foreground_region", "foreground_objects", "background_objects",
                "ui_objects", "puzzle_hints", "possible_interaction_targets", "small_objects", "grid")
 _ROW_KEYS = ("label", "collectible", "bbox_2d")
+
+
+_PANEL_LABEL_DROP = re.compile(r"^(?:a |an |the )?(?:close[- ]?up|view|image|picture)(?: of)?\s+", re.IGNORECASE)
+
+
+_PANEL_LABEL_TAIL = {"a", "an", "the", "and", "with", "of", "for", "on", "in", "to", "or"}
+
+
+def _panel_label(*scenes: SceneAnalysis) -> str:
+    """A short name for a close-up's main object, from the model's own words about the view: hints and named
+    objects first ("metal plate with keyholes"), then the description, the first look before the second."""
+    texts = [text for scene in scenes for text in (*scene.foreground_objects, *scene.puzzle_hints)]
+    texts += [scene.scene_description for scene in scenes]
+    for text in texts:
+        name = _PANEL_LABEL_DROP.sub("", " ".join(str(text or "").replace(",", " ").split())).strip(" .").casefold()
+        words = name.split()[:6]
+        while words and words[-1] in _PANEL_LABEL_TAIL:
+            words.pop()
+        if words and "room" not in words and visible_phrase(" ".join(words)):
+            return " ".join(words)
+    return "close-up object"
 
 
 def _first_object(text: str) -> str | None:
@@ -336,6 +358,7 @@ class Qwen3Pipeline(PredictionHUD):
             scene, objects = self._generate(image, geometry, "full")
         except SceneJSONError:
             scene, objects = self._generate(image, geometry, "retry")
+        first_scene = scene
         focus = panel or _focus(scene, geometry)
         scoped = ScreenGeometry(image.size, focus)
         rejects: list[dict] = []
@@ -415,12 +438,23 @@ class Qwen3Pipeline(PredictionHUD):
             ranked = sorted(unique, key=lambda obj: obj.bbox not in publishable)
             overflow = [obj.record() for obj in ranked[MAX_WORLD_BOXES:]]
             unique = ranked[:MAX_WORLD_BOXES]
+        panel_target = None
+        if panel is not None and not unique and not scope_rejections and puzzle_kind == "unknown":
+            # A framed close-up where the model boxed nothing but described it (20 Dec run 190208: the 4-keyhole
+            # lock, "metal plate with keyholes", came back with no box; memory then lost the lock and the next key
+            # was never tried on it). The panel's picture is the object the player came to look at.
+            panel_target = GroundedObject(
+                _panel_label(first_scene, scene), panel, None, provenance="closeup_panel",
+                grounding_input_bbox=geometry.bounds, model_label=None, label_status="supported",
+            )
+            unique = [panel_target]
         records = {
             **puzzle_scene.model_dump(mode="json"),
             "analyzer": {"model": self.analyzer.model_id, "revision": self.analyzer.revision},
             "grounder": {"model": self.analyzer.model_id, "revision": self.analyzer.revision},
             "foreground_bbox": focus,
             "closeup_panel": panel,
+            "closeup_panel_target": panel_target.record() if panel_target else None,
             "grid_geometry": {"status": "not_requested", "cells": []},
             "puzzle": puzzle,
             **self._hud_records(original, ui, inventory, visibility, masks),
