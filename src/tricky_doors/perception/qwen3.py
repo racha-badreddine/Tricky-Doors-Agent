@@ -23,6 +23,7 @@ QWEN3_REVISIONS = {
 }
 NORMALIZED = ScreenGeometry((1000, 1000))
 MAX_GENERATIONS = 2
+_COLLECTIBLE_SCOPE_IOU = 0.85
 BOX_FORMAT = """Return one compact JSON object, with "actionable_boxes" first. Each row is
 {"label":"short object name","collectible":false,"bbox_2d":[x1,y1,x2,y2]}.
 Use tight integer XYXY edges normalized 0–1000 on the supplied image. Mark visible loose pickable
@@ -222,14 +223,25 @@ class Qwen3Pipeline(PredictionHUD):
         focus = _focus(scene, geometry)
         scoped = ScreenGeometry(image.size, focus)
         rejects: list[dict] = []
+        scope_rejections: list[dict] = []
         clear = self._world_clearance(image.size, masks, rejects, "qwen3_vl")
+
+        def clear_scope(obj, *, rechecked=False):
+            if (focus is not None and obj.provenance == NATIVE_COLLECTIBLE_PROVENANCE
+                    and _iou(obj.bbox, focus) >= _COLLECTIBLE_SCOPE_IOU
+                    and (rechecked or collectible_key(obj.label) or any(
+                        class_key(hint.label) == class_key(obj.label) for hint in scene.small_objects
+                    ))):
+                scope_rejections.append({"reason": "collectible_matches_foreground_frame", **obj.record()})
+                return False
+            return clear(obj)
 
         def usable(detections):
             return [obj for obj in detections
-                    if _non_hud_label(obj) and scoped.contains_point(obj.tap_point) and clear(obj)]
+                    if _non_hud_label(obj) and scoped.contains_point(obj.tap_point) and clear_scope(obj)]
 
         world = usable(objects)
-        if len(self.attempts) < MAX_GENERATIONS:
+        if len(self.attempts) < MAX_GENERATIONS and not (scope_rejections and self.collectible_recovery.enabled):
             names = _target_names(scene)
             # The size filter can remove every geometrically valid box, leaving the agent with only names.
             unfiltered = TwoStagePrediction({"view_type": scene.view_type, "foreground_bbox": focus},
@@ -249,7 +261,10 @@ class Qwen3Pipeline(PredictionHUD):
         if self.collectible_recovery.enabled:
             recovery["reason"] = "generation_budget_spent"
             if len(self.attempts) < MAX_GENERATIONS:
-                recovery = self._recover(image, geometry, scene, world, focus, clear)
+                recheck_scope = bool(scope_rejections)
+                recovery = self._recover(image, geometry, scene, world, focus,
+                                         lambda obj: clear_scope(obj, rechecked=recheck_scope),
+                                         recheck_scope=recheck_scope)
         accepted = [*world, *recovery["accepted"]]
         unique = []
         duplicates = []
@@ -278,29 +293,32 @@ class Qwen3Pipeline(PredictionHUD):
             "puzzle": puzzle,
             **self._hud_records(image, ui, inventory, visibility, masks),
             **self._hud_audit(rejects, masks),
-            "direct_grounding": {"detections": [obj.record() for obj in unique], "duplicates": duplicates},
+            "direct_grounding": {"detections": [obj.record() for obj in unique], "duplicates": duplicates,
+                                 "scope_rejections": scope_rejections},
             "collectible_recovery": {**recovery, "accepted": [obj.record() for obj in recovery["accepted"]]},
         }
         return TwoStagePrediction(records, unique, ui, inventory, [])
 
-    def _recover(self, image, geometry, scene, world, focus: PixelBox | None, clear):
+    def _recover(self, image, geometry, scene, world, focus: PixelBox | None, clear, *, recheck_scope: bool):
         items = [obj for obj in world if obj.provenance == NATIVE_COLLECTIBLE_PROVENANCE]
         found = {collectible_key(obj.label) or class_key(obj.label) for obj in items}
         missing = [hint for hint in scene.small_objects if visible_phrase(hint.label)
                    and (collectible_key(hint.label) or class_key(hint.label)) not in found]
         parent = next((obj.bbox for hint in missing if hint.parent for obj in world
                        if class_key(obj.label) == class_key(hint.parent)), None)
-        box = parent or (focus if scene.view_type == "close_up" else None)
-        if box is None or (not missing and items):
+        # A frame-shaped collectible is weak evidence for the reported name. Reinspect only
+        # the foreground pixels, without repeating the possibly HUD-derived item name.
+        box = focus if recheck_scope else parent or (focus if scene.view_type == "close_up" else None)
+        if box is None or (not recheck_scope and not missing and items):
             return {"accepted": [], "reason": "no_unresolved_scoped_collectible"}
         w, h = image.size
         x1, y1, x2, y2 = box
-        pad = max(4, round(min(w, h) * .025))
+        pad = 0 if recheck_scope else max(4, round(min(w, h) * .025))
         box = (max(0, x1-pad), max(0, y1-pad), min(w, x2+pad), min(h, y2+pad))
         x1, y1, x2, y2 = box
         if not .02 <= (x2-x1)*(y2-y1)/(w*h) <= .72:
             return {"accepted": [], "reason": "crop_outside_area_budget"}
-        hints = tuple(dict.fromkeys(hint.label[:72] for hint in missing))[:4]
+        hints = () if recheck_scope else tuple(dict.fromkeys(hint.label[:72] for hint in missing))[:4]
         try:
             _, proposed = self._generate(image.crop(box), ScreenGeometry(geometry.size, box), "recovery", hints=hints)
         except SceneJSONError:
