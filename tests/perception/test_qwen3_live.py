@@ -142,7 +142,7 @@ def test_sliding_block_recognized_with_native_scene_semantics_absent(monkeypatch
         frame = capture.read("eval_phone_b1-20261216-155853/frames/obs_0009.png")
     p = ModelPerceiver(model=next(iter(QWEN3_REVISIONS)))
     hud(monkeypatch, p.pipeline)
-    stub(monkeypatch, p.pipeline, [reply()])
+    stub(monkeypatch, p.pipeline, [reply(), reply()])
     with Image.open(BytesIO(frame)) as bitmap:
         observation = p.observe(bitmap, 0)
     assert observation.puzzle_kind == "sliding_block" and observation.puzzle_state is None
@@ -322,17 +322,6 @@ def test_inventory_icons_are_read_from_the_original_frame(monkeypatch):
     frame = Image.new("RGB", (400, 200), (200, 200, 200))
     p.pipeline.predict(frame)
     assert seen[0].getpixel((240, 120)) == (200, 200, 200)
-
-
-def test_too_many_rows_keep_the_first_fourteen():
-    """20 Dec emulator run: the retry listed "wooden shelf" until 1152 tokens (55 s) and the frame was lost."""
-    rows = [box(f"wooden shelf {i}", [10 * i, 10, 10 * i + 8, 50]) for i in range(20)]
-    scene, objects, _ = parse_native(reply(rows), ScreenGeometry((1000, 1000)))
-    assert len(objects) == 14 and objects[0].label == "wooden shelf 0"
-    cut = json.dumps({"actionable_boxes": rows})[:-40]                     # cut off inside row 20
-    attempt = {}
-    scene, objects, _ = parse_native(cut, ScreenGeometry((1000, 1000)), attempt=attempt)
-    assert len(objects) == 14 and attempt["parse_status"] == "truncated_prefix"
 
 
 def _closeup_frame():

@@ -6,6 +6,7 @@ from time import perf_counter
 
 from PIL import ImageDraw
 from PIL.Image import Image
+from pydantic import ValidationError
 
 from tricky_doors.core.geometry import PixelBox, ScreenGeometry
 
@@ -15,7 +16,7 @@ from .collectibles import NATIVE_COLLECTIBLE_PROVENANCE, collectible_key
 from .hud import is_hud_label
 from .puzzle_inspection import inspect_puzzle_type, inspect_solver_puzzle_type
 from .refinement import RefinementConfig
-from .scene_analysis import SceneAnalysis, SceneJSONError, parse_analysis, recover_actionable_prefix
+from .scene_analysis import RecoveredSceneAnalysis, SceneAnalysis, SceneJSONError, parse_analysis, recover_actionable_prefix
 from .small_objects import class_key, visible_phrase
 from .two_stage import GroundedObject, PredictionHUD, TwoStagePrediction, _focus, _iou, _non_hud_label, _same_instance
 
@@ -25,29 +26,28 @@ QWEN3_REVISIONS = {
 }
 NORMALIZED = ScreenGeometry((1000, 1000))
 MAX_GENERATIONS = 2
+MAX_WORLD_BOXES = 10
+MAX_DECODED_ROWS = 64
 _COLLECTIBLE_SCOPE_IOU = 0.85
-BOX_FORMAT = """Return one compact JSON object, with "actionable_boxes" first. Each row is
+BOX_FORMAT = """Return compact JSON with "actionable_boxes" first. Each row is
 {"label":"short object name","collectible":false,"bbox_2d":[x1,y1,x2,y2]}.
-Use tight integer XYXY edges normalized 0–1000 on the supplied image. Mark visible loose pickable
-items collectible=true. Ignore HUD, inventory icons, printed symbols, and hidden objects.
-Use [] only when no candidate can be localized. Never guess coordinates. No Markdown or prose."""
-FULL_PROMPT = BOX_FORMAT + """
-Give up to 14 visible interaction candidates, one box per physical instance. Put loose items first,
-including tiny keys, notes, or tools, then controls and objects the player could interact with.
-Next give "view_type": "room", "close_up", or "puzzle". For a framed close-up or puzzle only, give
-"foreground_region" as its outer XYXY box in the same units; omit it if the view fills the image.
-For a puzzle give up to two short "puzzle_hints" on its family and structure. Use "scene_description"
-(up to eight words) only to clarify the view or identify reference sheets or instructions.
-If a visible candidate cannot be localized, name it once in "foreground_objects" (up to 6), or in
-"small_objects" as {"label":"short loose item name","parent":"visible containing object name"}.
-Omit empty optional fields. Do not repeat boxed names in lists or describe background scenery."""
+Use tight integer XYXY edges normalized 0–1000. Mark only loose pickable items collectible=true.
+One box per physical instance. Never repeat coordinates or relabel an already boxed object.
+Box distinct instances separately even if they share a name. Ignore HUD, printed symbols and hidden items.
+Close the array and object promptly. Never guess coordinates. No Markdown or prose."""
+FULL_PROMPT = BOX_FORMAT + f"""
+At most {MAX_WORLD_BOXES} boxes. Prioritize loose items, locks, puzzle pieces and controls, then other foreground targets.
+Use [] only if none can be localized. Next give "view_type": "room", "close_up", or "puzzle".
+For a framed close-up or puzzle, give "foreground_region" as its outer XYXY box.
+Use up to two short "puzzle_hints" for puzzle structure and "scene_description" for instructions or reference sheets.
+Name unboxed visible targets once in "foreground_objects" (up to 6) or
+"small_objects" as {{"label":"short loose item name","parent":"visible containing object name"}}.
+Omit empty optional fields and background descriptions."""
 NAMED_PROMPT = BOX_FORMAT + """
 Return at most 10 boxes and then "view_type":"close_up". Localize only visibly matching objects: """
 CROP_PROMPT = BOX_FORMAT + """
 In this crop, return at most 6 boxes for visible loose collectibles only, then "view_type":"close_up"."""
-# retry: 20 Dec emulator run, the second look after an empty room answer listed shelves until 1152 tokens (55 s,
-# five times) and was then thrown away. 768 tokens hold about 18 rows; extra rows are cut, not fatal.
-OUTPUT_LIMITS = {"full": 1152, "retry": 768, "named": 640, "recovery": 384}
+OUTPUT_LIMITS = {"full": 832, "retry": 768, "named": 640, "recovery": 384}
 
 
 def _target_names(scene: SceneAnalysis) -> tuple[str, ...]:
@@ -60,40 +60,57 @@ def _target_names(scene: SceneAnalysis) -> tuple[str, ...]:
 def parse_native(text: str, geometry: ScreenGeometry, *, recovery: bool = False, allow_empty: bool = False,
                  attempt: dict | None = None):
     """Validate each complete row before mapping it to screenshot pixels."""
-    limit = 6 if recovery else 14
     parse_status = "complete"
     try:
         scene = parse_analysis(text, native_grounding=True)
     except SceneJSONError as exc:
-        if exc.kind != "truncated_json":
+        if exc.kind not in {"truncated_json", "malformed_json"}:
             raise
-        fields = recover_actionable_prefix(text, limit)
+        fields = recover_actionable_prefix(text, MAX_DECODED_ROWS)
         if not fields or not (fields["actionable_boxes"] or fields.get("foreground_objects")
                               or fields.get("small_objects")):
             raise
         if fields.get("view_type") not in ("room", "close_up", "puzzle"):
-            fields["view_type"] = "close_up" if recovery else "room"
+            fields.pop("view_type", None)
         description = fields.get("scene_description")
         if not isinstance(description, str) or not description.strip():
             fields.pop("scene_description", None)
-        scene = parse_analysis(json.dumps(fields), native_grounding=True)
-        parse_status = "truncated_prefix"
+        # Keep independently decoded rows even if an optional scene field is unusable.
+        semantics = {}
+        for key, value in fields.items():
+            if key not in {
+                "view_type", "scene_description", "foreground_region", "foreground_objects",
+                "background_objects", "ui_objects", "puzzle_hints", "possible_interaction_targets", "small_objects", "grid",
+            }:
+                continue
+            try:
+                json.dumps(value, ensure_ascii=False).encode("utf-8")
+            except UnicodeEncodeError:
+                continue
+            semantics[key] = value
+        try:
+            scene = RecoveredSceneAnalysis.model_validate(semantics)
+        except ValidationError as error:
+            raise SceneJSONError("invalid_schema", str(error)) from error
+        scene.actionable_boxes = fields["actionable_boxes"]
+        parse_status = "truncated_prefix" if exc.kind == "truncated_json" else "malformed_prefix"
+        if attempt is not None:
+            attempt["recovered_error"] = {"kind": exc.kind, "message": str(exc)}
     if attempt is not None:
         attempt["parse_status"] = parse_status
     payload = scene.actionable_boxes
-    if isinstance(payload, list) and len(payload) > limit:
-        if attempt is not None:
-            attempt["dropped_over_limit"] = len(payload) - limit
-        payload = payload[:limit]               # keep the first (strongest) rows rather than losing the frame
     if not isinstance(payload, list):
         if allow_empty and _target_names(scene):
             rejected = [{"reason": "invalid_actionable_box_array"}]
             if attempt is not None:
                 attempt["rejections"] = rejected
             return scene, [], rejected
-        raise SceneJSONError("invalid_native_boxes", f"expected actionable_boxes array of at most {limit} entries")
+        raise SceneJSONError("invalid_native_boxes", "expected actionable_boxes array")
     objects, rejected = [], []
-    for index, entry in enumerate(payload):
+    seen = set()
+    if attempt is not None:
+        attempt["decoded_rows"] = len(payload)
+    for index, entry in enumerate(payload[:MAX_DECODED_ROWS]):
         if not isinstance(entry, dict):
             rejected.append({"index": index, "reason": "invalid_entry"})
             continue
@@ -103,6 +120,16 @@ def parse_native(text: str, geometry: ScreenGeometry, *, recovery: bool = False,
             rejected.append({"index": index, "reason": "invalid_label_flag_or_box"})
             continue
         label = " ".join(label.split()).casefold()
+        try:
+            label.encode("utf-8")
+        except UnicodeError:
+            rejected.append({"index": index, "reason": "invalid_label_flag_or_box"})
+            continue
+        signature = (label, tuple(box))
+        if signature in seen:
+            rejected.append({"index": index, "reason": "duplicate_native_row"})
+            continue
+        seen.add(signature)
         objects.append(GroundedObject(
             label, geometry.denormalize_bbox(tuple(edge / 1000 for edge in box)), None,
             stage="small_crop" if recovery else "first_pass",
@@ -203,7 +230,7 @@ class Qwen3Pipeline(PredictionHUD):
         self.inspection_attempts = []
         _, objects = self._generate(image.crop(viewport) if viewport else image, geometry,
                                     "named", hints=prompts, attempts=self.inspection_attempts)
-        return objects
+        return objects[:MAX_WORLD_BOXES]
 
     def _generate(self, image: Image, viewport: ScreenGeometry, stage: str, *, hints=(), attempts=None):
         attempts = self.attempts if attempts is None else attempts
@@ -215,10 +242,8 @@ class Qwen3Pipeline(PredictionHUD):
         elif hints:
             prompt += "\nInspect visible candidates with these names, and omit anything you cannot see: " + ", ".join(hints)
         if stage == "retry":
-            prompt += ("\nPrevious output could not be used. Return only the strongest candidates with complete boxes."
-                       "\nA game screen always shows things the player can tap: furniture, containers, doors,"
-                       " devices, loose items. Box up to 12 of them, the most distinct first, each object once;"
-                       " do not return an empty array.")
+            prompt += ("\nTry the strongest visible targets first. If one can be localized, do not return an empty array."
+                       "\nStop after the distinct candidates above. Close the JSON even if there are fewer.")
         limit = OUTPUT_LIMITS[stage]
         attempt = {"input_bbox": viewport.bounds, "stage": stage,
                    "max_new_tokens": limit, "invoked": False}
@@ -278,13 +303,14 @@ class Qwen3Pipeline(PredictionHUD):
             # The size filter can remove every geometrically valid box, leaving the agent with only names.
             unfiltered = TwoStagePrediction({"view_type": scene.view_type, "foreground_bbox": focus},
                                             world, ui, inventory, [])
-            if names and not filter_world(unfiltered, geometry, self.box_filter).world:
+            actionable = filter_world(unfiltered, geometry, self.box_filter).world
+            if names and not actionable:
                 try:
                     _, grounded = self._generate(image, geometry, "named", hints=names)
                     world = usable(grounded)
                 except SceneJSONError:
                     pass
-            elif not world:
+            elif not world or (not actionable and self.attempts[0].get("parse_status") != "complete"):
                 # 20 Dec emulator run: the room came back as "actionable_boxes": [] (33 tokens) on every look, a
                 # room with a fireplace, a chest and a table. One more call, told that a screen has things to tap.
                 scene, objects = self._generate(image, geometry, "retry")
@@ -318,6 +344,18 @@ class Qwen3Pipeline(PredictionHUD):
         puzzle = {"type": puzzle_kind, "type_evidence": puzzle_evidence}
         if solver_kind != "unknown":
             puzzle["solver_kind_candidate"] = solver_kind
+        # Deduplicate and apply existing guards before trimming. This lets nearby
+        # aliases and HUD/background boxes fall out without taking a slot from a distinct target.
+        overflow = []
+        if len(unique) > MAX_WORLD_BOXES:
+            preview = TwoStagePrediction(
+                {"view_type": scene.view_type, "foreground_bbox": focus, "puzzle": puzzle,
+                 "small_objects": [hint.model_dump() for hint in scene.small_objects]}, unique, ui, inventory, [],
+            )
+            publishable = {obj.bbox for obj in filter_world(preview, geometry, self.box_filter).world}
+            ranked = sorted(unique, key=lambda obj: obj.bbox not in publishable)
+            overflow = [obj.record() for obj in ranked[MAX_WORLD_BOXES:]]
+            unique = ranked[:MAX_WORLD_BOXES]
         records = {
             **puzzle_scene.model_dump(mode="json"),
             "analyzer": {"model": self.analyzer.model_id, "revision": self.analyzer.revision},
@@ -329,7 +367,7 @@ class Qwen3Pipeline(PredictionHUD):
             **self._hud_records(original, ui, inventory, visibility, masks),
             **self._hud_audit(rejects, masks),
             "direct_grounding": {"detections": [obj.record() for obj in unique], "duplicates": duplicates,
-                                 "scope_rejections": scope_rejections},
+                                 "scope_rejections": scope_rejections, "over_box_budget": overflow},
             "collectible_recovery": {**recovery, "accepted": [obj.record() for obj in recovery["accepted"]]},
         }
         return TwoStagePrediction(records, unique, ui, inventory, [])
@@ -358,5 +396,5 @@ class Qwen3Pipeline(PredictionHUD):
             _, proposed = self._generate(image.crop(box), ScreenGeometry(geometry.size, box), "recovery", hints=hints)
         except SceneJSONError:
             return {"accepted": [], "reason": "invalid_crop_response", "crop": box}
-        keep = [obj for obj in proposed if _non_hud_label(obj) and clear(obj)]
+        keep = [obj for obj in proposed if _non_hud_label(obj) and clear(obj)][:6]
         return {"accepted": keep, "reason": "targeted_crop", "crop": box}
