@@ -9,7 +9,7 @@ device:
     package: null
     reset_mode: manual
     raw_screencap: true
-run: {max_steps: 120, perception_retries: 3, perception_retry_wait_s: 2.0, fast_no_change: true}
+run: {max_steps: 250, perception_retries: 3, perception_retry_wait_s: 2.0, fast_no_change: true}
 plugins: [tricky_doors.perception.remote]
 perception:
   kind: remote

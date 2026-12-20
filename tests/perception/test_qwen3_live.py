@@ -349,3 +349,13 @@ def test_a_framed_closeup_drops_boxes_of_the_room_behind_it(monkeypatch):
                                           box("wooden cabinet", [0, 0, 220, 720])])])
     result = p.pipeline.predict(frame)
     assert [obj.label for obj in result.world] == ["spider web"]
+
+
+def test_a_complete_answer_followed_by_more_output_is_kept():
+    """20 Dec Colab smoke test: the server stopped on "unexpected content after the JSON object"."""
+    first = reply([box("wooden chest", [720, 492, 915, 820])])
+    for tail in ("\n" + reply([box("wooden table", [200, 300, 400, 600])]), "\n```", '\n{"actionable_boxes": ['):
+        attempt = {}
+        scene, objects, _ = parse_native(first + tail, ScreenGeometry((1000, 1000)), attempt=attempt)
+        assert [o.label for o in objects] == ["wooden chest"] and scene.view_type == "room"
+        assert attempt["parse_status"] in {"trailing_content", "complete"}

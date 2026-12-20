@@ -57,12 +57,32 @@ def _target_names(scene: SceneAnalysis) -> tuple[str, ...]:
     ))[:10]
 
 
+def _first_object(text: str) -> str | None:
+    """The first complete JSON object of ``text`` (after an optional code fence), or ``None``."""
+    start = text.find("{")
+    if start < 0:
+        return None
+    try:
+        _, end = json.JSONDecoder().raw_decode(text, start)
+    except (ValueError, RecursionError):
+        return None
+    return text[start:end]
+
+
 def parse_native(text: str, geometry: ScreenGeometry, *, recovery: bool = False, allow_empty: bool = False,
                  attempt: dict | None = None):
     """Validate each complete row before mapping it to screenshot pixels."""
     parse_status = "complete"
     try:
-        scene = parse_analysis(text, native_grounding=True)
+        try:
+            scene = parse_analysis(text, native_grounding=True)
+        except SceneJSONError as exc:
+            # A complete answer followed by more output (20 Dec Colab smoke test: the server stopped on
+            # "unexpected content after the JSON object"): the first object is the answer.
+            if exc.kind != "invalid_envelope" or (first := _first_object(text)) is None:
+                raise
+            scene = parse_analysis(first, native_grounding=True)
+            parse_status = "trailing_content"
     except SceneJSONError as exc:
         if exc.kind not in {"truncated_json", "malformed_json"}:
             raise
