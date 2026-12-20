@@ -330,10 +330,11 @@ def test_a_use_that_leaves_the_item_selected_failed_and_needs_no_perception():
     shown = Image.new("RGB", (2340, 1080), (60, 40, 30))
     ImageDraw.Draw(shown).rectangle((582, 820, 933, 884), fill=TOOLTIP_RGB)
     me = SimpleNamespace(USE_MIN_GAME_BLOCKS=Agent.USE_MIN_GAME_BLOCKS, FAILED_USE_WORDS=Agent.FAILED_USE_WORDS,
+                         USE_SELECTED_MAX_GAME_BLOCKS=Agent.USE_SELECTED_MAX_GAME_BLOCKS,
                          _quick_frame=shown, last_frame=None)
     me._says_failed = lambda window: Agent._says_failed(me, window)
-    me._selected = lambda obs: Agent._selected(me, obs)
-    me._still_selected = lambda before, item, after: Agent._still_selected(me, before, item, after)
+    me._selected = lambda obs, frame=None: Agent._selected(me, obs, frame)
+    me._still_selected = lambda before, item, after, frame=None: Agent._still_selected(me, before, item, after, frame)
     obs = Observation(step=1, scene_id="room", inventory=[InventoryItem(id="kwb", xy=(751, 993))])
     use = Action(kind=ActionKind.USE_ITEM, item="kwb", target="wall")
     highlight = FrameChange(changed=True, game_blocks=4, inventory_blocks=14, animated_blocks=0, game_total=1752,
@@ -341,3 +342,34 @@ def test_a_use_that_leaves_the_item_selected_failed_and_needs_no_perception():
     assert Agent._failed_use(me, use, highlight, None, obs)
     me._quick_frame = Image.new("RGB", (2340, 1080), (60, 40, 30))           # unselected: may have worked
     assert not Agent._failed_use(me, use, highlight, None, obs)
+
+
+def test_a_failed_use_with_the_item_still_selected_needs_no_perception_even_when_unsettled():
+    """20 Dec run 190208: the name box and the reply made 25 failed uses "unsettled" (or over 12 blocks); each
+    cost 40-80 s of perception and was saved as opens_with."""
+    from types import SimpleNamespace
+
+    from PIL import Image, ImageDraw
+
+    from tricky_doors.app.agent import Agent
+    from tricky_doors.contracts.actions import Action, ActionKind
+    from tricky_doors.contracts.observation import InventoryItem, Observation
+    from tricky_doors.execution.frame_diff import FrameChange
+    from tricky_doors.execution.selection import TOOLTIP_RGB
+
+    shown = Image.new("RGB", (2340, 1080), (60, 40, 30))
+    ImageDraw.Draw(shown).rectangle((582, 820, 933, 884), fill=TOOLTIP_RGB)
+    me = SimpleNamespace(USE_MIN_GAME_BLOCKS=Agent.USE_MIN_GAME_BLOCKS, FAILED_USE_WORDS=Agent.FAILED_USE_WORDS,
+                         USE_SELECTED_MAX_GAME_BLOCKS=Agent.USE_SELECTED_MAX_GAME_BLOCKS,
+                         _quick_frame=None, _quick_last=shown, _newest=shown, last_frame=None)
+    me._says_failed = lambda window: Agent._says_failed(me, window)
+    me._selected = lambda obs, frame=None: Agent._selected(me, obs, frame)
+    me._still_selected = lambda before, item, after, frame=None: Agent._still_selected(me, before, item, after, frame)
+    obs = Observation(step=1, scene_id="shelf", inventory=[InventoryItem(id="stick", xy=(751, 993))])
+    use = Action(kind=ActionKind.USE_ITEM, item="stick", target="pot")
+    shaky = FrameChange(changed=True, game_blocks=17, inventory_blocks=23, animated_blocks=0, game_total=1752,
+                        unsettled=True, message_blocks=30)
+    assert Agent._failed_use(me, use, shaky, None, obs)
+    opened = FrameChange(changed=True, game_blocks=1100, inventory_blocks=23, animated_blocks=0, game_total=1752,
+                         unsettled=True, message_blocks=0)
+    assert not Agent._failed_use(me, use, opened, None, obs)                 # a new view: perceive

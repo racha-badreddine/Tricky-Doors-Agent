@@ -374,3 +374,18 @@ def test_answers_made_of_box_rows_are_read(answer):
     scene, objects, _ = parse_native(answer, ScreenGeometry((1000, 1000)), attempt=attempt)
     assert [o.label for o in objects] == ["wooden chest", "wooden table"] and scene.view_type == "room"
     assert attempt["parse_status"] in {"reshaped", "trailing_content"}
+
+
+def test_a_closeup_with_no_box_gets_its_panel_as_the_target(monkeypatch):
+    """20 Dec run 190208: the 4-keyhole lock close-up came back with no box ("metal plate with keyholes"); memory
+    lost the lock, and the key with monograms was never tried on it."""
+    p = ModelPerceiver(model=next(iter(QWEN3_REVISIONS)), collectible_recovery={"enabled": False})
+    monkeypatch.setattr(p.pipeline, "_inspect_hud", lambda image: ([], [], {"inventory_strip": True}, []))
+    empty = json.dumps({"actionable_boxes": [], "view_type": "close_up",
+                        "scene_description": "Close-up of wooden door with metal lock plate"})
+    stub(monkeypatch, p.pipeline, [empty, empty])
+    result = p.pipeline.predict(_closeup_frame())
+    obj, = result.world
+    assert obj.label == "wooden door with metal lock plate" and obj.provenance == "closeup_panel"
+    stub(monkeypatch, p.pipeline, [empty, empty])
+    assert p.pipeline.predict(Image.new("RGB", (2340, 1080), (90, 80, 70))).world == []   # a room: no invented box
