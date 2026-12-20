@@ -18,7 +18,7 @@ from tricky_doors.execution import frame_diff
 from tricky_doors.execution.capture import stable_frame
 from tricky_doors.execution.executor import ExecutionError, Executor, FrameGeometryError
 from tricky_doors.execution.text_capture import ActionTextWindow
-from tricky_doors.execution.verifier import build_feedback
+from tricky_doors.execution.verifier import build_feedback, keep_item_ids
 from tricky_doors.memory.long_term import EpisodeLeak
 from tricky_doors.perception.action_text import StripOCR
 from tricky_doors.strategy.episode_log import EpisodeLog
@@ -92,11 +92,30 @@ class Agent:
 
     USE_MIN_GAME_BLOCKS = 12      # ignore small world changes only when the inventory strip is also stable
 
-    def _failed_use(self, action, quick) -> bool:
-        """Discount small world changes from replies only when the inventory has no material change."""
-        return (quick is not None and action.kind == ActionKind.USE_ITEM and not quick.unsettled
-                and quick.inventory_blocks < frame_diff.DEFAULTS["min_blocks"]
-                and quick.game_blocks < self.USE_MIN_GAME_BLOCKS)
+    FAILED_USE_WORDS = ("can't be used", "cant be used", "can not be used", "cannot be used", "some other item",
+                        "won't work", "doesn't fit", "does not fit", "not like this", "nothing happens")
+
+    def _failed_use(self, action, quick, window=None) -> bool:
+        """A use_item that changed nothing in the scene: no full perception needed.
+
+        The scene changed by fewer than ``USE_MIN_GAME_BLOCKS`` (the reply's edge) and either the inventory strip
+        is unchanged, or the game's reply says the use failed ("No, this item can't be used here...", "Some other
+        item is needed."): then the strip only shows the item's highlight (11-15 blocks on 18 Dec, which made every
+        failed use cost 50-100 s of perception). A use that works changes the scene or says nothing of the kind.
+        """
+        if quick is None or action.kind != ActionKind.USE_ITEM or quick.unsettled:
+            return False
+        if quick.game_blocks >= self.USE_MIN_GAME_BLOCKS:
+            return False
+        if quick.inventory_blocks < frame_diff.DEFAULTS["min_blocks"]:
+            return True
+        return self._says_failed(window)
+
+    def _says_failed(self, window) -> bool:
+        """The game's reply on the newest screenshot says an item use failed (OCR; False without OCR)."""
+        said = (window.latest_text() if window is not None else None) or ""
+        said = said.casefold().replace("\u2019", "'")
+        return any(word in said for word in self.FAILED_USE_WORDS)
 
     def _wake(self) -> None:
         """Turn the phone screen on and dismiss a swipe lock screen, if the device can (adb)."""
@@ -327,7 +346,7 @@ class Agent:
                             self._quick_frame, quick = None, None
                         else:
                             quick = self._quick_check(window)
-                        if quick is not None and (not quick.changed or self._failed_use(action, quick)):
+                        if quick is not None and (not quick.changed or self._failed_use(action, quick, window)):
                             after = obs.model_copy(update={"step": step})
                             if window is not None:
                                 previous = obs.feedback_strip.text if obs.feedback_strip else None
@@ -352,6 +371,12 @@ class Agent:
                         raise
                     texts, text_audit = window.finish(episode, step, action, obs, after, target) if window else ([], None)
                     perceive_s = round(time.monotonic() - t_see, 3)
+                    # Safety net behind perception's selected-icon matcher: an item that stays in its slot keeps its
+                    # id. The used item itself only when the game said the use failed; otherwise it may have been
+                    # used up and a new item put in its slot (perception's identity decides).
+                    used_up = action.item if action.kind == ActionKind.USE_ITEM and not self._says_failed(window) \
+                        else None
+                    after = keep_item_ids(obs, after, used_up=used_up)
                     fb = build_feedback(step, action, obs, after, text_events=texts)
                     world.update(observation=after, feedback=fb)
                     contradiction = world.contradiction()

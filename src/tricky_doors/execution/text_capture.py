@@ -69,6 +69,13 @@ class ActionTextWindow:
         self._reads.append((frame.image, result))
         return result
 
+    def latest_text(self) -> str | None:
+        """OCR of the newest sampled screenshot's message strip (cached, reused by ``finish``), or None."""
+        if self._last is None:
+            return None
+        result = self._read(self._last)
+        return result.message.text if result.message is not None else None
+
     def visible(self, frame: object, obs: Observation) -> Observation:
         stable = self._stable(frame)
         result = self._read(stable)
