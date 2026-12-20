@@ -41,3 +41,20 @@ Notes
 * The emulator and Ollama share the laptop's GPU: B2 still works, the game may just react a bit slower.
 * One Colab perception server per running agent: each run resets the server's identities when it starts, so
   an emulator run and a phone run at the same time need two Colab sessions.
+
+## If Colab drops during a run
+
+The run does not stop: it waits up to 30 minutes (`reconnect_s: 1800`) for the perception server, and keeps the
+server's room and item identities on the laptop (`runs/<run>/perception_session.json`).
+
+1. In Colab: reconnect, **Run all** with the same `REVISION`. Copy the new URL and TOKEN.
+2. On the laptop, in a second PowerShell window in the repo folder (the running agent stays as it is):
+
+```powershell
+.\.venv\Scripts\Activate.ps1
+python -m tricky_doors.perception.remote switch --url "<new URL>" --token "<new TOKEN>"
+```
+
+Within about 30 s the run moves to the new server, gives it the kept identities (same room and item ids) and
+continues from the same step with its memory. `perception_switch.txt` holds the token: it is git-ignored, never
+commit it. A switch file written before the run started is ignored.

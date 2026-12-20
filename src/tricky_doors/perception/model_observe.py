@@ -294,6 +294,18 @@ class ModelPerceiver:
             raise FileExistsError("Identity checkpoint exists. Use a new path or set resume_identity_session.")
         return OnlineIdentitySession()
 
+    def export_identity(self) -> dict | None:
+        """The identity session (scene and item IDs) as data, or ``None`` without online identities."""
+        return self._session.to_payload() if self._session is not None else None
+
+    def import_identity(self, payload: dict) -> None:
+        """Continue an exploration started on another server: the same scenes and items get the same IDs."""
+        if self._session is None:
+            raise ValueError("importing identities needs identity_mode online")
+        self._session = OnlineIdentitySession.from_payload(payload)
+        self._inferred_frame = None
+        self._room_references.clear()
+
     def save_identity_session(self, path: Path) -> None:
         """Write a new snapshot of the committed online identities."""
         if self._session is None:

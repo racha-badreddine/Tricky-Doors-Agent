@@ -61,6 +61,10 @@ class Agent:
         self.executor = Executor(parts.device)
         self.stuck = StuckDetector(cfg.run.stuck_after)
         self.log = recorder if recorder is not None else EpisodeLog(log_path)
+        run_dir = getattr(self.log, "dir", None)
+        if run_dir is not None and hasattr(parts.perceiver, "session_file"):
+            # the remote perceiver keeps the server's identity session here (survives a Colab restart)
+            parts.perceiver.session_file = Path(run_dir) / "perception_session.json"
         self.obs_ref: str | None = None          # recorder id of the latest observation
         self.supervisor = supervisor              # None = autonomous; otherwise a person approves each action
         self.judge = judge                        # asked "was the level solved?" when a run ends unsolved
