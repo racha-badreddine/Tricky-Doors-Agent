@@ -89,6 +89,24 @@ def test_recorded_inventory_key_is_not_republished_as_a_world_key(monkeypatch):
     assert {row["label"] for row in p.last_inference["direct_grounding"]["panel_rejections"]} == {"simple key"}
 
 
+def test_under_sink_selects_outer_panel_around_the_tipped_bin(monkeypatch):
+    screenshot = ROOT / "fixtures/screenshots/world01/kitchen/under_sink/bin_tipped_contents_visible.jpg"
+    reply = json.dumps({"view_type": "close_up", "actionable_boxes": [
+        _row("water valve", [358, 567, 398, 773]),
+        _row("tipped bin", [570, 272, 808, 872]),
+        _row("kitchen drawer", [30, 485, 144, 596]),
+    ]})
+    p = _perceiver(monkeypatch, [reply, '{"view_type":"close_up","actionable_boxes":[]}'])
+    with Image.open(screenshot) as frame:
+        panel = closeup_panel(frame)
+        result = p.pipeline.predict(frame)
+    assert panel is not None
+    assert panel[1] == 0
+    assert all(abs(actual - expected) < 8 for actual, expected in zip(panel, (265, 0, 1334, 633), strict=True))
+    assert [obj.label for obj in result.world] == ["water valve", "tipped bin"]
+    assert [row["label"] for row in result.records["direct_grounding"]["panel_rejections"]] == ["kitchen drawer"]
+
+
 def _panel_image(size, bounds, *, incomplete=False):
     image = Image.new("RGB", size, (24, 22, 19))
     draw = ImageDraw.Draw(image)
