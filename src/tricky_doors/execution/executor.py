@@ -27,6 +27,10 @@ class _ObservationSize(Enum):
     UNSPECIFIED = 0
 
 
+def _same_slot(a: PixelPoint, b: PixelPoint, px: int = 40) -> bool:
+    return abs(a[0] - b[0]) <= px and abs(a[1] - b[1]) <= px
+
+
 class Executor:
     def __init__(self, device: Device) -> None:
         self.device = device
@@ -36,6 +40,12 @@ class Executor:
         self.sent.append({"tap": list(xy)})
         self.device.tap(*xy)
 
+    def _unselect(self, selected: PixelPoint | None) -> None:
+        """Tap the selected inventory item once: the game unselects it (its name box goes away)."""
+        if selected is not None:
+            self.sent.append({"unselect": list(selected)})
+            self.device.tap(*selected)
+
     def run(
         self,
         action: Action,
@@ -44,8 +54,13 @@ class Executor:
         observed_size: PixelPoint | None | _ObservationSize = _ObservationSize.UNSPECIFIED,
         target_box: PixelBox | None = None,
         on_before: Callable[[object], None] | None = None,
+        selected: PixelPoint | None = None,
     ) -> None:
         """Check coordinates against a fresh frame; optionally reject a stale observation.
+
+        ``selected``: inventory point of the item the game shows selected (execution.selection). While an item
+        is selected every tap is a use of it, and tapping it unselects it: so it is unselected before any other
+        action, and a use of that same item taps only the target (20 Dec emulator run).
 
         ``target_box``: where to tap the target hotspot instead of its box in ``obs`` (the agent passes
         memory's ``object_box``: the box a tap already worked on). The hotspot must still be on screen.
@@ -53,18 +68,22 @@ class Executor:
         k = action.kind
         self.sent = []
         if k == ActionKind.WAIT:
+            self._unselect(selected)
             return
         if k == ActionKind.BACK:              # no coordinates, so no frame-geometry check
             key = getattr(self.device, "key", None)
             if key is None:
                 raise ExecutionError("this device cannot send the BACK key")
+            self._unselect(selected)
             self.sent.append({"key": ANDROID_BACK})      # shows up in the run log
             key(ANDROID_BACK)
             return
 
         geometry = self._geometry(observed_size, on_before)
         if k == ActionKind.TAP:
-            self._tap(self._xy(action, obs, geometry, target_box))
+            xy = self._xy(action, obs, geometry, target_box)
+            self._unselect(selected)
+            self._tap(xy)
         elif k == ActionKind.USE_ITEM:
             if not obs.inventory_known:
                 raise ExecutionError("inventory is hidden in the current observation")
@@ -73,11 +92,14 @@ class Executor:
                 raise ExecutionError(f"item '{action.item}' not in inventory")
             item_xy = self._checked(item.xy, geometry, "inventory point")
             target_xy = self._xy(action, obs, geometry, target_box)
-            self._tap(item_xy)
+            if selected is None or not _same_slot(selected, item_xy):
+                self._unselect(selected)
+                self._tap(item_xy)
             self._tap(target_xy)
         elif k == ActionKind.SWIPE:
             start = self._checked(action.xy, geometry, "swipe start")
             end = self._checked(action.xy2, geometry, "swipe end")
+            self._unselect(selected)
             self.sent.append({"swipe": [*start, *end]})
             self.device.swipe(*start, *end)
 

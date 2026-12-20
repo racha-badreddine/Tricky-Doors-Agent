@@ -10,6 +10,7 @@ from tricky_doors.app.build import Components
 from tricky_doors.app.supervisor import Decision, StepSupervisor, ctrl_c_deferred
 from tricky_doors.contracts.actions import ActionKind
 from tricky_doors.contracts.feedback import Feedback
+from tricky_doors.contracts.observation import Observation
 from tricky_doors.contracts.skill import Event, Termination
 from tricky_doors.core.config import AppConfig
 from tricky_doors.core.frame import frame_size
@@ -17,6 +18,7 @@ from tricky_doors.core.registries import SOLVERS
 from tricky_doors.execution import frame_diff
 from tricky_doors.execution.capture import stable_frame
 from tricky_doors.execution.executor import ExecutionError, Executor, FrameGeometryError
+from tricky_doors.execution.selection import selected_slot
 from tricky_doors.execution.text_capture import ActionTextWindow
 from tricky_doors.execution.verifier import build_feedback, keep_item_ids
 from tricky_doors.memory.long_term import EpisodeLeak
@@ -66,6 +68,22 @@ class Agent:
         self.last_frame = None                    # screenshot of the latest perceived observation
         self._quick_frame = None                  # the fast path's last screenshot, when it showed a settled change
 
+    def _selected(self, obs: Observation) -> tuple[int, int] | None:
+        """Inventory point of the item the game shows selected on the newest frame (its name box), or ``None``."""
+        frame = self._quick_frame if self._quick_frame is not None else getattr(self, "last_frame", None)
+        if frame is None or not obs.inventory_known:
+            return None
+        try:
+            return selected_slot(frame, obs.inventory)
+        except Exception:  # noqa: BLE001 (a detector problem must not stop a run; the action runs as before)
+            return None
+
+    def _still_selected(self, before: Observation, item: str | None, after: Observation) -> bool:
+        """The game still shows the used item selected after the use: it did not work, the item is still there."""
+        old = next((i for i in before.inventory if i.id == item), None)
+        now = self._selected(after)
+        return old is not None and now is not None and abs(now[0] - old.xy[0]) <= 40
+
     def _share_frame(self, frame) -> tuple[int, int] | None:
         """Remember the perceived frame (fast path) and give it and its size to skills (e.g. sweep)."""
         self.last_frame = frame
@@ -93,15 +111,17 @@ class Agent:
     USE_MIN_GAME_BLOCKS = 12      # ignore small world changes only when the inventory strip is also stable
 
     FAILED_USE_WORDS = ("can't be used", "cant be used", "can not be used", "cannot be used", "some other item",
-                        "won't work", "doesn't fit", "does not fit", "not like this", "nothing happens")
+                        "won't work", "doesn't fit", "does not fit", "not like this", "nothing happens",
+                        "unlikely to be of any use")
 
-    def _failed_use(self, action, quick, window=None) -> bool:
+    def _failed_use(self, action, quick, window=None, obs: Observation | None = None) -> bool:
         """A use_item that changed nothing in the scene: no full perception needed.
 
         The scene changed by fewer than ``USE_MIN_GAME_BLOCKS`` (the reply's edge) and either the inventory strip
         is unchanged, or the game's reply says the use failed ("No, this item can't be used here...", "Some other
         item is needed."): then the strip only shows the item's highlight (11-15 blocks on 18 Dec, which made every
         failed use cost 50-100 s of perception). A use that works changes the scene or says nothing of the kind.
+        The game also keeps an item selected (its name box shown) only when the use did not work (20 Dec).
         """
         if quick is None or action.kind != ActionKind.USE_ITEM or quick.unsettled:
             return False
@@ -109,7 +129,7 @@ class Agent:
             return False
         if quick.inventory_blocks < frame_diff.DEFAULTS["min_blocks"]:
             return True
-        return self._says_failed(window)
+        return self._says_failed(window) or (obs is not None and self._still_selected(obs, action.item, obs))
 
     def _says_failed(self, window) -> bool:
         """The game's reply on the newest screenshot says an item use failed (OCR; False without OCR)."""
@@ -315,9 +335,10 @@ class Agent:
                     if self._ocr is not None:
                         previous = obs.feedback_strip.text if obs.feedback_strip else None
                         window = ActionTextWindow(self._ocr, previous)
+                    selected = self._selected(obs)
                     try:
                         self.executor.run(action, obs, observed_size=proposal_size,
-                                          target_box=self._target_box(world, target),
+                                          target_box=self._target_box(world, target), selected=selected,
                                           **({"on_before": window.before} if window is not None else {}))
                     except FrameGeometryError as e:
                         self.log.write(step=step, skill=sel.skill.name, action=action.describe(), error=str(e),
@@ -346,7 +367,7 @@ class Agent:
                             self._quick_frame, quick = None, None
                         else:
                             quick = self._quick_check(window)
-                        if quick is not None and (not quick.changed or self._failed_use(action, quick, window)):
+                        if quick is not None and (not quick.changed or self._failed_use(action, quick, window, obs)):
                             after = obs.model_copy(update={"step": step})
                             if window is not None:
                                 previous = obs.feedback_strip.text if obs.feedback_strip else None
@@ -375,7 +396,7 @@ class Agent:
                     # id. The used item itself only when the game said the use failed; otherwise it may have been
                     # used up and a new item put in its slot (perception's identity decides).
                     used_up = action.item if action.kind == ActionKind.USE_ITEM and not self._says_failed(window) \
-                        else None
+                        and not self._still_selected(obs, action.item, after) else None
                     after = keep_item_ids(obs, after, used_up=used_up)
                     fb = build_feedback(step, action, obs, after, text_events=texts)
                     world.update(observation=after, feedback=fb)

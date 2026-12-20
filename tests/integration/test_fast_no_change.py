@@ -312,3 +312,32 @@ def test_a_failed_use_the_game_called_failed_needs_no_perception():
     assert Agent._failed_use(me, use, highlight, said("Some other item is needed."))
     assert not Agent._failed_use(me, use, highlight, said("The lock clicks open."))     # may have used it up
     assert not Agent._failed_use(me, use, highlight)                                    # no OCR: perceive
+
+
+def test_a_use_that_leaves_the_item_selected_failed_and_needs_no_perception():
+    """20 Dec emulator run: a failed use with no reply left the item selected (its name box shown) and counted
+    as "changed", so memory noted that the target opens with it and never offered it another item."""
+    from types import SimpleNamespace
+
+    from PIL import Image, ImageDraw
+
+    from tricky_doors.app.agent import Agent
+    from tricky_doors.contracts.actions import Action, ActionKind
+    from tricky_doors.contracts.observation import InventoryItem, Observation
+    from tricky_doors.execution.frame_diff import FrameChange
+    from tricky_doors.execution.selection import TOOLTIP_RGB
+
+    shown = Image.new("RGB", (2340, 1080), (60, 40, 30))
+    ImageDraw.Draw(shown).rectangle((582, 820, 933, 884), fill=TOOLTIP_RGB)
+    me = SimpleNamespace(USE_MIN_GAME_BLOCKS=Agent.USE_MIN_GAME_BLOCKS, FAILED_USE_WORDS=Agent.FAILED_USE_WORDS,
+                         _quick_frame=shown, last_frame=None)
+    me._says_failed = lambda window: Agent._says_failed(me, window)
+    me._selected = lambda obs: Agent._selected(me, obs)
+    me._still_selected = lambda before, item, after: Agent._still_selected(me, before, item, after)
+    obs = Observation(step=1, scene_id="room", inventory=[InventoryItem(id="kwb", xy=(751, 993))])
+    use = Action(kind=ActionKind.USE_ITEM, item="kwb", target="wall")
+    highlight = FrameChange(changed=True, game_blocks=4, inventory_blocks=14, animated_blocks=0, game_total=1752,
+                            unsettled=False, message_blocks=0)
+    assert Agent._failed_use(me, use, highlight, None, obs)
+    me._quick_frame = Image.new("RGB", (2340, 1080), (60, 40, 30))           # unselected: may have worked
+    assert not Agent._failed_use(me, use, highlight, None, obs)

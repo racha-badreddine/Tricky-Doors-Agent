@@ -144,3 +144,20 @@ def test_a_used_item_with_the_same_name_keeps_its_id():
     assert [i.id for i in keep_item_ids(before, flip, used_up="i2").inventory] == ["i2"]
     reward = seen(2, "i3", "red gem")
     assert [i.id for i in keep_item_ids(before, reward, used_up="i2").inventory] == ["i3"]          # a new item
+
+
+def test_items_right_of_a_used_up_item_keep_their_ids_when_they_move_left():
+    """20 Dec emulator run: broom used up on the cobweb; the key with balls moved into its slot as a "new" item."""
+    from tricky_doors.contracts.observation import InventoryItem, Observation
+    from tricky_doors.execution.verifier import keep_item_ids
+
+    before = Observation(step=1, scene_id="web", inventory=[
+        InventoryItem(id="broom", xy=(751, 993), label="broom"), InventoryItem(id="kwb", xy=(892, 993))])
+    after = Observation(step=2, scene_id="web", inventory=[InventoryItem(id="new1", xy=(751, 993))])
+    assert [i.id for i in keep_item_ids(before, after, used_up="broom").inventory] == ["kwb"]
+    # a reward that comes with it is the last item, and stays new
+    both = after.model_copy(update={"inventory": [InventoryItem(id="new1", xy=(751, 993)),
+                                                  InventoryItem(id="new2", xy=(892, 993))]})
+    shifted = keep_item_ids(before, both.model_copy(update={"inventory": both.inventory[:1]}), used_up="broom")
+    assert [i.id for i in shifted.inventory] == ["kwb"]
+    assert [i.id for i in keep_item_ids(before, both, used_up="broom").inventory] == ["kwb", "new2"]
