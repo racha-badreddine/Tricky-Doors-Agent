@@ -61,6 +61,10 @@ class Agent:
         self.executor = Executor(parts.device)
         self.stuck = StuckDetector(cfg.run.stuck_after)
         self.log = recorder if recorder is not None else EpisodeLog(log_path)
+        run_dir = getattr(self.log, "dir", None)
+        if run_dir is not None and hasattr(parts.perceiver, "session_file"):
+            # the remote perceiver keeps the server's identity session here (survives a Colab restart)
+            parts.perceiver.session_file = Path(run_dir) / "perception_session.json"
         self.obs_ref: str | None = None          # recorder id of the latest observation
         self.supervisor = supervisor              # None = autonomous; otherwise a person approves each action
         self.judge = judge                        # asked "was the level solved?" when a run ends unsolved
@@ -355,8 +359,13 @@ class Agent:
                         previous = obs.feedback_strip.text if obs.feedback_strip else None
                         window = ActionTextWindow(self._ocr, previous)
                     selected = self._selected(obs)
+                    # The screen showed no objects; memory kept the scene's last ones (run 190208, obs_0027): the
+                    # executor taps a kept target where memory last saw it.
+                    kept = world.kept_hotspot(action.target, obs.scene_id) \
+                        if action.target and target is not None and target.get("on_screen") is False else None
+                    acted_on = obs.model_copy(update={"hotspots": [*obs.hotspots, kept]}) if kept else obs
                     try:
-                        self.executor.run(action, obs, observed_size=proposal_size,
+                        self.executor.run(action, acted_on, observed_size=proposal_size,
                                           target_box=self._target_box(world, target), selected=selected,
                                           **({"on_before": window.before} if window is not None else {}))
                     except FrameGeometryError as e:

@@ -22,3 +22,5 @@ fixtures/screenshots/_raw/
 runs.zip
 # downloaded helper binaries (scripts/share_llm.ps1)
 .tools/
+
+perception_switch.txt

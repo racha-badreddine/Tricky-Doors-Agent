@@ -56,15 +56,23 @@ class OnlineIdentitySession:
         staged.inventory = self.inventory.fork()
         return staged
 
-    def save(self, path: Path, *, create: bool = False) -> None:
-        write_registry(path, {
+    def to_payload(self) -> dict:
+        """Everything needed to give the same IDs again (also sent to the client, which keeps it across a
+        server restart: perception.remote)."""
+        return {
             "version": 1, "namespace": self.namespace, "next_scene": self.next_scene, "next_item": self.next_item,
             "scenes": self.scenes.to_payload(), "inventory": self.inventory.to_payload(),
-        }, create=create)
+        }
+
+    def save(self, path: Path, *, create: bool = False) -> None:
+        write_registry(path, self.to_payload(), create=create)
 
     @classmethod
     def load(cls, path: Path) -> OnlineIdentitySession:
-        payload = json.loads(path.read_text(encoding="utf-8"))
+        return cls.from_payload(json.loads(path.read_text(encoding="utf-8")))
+
+    @classmethod
+    def from_payload(cls, payload: dict) -> OnlineIdentitySession:
         if payload["version"] != 1:
             raise ValueError("Unsupported online identity session version.")
         session = cls()

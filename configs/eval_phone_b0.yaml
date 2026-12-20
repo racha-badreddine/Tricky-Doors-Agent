@@ -19,7 +19,7 @@ perception:
     token_env: TD_PERCEPTION_TOKEN
     timeout: 300
     reset_on_start: true
-    reconnect_s: 120
+    reconnect_s: 1800            # 30 min to restart Colab (remote switch) before the run gives up
     reconnect_wait_s: 5
 llm:
   kind: openai_compat
