@@ -379,6 +379,9 @@ class Agent:
                                                                  "texts": [t for t in obs.texts if t != previous]})
                                 if self._quick_frame is not None:
                                     after = window.visible(self._quick_frame, after)
+                            if self._inventory_tooltip is not None and self._quick_frame is not None:
+                                # a failed use leaves the item selected: its name box is on this screenshot
+                                after = self._inventory_tooltip.apply(self._quick_frame, after)
                         else:
                             after, observed_size = self._observe(step, window, frame_hint=self._quick_frame)
                         self._quick_frame = None

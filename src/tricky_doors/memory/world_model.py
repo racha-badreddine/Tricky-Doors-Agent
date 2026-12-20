@@ -48,6 +48,17 @@ TRANSITION_CONFIRMATIONS = 2  # a transition must be seen this often before a di
 # re-detected object overlaps its old box >= 0.94 (often under another label); different objects <= 0.56.
 REGION_IOU = 0.7
 _TAPS = (ActionKind.TAP, ActionKind.USE_ITEM)   # actions whose position is a tapped place
+# The game's reply to an item use that did not work (OCR). Such a use never "opens" its target, even when the
+# screen changed (20 Dec emulator run: "Some other item is needed." and "This item is unlikely to be of any use"
+# were saved as opens_with, which then closed those targets to every other item).
+FAILED_USE_REPLIES = ("can't be used", "cant be used", "can not be used", "cannot be used", "some other item",
+                      "won't work", "doesn't fit", "does not fit", "not like this", "nothing happens",
+                      "unlikely to be of any use", "don't think i'll need", "dont think ill need")
+
+
+def failed_use_reply(message: str | None) -> bool:
+    said = (message or "").casefold().replace("\u2019", "'")
+    return any(phrase in said for phrase in FAILED_USE_REPLIES)
 # Board moves: how solve_puzzle acts (raw-xy taps, see execution/solve_skill.py). Hotspot taps carry a target.
 _BOARD_MOVES = (ActionKind.TAP, ActionKind.SWIPE, ActionKind.WAIT)
 
@@ -304,7 +315,7 @@ class WorldModel:
             self._check_failed_unlock(key, fb.action.item, fb.step)
 
         # Verified action results are the strongest evidence we have.
-        if fb.action.item and fb.changed:
+        if fb.action.item and fb.changed and not failed_use_reply(fb.message):
             s.opened.append(key)
             self._add_fact(
                 Fact(

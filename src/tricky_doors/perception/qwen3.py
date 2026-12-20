@@ -10,6 +10,7 @@ from PIL.Image import Image
 from tricky_doors.core.geometry import PixelBox, ScreenGeometry
 
 from .box_filter import BoxFilterConfig, filter_world
+from .closeup_panel import closeup_panel
 from .collectibles import NATIVE_COLLECTIBLE_PROVENANCE, collectible_key
 from .hud import is_hud_label
 from .puzzle_inspection import inspect_puzzle_type, inspect_solver_puzzle_type
@@ -44,7 +45,9 @@ NAMED_PROMPT = BOX_FORMAT + """
 Return at most 10 boxes and then "view_type":"close_up". Localize only visibly matching objects: """
 CROP_PROMPT = BOX_FORMAT + """
 In this crop, return at most 6 boxes for visible loose collectibles only, then "view_type":"close_up"."""
-OUTPUT_LIMITS = {"full": 1152, "retry": 1152, "named": 640, "recovery": 384}
+# retry: 20 Dec emulator run, the second look after an empty room answer listed shelves until 1152 tokens (55 s,
+# five times) and was then thrown away. 768 tokens hold about 18 rows; extra rows are cut, not fatal.
+OUTPUT_LIMITS = {"full": 1152, "retry": 768, "named": 640, "recovery": 384}
 
 
 def _target_names(scene: SceneAnalysis) -> tuple[str, ...]:
@@ -78,7 +81,11 @@ def parse_native(text: str, geometry: ScreenGeometry, *, recovery: bool = False,
     if attempt is not None:
         attempt["parse_status"] = parse_status
     payload = scene.actionable_boxes
-    if not isinstance(payload, list) or len(payload) > limit:
+    if isinstance(payload, list) and len(payload) > limit:
+        if attempt is not None:
+            attempt["dropped_over_limit"] = len(payload) - limit
+        payload = payload[:limit]               # keep the first (strongest) rows rather than losing the frame
+    if not isinstance(payload, list):
         if allow_empty and _target_names(scene):
             rejected = [{"reason": "invalid_actionable_box_array"}]
             if attempt is not None:
@@ -210,7 +217,8 @@ class Qwen3Pipeline(PredictionHUD):
         if stage == "retry":
             prompt += ("\nPrevious output could not be used. Return only the strongest candidates with complete boxes."
                        "\nA game screen always shows things the player can tap: furniture, containers, doors,"
-                       " devices, loose items. Box each visible one; do not return an empty array.")
+                       " devices, loose items. Box up to 12 of them, the most distinct first, each object once;"
+                       " do not return an empty array.")
         limit = OUTPUT_LIMITS[stage]
         attempt = {"input_bbox": viewport.bounds, "stage": stage,
                    "max_new_tokens": limit, "invoked": False}
@@ -238,11 +246,13 @@ class Qwen3Pipeline(PredictionHUD):
         geometry = ScreenGeometry(image.size)
         ui, inventory, visibility, masks = self._inspect_hud(image)
         original, image = image, _hide_hud(image, masks)
+        # A framed close-up, from its border (closeup_panel): boxes outside it are the room behind (20 Dec).
+        panel = closeup_panel(original)
         try:
             scene, objects = self._generate(image, geometry, "full")
         except SceneJSONError:
             scene, objects = self._generate(image, geometry, "retry")
-        focus = _focus(scene, geometry)
+        focus = panel or _focus(scene, geometry)
         scoped = ScreenGeometry(image.size, focus)
         rejects: list[dict] = []
         scope_rejections: list[dict] = []
@@ -278,7 +288,7 @@ class Qwen3Pipeline(PredictionHUD):
                 # 20 Dec emulator run: the room came back as "actionable_boxes": [] (33 tokens) on every look, a
                 # room with a fireplace, a chest and a table. One more call, told that a screen has things to tap.
                 scene, objects = self._generate(image, geometry, "retry")
-                focus = _focus(scene, geometry)
+                focus = panel or _focus(scene, geometry)
                 scoped = ScreenGeometry(image.size, focus)
                 world = usable(objects)
         recovery = {"accepted": [], "reason": "disabled"}
@@ -313,6 +323,7 @@ class Qwen3Pipeline(PredictionHUD):
             "analyzer": {"model": self.analyzer.model_id, "revision": self.analyzer.revision},
             "grounder": {"model": self.analyzer.model_id, "revision": self.analyzer.revision},
             "foreground_bbox": focus,
+            "closeup_panel": panel,
             "grid_geometry": {"status": "not_requested", "cells": []},
             "puzzle": puzzle,
             **self._hud_records(original, ui, inventory, visibility, masks),

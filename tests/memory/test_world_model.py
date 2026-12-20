@@ -70,3 +70,18 @@ def test_persistence_roundtrip(tmp_path):
     w.save(p)
     w2 = WorldModel.load(p)
     assert w2.state == w.state
+
+
+def test_a_use_the_game_called_failed_opens_nothing():
+    """20 Dec emulator run: "Some other item is needed." was saved as opens_with, closing that target to every
+    other item."""
+    w = WorldModel()
+    w.update(observation=Observation(step=0, scene_id="room", hotspots=[Hotspot(id="plank", bbox=(0, 0, 50, 50))],
+                                     inventory=[InventoryItem(id="rag", xy=(751, 993))]))
+    use = Action(kind=ActionKind.USE_ITEM, target="plank", item="rag")
+    w.update(feedback=Feedback(step=1, action=use, scene_before="room", scene_after="room", changed=True,
+                               message="Some other item is needed."))
+    assert w.fact("room/plank", "opens_with") is None
+    w.update(feedback=Feedback(step=2, action=use, scene_before="room", scene_after="room", changed=True,
+                               message="The plank comes loose."))
+    assert w.fact("room/plank", "opens_with").value == "rag"
