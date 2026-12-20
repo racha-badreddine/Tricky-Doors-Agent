@@ -241,6 +241,7 @@ class WorldModel:
         s.items_seen = [*s.items_seen, *(i for i in listed if i not in s.items_seen)]
         s.inventory = [*listed, *(p.id for p in kept if p.id not in listed)]
         s.item_xy = {i.id: tuple(i.xy) for i in items}
+        s.item_labels = {i.id: i.label for i in items if i.label}
 
     def _rename_item(self, old: str, new: str) -> None:
         """A provisional item turned out to be ``new``: what memory learned about it carries over."""
@@ -427,6 +428,7 @@ class WorldModel:
         s.inventory_known = True
         s.solved_puzzles, s.puzzle_outcomes, s.open_puzzle = [], [], None
         s.provisional_items, s.items_seen, s.item_xy, s.screen_texts = [], [], {}, []
+        s.item_labels.clear()
         s.step, s.puzzle_kind, s.puzzle_state, s.scene_id = 0, None, None, None
         for rec in s.scenes.values():
             rec.visits = 0
@@ -471,11 +473,9 @@ class WorldModel:
         return list(rec.hotspots.values()) if rec else []
 
     def item_label(self, item_id: str) -> str | None:
-        """What an item is, in words: the label of the object whose tap gained it, or None.
-
-        Perception gives inventory items hash ids (18 Dec: the broom was ``item_0837..._0003``), so word-based
-        logic (investigate's item->target pairs, the LLM's prompt) needs the name of what was picked up.
-        """
+        """Prefer the visible inventory name, then the label of the object that gave the item."""
+        if label := self.state.item_labels.get(item_id):
+            return label
         for a in self.state.attempts:
             if a.outcome == f"gained:{item_id}":
                 label = a.label

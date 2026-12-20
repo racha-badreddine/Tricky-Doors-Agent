@@ -134,6 +134,7 @@ class WorldState(BaseModel):
     provisional_items: list[ProvisionalItem] = Field(default_factory=list)   # THIS episode, see ProvisionalItem
     items_seen: list[str] = Field(default_factory=list)  # item ids perception has listed THIS episode
     item_xy: dict[str, Point] = Field(default_factory=dict)  # item id -> its slot in the latest observation
+    item_labels: dict[str, str] = Field(default_factory=dict)  # visual labels from the latest visible inventory
     screen_texts: list[str] = Field(default_factory=list)    # texts of the latest observation
 
 

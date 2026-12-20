@@ -25,6 +25,7 @@ class Hotspot(BaseModel):
 class InventoryItem(BaseModel):
     id: str
     xy: tuple[int, int]                      # where to tap to select it
+    label: str | None = None                 # optional visual description, independent of identity
 
 
 class Observation(BaseModel):

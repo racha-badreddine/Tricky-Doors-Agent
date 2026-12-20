@@ -59,6 +59,19 @@ Perception records include backend and checkpoint, timings, model calls, GPU pea
 
 Qwen3-VL live gameplay is experimental. CPU tests cover the adapter, native parsing and mappings, the remote Observation contract, and genuine screenshot puzzle recognition. Model weights, GPU memory use during actual generation, live key pickup and physical puzzle exits await evaluation with the notebook.
 
+## Inventory labels
+
+The live server enables `perception.options.inventory_labels` for Qwen3-VL. The existing identity tracker assigns item IDs and slot coordinates first. The resident model receives only the individual crops that lack cached label evidence, in one batch of up to seven. The additional generation has a 160-token output limit and no retries. Uncertain or failed reads leave the label empty, and a repeated crop reuses that result. The cache is in memory and starts fresh with a server session reset.
+
+Remote observations carry the optional label. Memory uses it for investigate affinity and the LLM's descriptions, with the existing pickup-based description as a fallback. Actions continue to use item IDs. The `inference.inventory_labels` telemetry reports cache hits, abstentions, crop count, duration, and model tokens when available. Calls also count toward the reported Qwen generation total.
+
+Audit crop coverage on the genuine World 01 fixtures without loading model weights. On a GPU host, add `--model Qwen/Qwen3-VL-4B-Instruct` (or the 8B checkpoint) to report semantic names alongside the annotations. Use `--frame` to select individual screenshots relative to `fixtures/screenshots/world01`.
+
+```bash
+PYTHONPATH=src python scripts/evaluate_inventory_labels.py
+PYTHONPATH=src python scripts/evaluate_inventory_labels.py --model Qwen/Qwen3-VL-4B-Instruct --frame living_room/aquarium/key_in_inventory.jpg --frame living_room/fuse_panel/cover_open_unknown_item.jpg
+```
+
 ## Compare Qwen3 output on real frames
 
 On an L4 with the live requirements installed and the repository available, run this from the checkout. The script reads the baseline adapter from Git at `e2dd3ef`, so fetch that commit if the checkout is shallow. Use the original smoke ZIP above and a real room screenshot. The example room frame comes from the repository fixtures.

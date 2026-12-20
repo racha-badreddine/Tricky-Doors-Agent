@@ -8,6 +8,7 @@ perception:
     device: cuda
     visual_tokens: 640
     identity_mode: online
+    inventory_labels: true
     prediction_reuse: exact
     inference_mode: qwen_dino
     direct_grounding: true
