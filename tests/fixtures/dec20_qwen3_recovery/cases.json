@@ -1,0 +1,229 @@
+{
+  "failed_0000": {
+    "step": 13,
+    "png_sha256": "f5caa6e72e0efabf20ec06847e74625c6b1b70241248bebe481557da11475fe5",
+    "perception_seconds": 59.562,
+    "qwen_seconds": 57.66549002000011,
+    "model_calls": {
+      "qwen_generations": 2,
+      "dino_batches": 0,
+      "recovery_batches": 0
+    },
+    "attempts": [
+      {
+        "stage": "full",
+        "raw_response": "{\n  \"actionable_boxes\": [],\n  \"view_type\": \"room\",\n  \"scene_description\": \"Wooden cabin with fireplace and treasure chest\"\n}",
+        "output_tokens": 33,
+        "max_new_tokens": 1152,
+        "output_limit_reached": false,
+        "seconds": 1.8539809349999814
+      },
+      {
+        "stage": "retry",
+        "raw_response": "{\n  \"actionable_boxes\": [\n    {\n      \"label\": \"wooden chest\",\n      \"collectible\": true,\n      \"bbox_2d\": [720, 492, 915, 820]\n    },\n    {\n      \"label\": \"stone fireplace\",\n      \"collectible\": true,\n      \"bbox_2d\": [462, 202, 677, 592]\n    },\n    {\n      \"label\": \"wooden table\",\n      \"collectible\": true,\n      \"bbox_2d\": [208, 335, 412, 600]\n    },\n    {\n      \"label\": \"wooden cabinet\",\n      \"collectible\": true,\n      \"bbox_2d\": [0, 0, 220, 720]\n    },\n    {\n      \"label\": \"wooden floor\",\n      \"collectible\": true,\n      \"bbox_2d\": [100, 520, 750, 999]\n    },\n    {\n      \"label\": \"wooden door\",\n      \"collectible\": true,\n      \"bbox_2d\": [380, 575, 630, 792]\n    },\n    {\n      \"label\": \"wooden shelf\",\n      \"collectible\": true,\n      \"bbox_2d\": [677, 355, 795, 442]\n    },\n    {\n      \"label\": \"wooden shelf\",\n      \"collectible\": true,\n      \"bbox_2d\": [677, 270, 795, 355]\n    },\n    {\n      \"label\": \"wooden shelf\",\n      \"collectible\": true,\n      \"bbox_2d\": [0, 0, 220, 160]\n    },\n    {\n      \"label\": \"wooden shelf\",\n      \"collectible\": true,\n      \"bbox_2d\": [0, 160, 220, 355]\n    },\n    {\n      \"label\": \"wooden shelf\",\n      \"collectible\": true,\n      \"bbox_2d\": [0, 355, 220, 720]\n    },\n    {\n      \"label\": \"wooden shelf\",\n      \"collectible\": true,\n      \"bbox_2d\": [208, 335, 412, 600]\n    },\n    {\n      \"label\": \"wooden shelf\",\n      \"collectible\": true,\n      \"bbox_2d\": [677, 355, 795, 442]\n    },\n    {\n      \"label\": \"wooden shelf\",\n      \"collectible\": true,\n      \"bbox_2d\": [677, 270, 795, 355]\n    },\n    {\n      \"label\": \"wooden shelf\",\n      \"collectible\": true,\n      \"bbox_2d\": [0, 0, 220, 160]\n    },\n    {\n      \"label\": \"wooden shelf\",\n      \"collectible\": true,\n      \"bbox_2d\": [0, 160, 220, 355]\n    },\n    {\n      \"label\": \"wooden shelf\",\n      \"collectible\": true,\n      \"bbox_2d\": [0, 355, 220, 720]\n    },\n    {\n      \"label\": \"wooden shelf\",\n      \"collectible\": true,\n      \"bbox_2d\": [208, 335, 412, 600]\n    },\n    {\n      \"label\": \"wooden shelf\",\n      \"collectible\": true,\n      \"bbox_2d\": [677, 355, 795, 442]\n    },\n    {\n      \"label\": \"wooden shelf\",\n      \"collectible\": true,\n      \"bbox_2d\": [677, 270, 795, 355]\n    },\n    {\n      \"label\": \"wooden shelf\",\n      \"collectible\": true,\n      \"bbox_2d\": [0, 0, 220, 160]\n    },\n    {\n      \"label\": \"wooden shelf\",\n      \"collectible\": true,\n      \"bbox_2d\": [0, 160, 220, 355]\n    },\n    {\n      \"label\": \"wooden shelf\",\n      \"collectible\": true,\n      \"bbox_2d\": [0, 355, 220, 720]\n    },\n    {\n      \"label\": \"wooden shelf\",\n      \"collectible\": true,\n      \"bbox_2d\": [208, 335, 412, 600]\n    },\n    {\n      \"label\": \"wooden shelf\",\n      \"collectible\": true,\n      \"bbox_2d\": [677, 355, 795, 442]\n",
+        "output_tokens": 1152,
+        "max_new_tokens": 1152,
+        "output_limit_reached": true,
+        "seconds": 55.81154570599983,
+        "error": {
+          "kind": "truncated_json",
+          "message": "Qwen response did not contain valid scene JSON (truncated_json): Expecting ',' delimiter: line 126 column 38 (char 2719)"
+        }
+      }
+    ]
+  },
+  "failed_0001": {
+    "step": 13,
+    "png_sha256": "825d463374ad806cabced52b75e4816af67f2d64256c82d987219d478a506cb3",
+    "perception_seconds": 58.907,
+    "qwen_seconds": 56.89941607200012,
+    "model_calls": {
+      "qwen_generations": 2,
+      "dino_batches": 0,
+      "recovery_batches": 0
+    },
+    "attempts": [
+      {
+        "stage": "full",
+        "raw_response": "{\n  \"actionable_boxes\": [],\n  \"view_type\": \"room\",\n  \"scene_description\": \"Wooden cabin with fireplace and treasure chest\"\n}",
+        "output_tokens": 33,
+        "max_new_tokens": 1152,
+        "output_limit_reached": false,
+        "seconds": 1.894946081999933
+      },
+      {
+        "stage": "retry",
+        "raw_response": "{\n  \"actionable_boxes\": [\n    {\n      \"label\": \"wooden chest\",\n      \"collectible\": true,\n      \"bbox_2d\": [720, 492, 915, 820]\n    },\n    {\n      \"label\": \"wooden table\",\n      \"collectible\": true,\n      \"bbox_2d\": [208, 335, 412, 607]\n    },\n    {\n      \"label\": \"wooden cabinet\",\n      \"collectible\": true,\n      \"bbox_2d\": [0, 0, 220, 720]\n    },\n    {\n      \"label\": \"stone fireplace\",\n      \"collectible\": true,\n      \"bbox_2d\": [460, 200, 677, 592]\n    },\n    {\n      \"label\": \"wooden floor panel\",\n      \"collectible\": true,\n      \"bbox_2d\": [380, 575, 633, 792]\n    },\n    {\n      \"label\": \"wooden door\",\n      \"collectible\": true,\n      \"bbox_2d\": [0, 695, 187, 999]\n    },\n    {\n      \"label\": \"wooden shelf\",\n      \"collectible\": true,\n      \"bbox_2d\": [677, 355, 792, 442]\n    },\n    {\n      \"label\": \"wooden shelf\",\n      \"collectible\": true,\n      \"bbox_2d\": [677, 275, 792, 355]\n    },\n    {\n      \"label\": \"wooden shelf\",\n      \"collectible\": true,\n      \"bbox_2d\": [0, 0, 220, 165]\n    },\n    {\n      \"label\": \"wooden shelf\",\n      \"collectible\": true,\n      \"bbox_2d\": [0, 165, 220, 355]\n    },\n    {\n      \"label\": \"wooden shelf\",\n      \"collectible\": true,\n      \"bbox_2d\": [0, 355, 220, 720]\n    },\n    {\n      \"label\": \"wooden shelf\",\n      \"collectible\": true,\n      \"bbox_2d\": [208, 335, 412, 607]\n    },\n    {\n      \"label\": \"wooden shelf\",\n      \"collectible\": true,\n      \"bbox_2d\": [677, 355, 792, 442]\n    },\n    {\n      \"label\": \"wooden shelf\",\n      \"collectible\": true,\n      \"bbox_2d\": [677, 275, 792, 355]\n    },\n    {\n      \"label\": \"wooden shelf\",\n      \"collectible\": true,\n      \"bbox_2d\": [0, 0, 220, 165]\n    },\n    {\n      \"label\": \"wooden shelf\",\n      \"collectible\": true,\n      \"bbox_2d\": [0, 165, 220, 355]\n    },\n    {\n      \"label\": \"wooden shelf\",\n      \"collectible\": true,\n      \"bbox_2d\": [0, 355, 220, 720]\n    },\n    {\n      \"label\": \"wooden shelf\",\n      \"collectible\": true,\n      \"bbox_2d\": [208, 335, 412, 607]\n    },\n    {\n      \"label\": \"wooden shelf\",\n      \"collectible\": true,\n      \"bbox_2d\": [677, 355, 792, 442]\n    },\n    {\n      \"label\": \"wooden shelf\",\n      \"collectible\": true,\n      \"bbox_2d\": [677, 275, 792, 355]\n    },\n    {\n      \"label\": \"wooden shelf\",\n      \"collectible\": true,\n      \"bbox_2d\": [0, 0, 220, 165]\n    },\n    {\n      \"label\": \"wooden shelf\",\n      \"collectible\": true,\n      \"bbox_2d\": [0, 165, 220, 355]\n    },\n    {\n      \"label\": \"wooden shelf\",\n      \"collectible\": true,\n      \"bbox_2d\": [0, 355, 220, 720]\n    },\n    {\n      \"label\": \"wooden shelf\",\n      \"collectible\": true,\n      \"bbox_2d\": [208, 335, 412, 607]\n    },\n    {\n      \"label\": \"wooden shelf\",\n      \"collectible\": true,\n      \"bbox_2d\": [677, 355, 792, 442]\n   ",
+        "output_tokens": 1152,
+        "max_new_tokens": 1152,
+        "output_limit_reached": true,
+        "seconds": 55.00450866900019,
+        "error": {
+          "kind": "truncated_json",
+          "message": "Qwen response did not contain valid scene JSON (truncated_json): Expecting ',' delimiter: line 126 column 38 (char 2723)"
+        }
+      }
+    ]
+  },
+  "failed_0002": {
+    "step": 17,
+    "png_sha256": "9f488cfba178bc4d56eaf6030322416233fbd12ca22e70e21cf7afeec64a4275",
+    "perception_seconds": 44.672,
+    "qwen_seconds": 42.75170703800018,
+    "model_calls": {
+      "qwen_generations": 2,
+      "dino_batches": 0,
+      "recovery_batches": 0
+    },
+    "attempts": [
+      {
+        "stage": "full",
+        "raw_response": "{\n  \"actionable_boxes\": [],\n  \"view_type\": \"room\",\n  \"scene_description\": \"Wooden cabin with fireplace and treasure chest\"\n}",
+        "output_tokens": 33,
+        "max_new_tokens": 1152,
+        "output_limit_reached": false,
+        "seconds": 1.8433304049999606
+      },
+      {
+        "stage": "retry",
+        "raw_response": "{\n  \"actionable_boxes\": [\n    {\n      \"label\": \"wooden chest\",\n      \"collectible\": true,\n      \"bbox_2d\": [720, 492, 915, 820]\n    },\n    {\n      \"label\": \"wooden table\",\n      \"collectible\": true,\n      \"bbox_2d\": [209, 335, 412, 600]\n    },\n    {\n      \"label\": \"wooden cabinet\",\n      \"collectible\": true,\n      \"bbox_2d\": [0, 0, 220, 717]\n    },\n    {\n      \"label\": \"stone fireplace\",\n      \"collectible\": true,\n      \"bbox_2d\": [459, 200, 677, 588]\n    },\n    {\n      \"label\": \"wooden door\",\n      \"collectible\": true,\n      \"bbox_2d\": [380, 570, 632, 792]\n    },\n    {\n      \"label\": \"wooden shelf\",\n      \"collectible\": true,\n      \"bbox_2d\": [677, 355, 795, 435]\n    },\n    {\n      \"label\": \"wooden shelf\",\n      \"collectible\": true,\n      \"bbox_2d\": [677, 270, 795, 355]\n    },\n    {\n      \"label\": \"wooden shelf\",\n      \"collectible\": true,\n      \"bbox_2d\": [677, 185, 795, 270]\n    },\n    {\n      \"label\": \"wooden shelf\",\n      \"collectible\": true,\n      \"bbox_2d\": [0, 0, 220, 185]\n    },\n    {\n      \"label\": \"wooden shelf\",\n      \"collectible\": true,\n      \"bbox_2d\": [0, 185, 220, 355]\n    },\n    {\n      \"label\": \"wooden shelf\",\n      \"collectible\": true,\n      \"bbox_2d\": [0, 355, 220, 525]\n    },\n    {\n      \"label\": \"wooden shelf\",\n      \"collectible\": true,\n      \"bbox_2d\": [0, 525, 220, 717]\n    },\n    {\n      \"label\": \"wooden shelf\",\n      \"collectible\": true,\n      \"bbox_2d\": [0, 717, 220, 999]\n    },\n    {\n      \"label\": \"wooden shelf\",\n      \"collectible\": true,\n      \"bbox_2d\": [209, 0, 412, 185]\n    },\n    {\n      \"label\": \"wooden shelf\",\n      \"collectible\": true,\n      \"bbox_2d\": [209, 185, 412, 355]\n    },\n    {\n      \"label\": \"wooden shelf\",\n      \"collectible\": true,\n      \"bbox_2d\": [209, 355, 412, 525]\n    },\n    {\n      \"label\": \"wooden shelf\",\n      \"collectible\": true,\n      \"bbox_2d\": [209, 525, 412, 717]\n    },\n    {\n      \"label\": \"wooden shelf\",\n      \"collectible\": true,\n      \"bbox_2d\": [209, 717, 412, 999]\n    }\n  ],\n  \"view_type\": \"room\",\n  \"scene_description\": \"Cozy rustic cabin interior\"\n}",
+        "output_tokens": 859,
+        "max_new_tokens": 1152,
+        "output_limit_reached": false,
+        "seconds": 40.90841233700007,
+        "error": {
+          "kind": "invalid_native_boxes",
+          "message": "Qwen response did not contain valid scene JSON (invalid_native_boxes): expected actionable_boxes array of at most 14 entries"
+        }
+      }
+    ]
+  },
+  "failed_0003": {
+    "step": 25,
+    "png_sha256": "5c0aacb62608d2149016b252469176a78c51204a1d1628b91b72fbb514f3cdf2",
+    "perception_seconds": 58.453,
+    "qwen_seconds": 56.57249572899991,
+    "model_calls": {
+      "qwen_generations": 2,
+      "dino_batches": 0,
+      "recovery_batches": 0
+    },
+    "attempts": [
+      {
+        "stage": "full",
+        "raw_response": "{\n  \"actionable_boxes\": [],\n  \"view_type\": \"room\",\n  \"scene_description\": \"Wooden cabin with fireplace and clutter\"\n}",
+        "output_tokens": 32,
+        "max_new_tokens": 1152,
+        "output_limit_reached": false,
+        "seconds": 1.811909044999993
+      },
+      {
+        "stage": "retry",
+        "raw_response": "{\n  \"actionable_boxes\": [\n    {\n      \"label\": \"wooden chest\",\n      \"collectible\": true,\n      \"bbox_2d\": [720, 492, 925, 820]\n    },\n    {\n      \"label\": \"wooden table\",\n      \"collectible\": true,\n      \"bbox_2d\": [210, 335, 413, 600]\n    },\n    {\n      \"label\": \"wooden cabinet\",\n      \"collectible\": true,\n      \"bbox_2d\": [0, 0, 220, 720]\n    },\n    {\n      \"label\": \"stone fireplace\",\n      \"collectible\": true,\n      \"bbox_2d\": [460, 203, 675, 590]\n    },\n    {\n      \"label\": \"wooden floor panel\",\n      \"collectible\": true,\n      \"bbox_2d\": [380, 570, 635, 792]\n    },\n    {\n      \"label\": \"wooden door\",\n      \"collectible\": true,\n      \"bbox_2d\": [0, 700, 188, 998]\n    },\n    {\n      \"label\": \"wooden shelf\",\n      \"collectible\": true,\n      \"bbox_2d\": [675, 350, 795, 435]\n    },\n    {\n      \"label\": \"wooden shelf\",\n      \"collectible\": true,\n      \"bbox_2d\": [675, 270, 795, 350]\n    },\n    {\n      \"label\": \"wooden shelf\",\n      \"collectible\": true,\n      \"bbox_2d\": [0, 0, 220, 160]\n    },\n    {\n      \"label\": \"wooden shelf\",\n      \"collectible\": true,\n      \"bbox_2d\": [0, 160, 220, 350]\n    },\n    {\n      \"label\": \"wooden shelf\",\n      \"collectible\": true,\n      \"bbox_2d\": [0, 350, 220, 720]\n    },\n    {\n      \"label\": \"wooden shelf\",\n      \"collectible\": true,\n      \"bbox_2d\": [210, 335, 413, 600]\n    },\n    {\n      \"label\": \"wooden shelf\",\n      \"collectible\": true,\n      \"bbox_2d\": [460, 203, 675, 590]\n    },\n    {\n      \"label\": \"wooden shelf\",\n      \"collectible\": true,\n      \"bbox_2d\": [675, 350, 795, 435]\n    },\n    {\n      \"label\": \"wooden shelf\",\n      \"collectible\": true,\n      \"bbox_2d\": [675, 270, 795, 350]\n    },\n    {\n      \"label\": \"wooden shelf\",\n      \"collectible\": true,\n      \"bbox_2d\": [0, 0, 220, 160]\n    },\n    {\n      \"label\": \"wooden shelf\",\n      \"collectible\": true,\n      \"bbox_2d\": [0, 160, 220, 350]\n    },\n    {\n      \"label\": \"wooden shelf\",\n      \"collectible\": true,\n      \"bbox_2d\": [0, 350, 220, 720]\n    },\n    {\n      \"label\": \"wooden shelf\",\n      \"collectible\": true,\n      \"bbox_2d\": [210, 335, 413, 600]\n    },\n    {\n      \"label\": \"wooden shelf\",\n      \"collectible\": true,\n      \"bbox_2d\": [460, 203, 675, 590]\n    },\n    {\n      \"label\": \"wooden shelf\",\n      \"collectible\": true,\n      \"bbox_2d\": [675, 350, 795, 435]\n    },\n    {\n      \"label\": \"wooden shelf\",\n      \"collectible\": true,\n      \"bbox_2d\": [675, 270, 795, 350]\n    },\n    {\n      \"label\": \"wooden shelf\",\n      \"collectible\": true,\n      \"bbox_2d\": [0, 0, 220, 160]\n    },\n    {\n      \"label\": \"wooden shelf\",\n      \"collectible\": true,\n      \"bbox_2d\": [0, 160, 220, 350]\n    },\n    {\n      \"label\": \"wooden shelf\",\n      \"collectible\": true,\n      \"bbox_2d\": [0, 350, 220, 720]\n   ",
+        "output_tokens": 1152,
+        "max_new_tokens": 1152,
+        "output_limit_reached": true,
+        "seconds": 54.760619070000075,
+        "error": {
+          "kind": "truncated_json",
+          "message": "Qwen response did not contain valid scene JSON (truncated_json): Expecting ',' delimiter: line 126 column 36 (char 2723)"
+        }
+      }
+    ]
+  },
+  "failed_0004": {
+    "step": 111,
+    "png_sha256": "62fc07ac6f3683fcfa011edd248ad5e7dc76ec12b4b513e6ac750b530d445c45",
+    "perception_seconds": 51.563,
+    "qwen_seconds": 49.603272150000066,
+    "model_calls": {
+      "qwen_generations": 2,
+      "dino_batches": 0,
+      "recovery_batches": 0
+    },
+    "attempts": [
+      {
+        "stage": "full",
+        "raw_response": "{\n  \"actionable_boxes\": [],\n  \"view_type\": \"room\",\n  \"scene_description\": \"Wooden cabin with fireplace and tools\"\n}",
+        "output_tokens": 32,
+        "max_new_tokens": 1152,
+        "output_limit_reached": false,
+        "seconds": 1.8224312019997342
+      },
+      {
+        "stage": "retry",
+        "raw_response": "{\n  \"actionable_boxes\": [\n    {\n      \"label\": \"wooden chest\",\n      \"collectible\": true,\n      \"bbox_2d\": [720, 492, 925, 820]\n    },\n    {\n      \"label\": \"wooden table\",\n      \"collectible\": true,\n      \"bbox_2d\": [209, 333, 412, 600]\n    },\n    {\n      \"label\": \"wooden cabinet\",\n      \"collectible\": true,\n      \"bbox_2d\": [0, 0, 220, 720]\n    },\n    {\n      \"label\": \"stone fireplace\",\n      \"collectible\": true,\n      \"bbox_2d\": [458, 203, 677, 592]\n    },\n    {\n      \"label\": \"wooden door\",\n      \"collectible\": true,\n      \"bbox_2d\": [380, 570, 632, 792]\n    },\n    {\n      \"label\": \"wooden shelf\",\n      \"collectible\": true,\n      \"bbox_2d\": [679, 370, 797, 580]\n    },\n    {\n      \"label\": \"wooden wall\",\n      \"collectible\": true,\n      \"bbox_2d\": [679, 0, 1000, 820]\n    },\n    {\n      \"label\": \"wooden floor\",\n      \"collectible\": true,\n      \"bbox_2d\": [100, 500, 750, 999]\n    },\n    {\n      \"label\": \"wooden window\",\n      \"collectible\": true,\n      \"bbox_2d\": [237, 65, 310, 333]\n    },\n    {\n      \"label\": \"wooden beam\",\n      \"collectible\": true,\n      \"bbox_2d\": [310, 0, 500, 520]\n    },\n    {\n      \"label\": \"wooden beam\",\n      \"collectible\": true,\n      \"bbox_2d\": [679, 0, 797, 580]\n    },\n    {\n      \"label\": \"wooden beam\",\n      \"collectible\": true,\n      \"bbox_2d\": [720, 492, 925, 820]\n    },\n    {\n      \"label\": \"wooden beam\",\n      \"collectible\": true,\n      \"bbox_2d\": [209, 333, 412, 600]\n    },\n    {\n      \"label\": \"wooden beam\",\n      \"collectible\": true,\n      \"bbox_2d\": [0, 0, 220, 720]\n    },\n    {\n      \"label\": \"wooden beam\",\n      \"collectible\": true,\n      \"bbox_2d\": [458, 203, 677, 592]\n    },\n    {\n      \"label\": \"wooden beam\",\n      \"collectible\": true,\n      \"bbox_2d\": [380, 570, 632, 792]\n    },\n    {\n      \"label\": \"wooden beam\",\n      \"collectible\": true,\n      \"bbox_2d\": [679, 370, 797, 580]\n    },\n    {\n      \"label\": \"wooden beam\",\n      \"collectible\": true,\n      \"bbox_2d\": [679, 0, 1000, 820]\n    },\n    {\n      \"label\": \"wooden beam\",\n      \"collectible\": true,\n      \"bbox_2d\": [100, 500, 750, 999]\n    },\n    {\n      \"label\": \"wooden beam\",\n      \"collectible\": true,\n      \"bbox_2d\": [237, 65, 310, 333]\n    },\n    {\n      \"label\": \"wooden beam\",\n      \"collectible\": true,\n      \"bbox_2d\": [310, 0, 500, 520]\n    }\n  ],\n  \"view_type\": \"room\",\n  \"scene_description\": \"Cozy rustic cabin interior\"\n}",
+        "output_tokens": 1000,
+        "max_new_tokens": 1152,
+        "output_limit_reached": false,
+        "seconds": 47.78088055299986,
+        "error": {
+          "kind": "invalid_native_boxes",
+          "message": "Qwen response did not contain valid scene JSON (invalid_native_boxes): expected actionable_boxes array of at most 14 entries"
+        }
+      }
+    ]
+  },
+  "obs_0009": {
+    "step": 13,
+    "png_sha256": "ac6af1d6a4ed7c0c69ef7b4a32c28e450be21e426cb813fc4990fd2544cddaa8",
+    "perception_seconds": 36.687,
+    "qwen_seconds": 33.769523799000126,
+    "model_calls": {
+      "qwen_generations": 2,
+      "dino_batches": 0,
+      "recovery_batches": 0
+    },
+    "attempts": [
+      {
+        "stage": "full",
+        "raw_response": "{\n  \"actionable_boxes\": [],\n  \"view_type\": \"room\",\n  \"scene_description\": \"Wooden cabin with fireplace and treasure chest\"\n}",
+        "output_tokens": 33,
+        "max_new_tokens": 1152,
+        "output_limit_reached": false,
+        "seconds": 1.8365048939999724
+      },
+      {
+        "stage": "retry",
+        "raw_response": "{\n  \"actionable_boxes\": [\n    {\n      \"label\": \"wooden chest\",\n      \"collectible\": true,\n      \"bbox_2d\": [720, 492, 915, 820]\n    },\n    {\n      \"label\": \"stone fireplace\",\n      \"collectible\": true,\n      \"bbox_2d\": [460, 202, 677, 592]\n    },\n    {\n      \"label\": \"wooden table\",\n      \"collectible\": true,\n      \"bbox_2d\": [208, 335, 412, 600]\n    },\n    {\n      \"label\": \"wooden cabinet\",\n      \"collectible\": true,\n      \"bbox_2d\": [0, 0, 220, 717]\n    },\n    {\n      \"label\": \"wooden floor\",\n      \"collectible\": true,\n      \"bbox_2d\": [100, 520, 750, 999]\n    },\n    {\n      \"label\": \"wooden door\",\n      \"collectible\": true,\n      \"bbox_2d\": [380, 575, 630, 792]\n    },\n    {\n      \"label\": \"wooden shelf\",\n      \"collectible\": true,\n      \"bbox_2d\": [677, 355, 795, 442]\n    },\n    {\n      \"label\": \"wooden shelf\",\n      \"collectible\": true,\n      \"bbox_2d\": [677, 270, 795, 355]\n    },\n    {\n      \"label\": \"wooden shelf\",\n      \"collectible\": true,\n      \"bbox_2d\": [677, 185, 795, 270]\n    },\n    {\n      \"label\": \"wooden shelf\",\n      \"collectible\": true,\n      \"bbox_2d\": [0, 0, 220, 185]\n    },\n    {\n      \"label\": \"wooden shelf\",\n      \"collectible\": true,\n      \"bbox_2d\": [0, 185, 220, 355]\n    },\n    {\n      \"label\": \"wooden shelf\",\n      \"collectible\": true,\n      \"bbox_2d\": [0, 355, 220, 520]\n    },\n    {\n      \"label\": \"wooden shelf\",\n      \"collectible\": true,\n      \"bbox_2d\": [0, 520, 220, 685]\n    },\n    {\n      \"label\": \"wooden shelf\",\n      \"collectible\": true,\n      \"bbox_2d\": [0, 685, 220, 850]\n    }\n  ],\n  \"view_type\": \"room\",\n  \"scene_description\": \"Cozy rustic cabin interior\"\n}",
+        "output_tokens": 673,
+        "max_new_tokens": 1152,
+        "output_limit_reached": false,
+        "seconds": 31.933054975999994
+      }
+    ]
+  },
+  "obs_0032": {
+    "step": 43,
+    "png_sha256": "fdc37b8a3be000e1c96fac0b53d2833ed75d53281c775c71084ae060854d63c7",
+    "perception_seconds": 72.015,
+    "qwen_seconds": 69.62287041499985,
+    "model_calls": {
+      "qwen_generations": 3,
+      "dino_batches": 0,
+      "recovery_batches": 0
+    },
+    "attempts": [
+      {
+        "stage": "full",
+        "raw_response": "{\n  \"actionable_boxes\": [\n    {\n      \"label\": \"Broomstick\",\n      \"collectible\": true,\n      \"bbox_2d\": [297, 837, 349, 948]\n    },\n    {\n      \"label\": \"Chest\",\n      \"collectible\": true,\n      \"bbox_2d\": [720, 492, 925, 820]\n    },\n    {\n      \"label\": \"Cabinet\",\n      \"collectible\": false,\n      \"bbox_2d\": [0, 0, 220, 717]\n    },\n    {\n      \"label\": \"Table\",\n      \"collectible\": false,\n      \"bbox_2d\": [207, 333, 412, 605]\n    },\n    {\n      \"label\": \"Fireplace\",\n      \"collectible\": false,\n      \"bbox_2d\": [457, 208, 673, 588]\n    },\n    {\n      \"label\": \"Sack\",\n      \"collectible\": true,\n      \"bbox_2d\": [905, 588, 994, 857]\n    },\n    {\n      \"label\": \"Mask\",\n      \"collectible\": true,\n      \"bbox_2d\": [840, 117, 910, 367]\n    },\n    {\n      \"label\": \"Jar\",\n      \"collectible\": true,\n      \"bbox_2d\": [678, 455, 700, 567]\n    },\n    {\n      \"label\": \"Jar\",\n      \"collectible\": true,\n      \"bbox_2d\": [700, 455, 720, 588]\n    },\n    {\n      \"label\": \"Jar\",\n      \"collectible\": true,\n      \"bbox_2d\": [720, 455, 742, 588]\n    },\n    {\n      \"label\": \"Jar\",\n      \"collectible\": true,\n      \"bbox_2d\": [678, 317, 700, 377]\n    },\n    {\n      \"label\": \"Jar\",\n      \"collectible\": true,\n      \"bbox_2d\": [700, 317, 720, 377]\n    },\n    {\n      \"label\": \"Jar\",\n      \"collectible\": true,\n      \"bbox_2d\": [720, 317, 742, 377]\n    },\n    {\n      \"label\": \"Jar\",\n      \"collectible\": true,\n      \"bbox_2d\": [678, 277, 700, 317]\n    },\n    {\n      \"label\": \"Jar\",\n      \"collectible\": true,\n      \"bbox_2d\": [700, 277, 720, 317]\n    },\n    {\n      \"label\": \"Jar\",\n      \"collectible\": true,\n      \"bbox_2d\": [720, 277, 742, 317]\n    }\n  ],\n  \"view_type\": \"room\",\n  \"scene_description\": \"Wooden room with fireplace and clutter\"\n}",
+        "output_tokens": 756,
+        "max_new_tokens": 1152,
+        "output_limit_reached": false,
+        "seconds": 36.83973077900009,
+        "error": {
+          "kind": "invalid_native_boxes",
+          "message": "Qwen response did not contain valid scene JSON (invalid_native_boxes): expected actionable_boxes array of at most 14 entries"
+        }
+      },
+      {
+        "stage": "retry",
+        "raw_response": "{\n  \"actionable_boxes\": [\n    {\n      \"label\": \"Broomstick\",\n      \"collectible\": true,\n      \"bbox_2d\": [297, 837, 348, 948]\n    },\n    {\n      \"label\": \"Chest\",\n      \"collectible\": true,\n      \"bbox_2d\": [720, 492, 925, 820]\n    },\n    {\n      \"label\": \"Cabinet\",\n      \"collectible\": false,\n      \"bbox_2d\": [0, 0, 220, 717]\n    },\n    {\n      \"label\": \"Table\",\n      \"collectible\": false,\n      \"bbox_2d\": [206, 330, 412, 605]\n    },\n    {\n      \"label\": \"Fireplace\",\n      \"collectible\": false,\n      \"bbox_2d\": [457, 208, 673, 588]\n    },\n    {\n      \"label\": \"Shovel\",\n      \"collectible\": false,\n      \"bbox_2d\": [399, 78, 444, 517]\n    },\n    {\n      \"label\": \"Sack\",\n      \"collectible\": true,\n      \"bbox_2d\": [905, 588, 994, 857]\n    },\n    {\n      \"label\": \"Mask\",\n      \"collectible\": false,\n      \"bbox_2d\": [840, 117, 912, 367]\n    },\n    {\n      \"label\": \"Jar\",\n      \"collectible\": false,\n      \"bbox_2d\": [677, 455, 700, 570]\n    },\n    {\n      \"label\": \"Jar\",\n      \"collectible\": false,\n      \"bbox_2d\": [700, 455, 730, 588]\n    },\n    {\n      \"label\": \"Jar\",\n      \"collectible\": false,\n      \"bbox_2d\": [730, 455, 756, 588]\n    },\n    {\n      \"label\": \"Jar\",\n      \"collectible\": false,\n      \"bbox_2d\": [677, 317, 712, 378]\n    },\n    {\n      \"label\": \"Jar\",\n      \"collectible\": false,\n      \"bbox_2d\": [700, 317, 730, 378]\n    },\n    {\n      \"label\": \"Jar\",\n      \"collectible\": false,\n      \"bbox_2d\": [730, 317, 756, 378]\n    }\n  ],\n  \"view_type\": \"room\",\n  \"scene_description\": \"Wooden room with fireplace and tools\"\n}",
+        "output_tokens": 666,
+        "max_new_tokens": 1152,
+        "output_limit_reached": false,
+        "seconds": 32.31552720699983
+      }
+    ]
+  }
+}

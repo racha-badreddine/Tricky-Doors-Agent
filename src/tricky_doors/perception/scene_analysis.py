@@ -88,6 +88,13 @@ class SceneAnalysis(BaseModel):
         return {**data, "foreground_region": None, "foreground_region_invalid": True}
 
 
+class RecoveredSceneAnalysis(SceneAnalysis):
+    """Scene fields whose values survived a cutoff. A missing view is unknown."""
+
+    scene_description: str = ""
+    view_type: Literal["room", "close_up", "puzzle"] | None = None
+
+
 class SceneAnalyzer(Protocol):
     model_id: str
     revision: str | None
@@ -130,8 +137,33 @@ def _skip_whitespace(text: str, start: int) -> int:
     return start
 
 
+def _row_end(text: str, start: int) -> int | None:
+    """Find the boundary of a broken object without interpreting braces inside strings."""
+    stack: list[str] = []
+    quoted = escaped = False
+    for index in range(start, len(text)):
+        char = text[index]
+        if quoted:
+            if escaped:
+                escaped = False
+            elif char == "\\":
+                escaped = True
+            elif char == '"':
+                quoted = False
+        elif char == '"':
+            quoted = True
+        elif char in "{[":
+            stack.append("}" if char == "{" else "]")
+        elif char in "}]":
+            if not stack or stack.pop() != char:
+                return None
+            if not stack:
+                return index + 1
+    return None
+
+
 def recover_actionable_prefix(text: str, limit: int) -> dict:
-    """Read complete rows from a truncated boxes-first response, without repairing JSON."""
+    """Decode independent rows of a boxes-first response, including adjacent objects."""
     fence = _CODE_FENCE.fullmatch(text.strip())
     if fence and fence["language"].lower() in {"", "json"}:
         text = fence["body"]
@@ -142,18 +174,20 @@ def recover_actionable_prefix(text: str, limit: int) -> dict:
     decoder = json.JSONDecoder(object_pairs_hook=_unique_object, parse_constant=_reject_constant)
     rows: list[object] = []
     position = _skip_whitespace(text, match.end())
-    while text[position:position + 1] not in {"", "]"}:
+    while position < len(text) and text[position] != "]" and len(rows) < limit:
         try:
             row, end = decoder.raw_decode(text, position)
-        except json.JSONDecodeError:
-            break
-        if len(rows) == limit:
-            return {}
+        except (ValueError, RecursionError):
+            end = _row_end(text, position) if text[position] == "{" else None
+            if end is None:
+                break
+            row = None
         rows.append(row)
         position = _skip_whitespace(text, end)
-        if text[position:position + 1] != ",":
+        if text[position:position + 1] == ",":
+            position = _skip_whitespace(text, position + 1)
+        elif text[position:position + 1] != "{":
             break
-        position = _skip_whitespace(text, position + 1)
 
     fields = {"actionable_boxes": rows}
     if text[position:position + 1] != "]":
@@ -172,7 +206,7 @@ def recover_actionable_prefix(text: str, limit: int) -> dict:
             if text[colon] != ":":
                 return {}
             value, end = decoder.raw_decode(text, _skip_whitespace(text, colon + 1))
-        except json.JSONDecodeError:
+        except (ValueError, RecursionError):
             break
         position = _skip_whitespace(text, end)
         # A scalar cut off mid-number can decode as a different number.
