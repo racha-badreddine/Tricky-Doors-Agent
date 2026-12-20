@@ -19,6 +19,7 @@ from tricky_doors.core.puzzles import puzzle_unsolvable
 from tricky_doors.memory.ids import context_sig
 from tricky_doors.memory.world_model import WorldModel
 
+from .background import BACKGROUND_DEFAULTS, background_ids
 from .boxes import BOX_DEFAULTS, non_objects
 from .duplicates import DUPLICATE_DEFAULTS, group
 from .hud import HUD_DEFAULTS, hud_hits, is_back, is_blocked
@@ -91,6 +92,7 @@ DEFAULTS: dict[str, Any] = {
     # Boxes of one object count as one (exploration.duplicates): merge_duplicates, same_label_iou,
     # nest_share, cross_label_iou, cluster_min_boxes.
     **DUPLICATE_DEFAULTS,
+    **BACKGROUND_DEFAULTS,
     # Is a tap likely to lead away (exploration.exits)?
     "exit_threshold": 0.5,          # likely_exit: likelihood at or above this
     "exit_door_likelihood": 0.8,    # kind "door"
@@ -105,6 +107,9 @@ DEFAULTS: dict[str, Any] = {
     ],
     # A puzzle screen perception did not report (exploration.puzzle_screen): words that name it, and words
     # that mean a thing lying around ("puzzle piece") instead.
+    # Puzzles that take no items: with no solver for them an entrance is not walked into again when only the
+    # inventory changed (a keypad is different: a new clue can make it worth another visit).
+    "puzzle_no_item_kinds": ["sliding_block", "sliding", "queens", "maze", "jigsaw", "tile_swap", "lights_out", "slider"],
     "unrecognized_puzzle_words": ["puzzle", "mechanism", "board", "chessboard", "panel"],
     "unrecognized_puzzle_not_words": ["piece", "pieces"],
 }
@@ -240,10 +245,17 @@ def candidates(world: WorldModel, scene_id: str, opts: Mapping[str, Any]) -> lis
     representative stays (``object_groups``). Perception's order is kept.
     """
     reps = {g[0].id for g in object_groups(world, scene_id, opts)}
-    return [h for h in world.hotspots(scene_id) if h.id in reps]
+    behind = background_ids(world, scene_id, {**DEFAULTS, **opts})
+    return [h for h in world.hotspots(scene_id) if h.id in reps and h.id not in behind]
 
 
-def _puzzle_entry(world: WorldModel, scene_id: str, hotspot: Hotspot, threshold: float) -> bool | None:
+def opts_no_item(opts: Mapping[str, Any]) -> list[str]:
+    return list(opts.get("puzzle_no_item_kinds", DEFAULTS["puzzle_no_item_kinds"]))
+
+
+def _puzzle_entry(
+    world: WorldModel, scene_id: str, hotspot: Hotspot, threshold: float, opts: Mapping[str, Any] | None = None,
+) -> bool | None:
     """Return whether a known unsupported puzzle entrance deserves another plain tap."""
     if is_back(hotspot):
         return None
@@ -253,6 +265,11 @@ def _puzzle_entry(world: WorldModel, scene_id: str, hotspot: Hotspot, threshold:
     kind, board = world.scene_puzzle(destination)
     if not puzzle_unsolvable(kind, board):
         return None
+    if kind in opts_no_item(opts or {}):
+        # A puzzle that takes no items (a sliding board) cannot change with the inventory: with no solver there
+        # is nothing new to try, so it is entered once (20 Dec: re-entered after every new item, steps 50, 66, 110).
+        return not any(a.item is None and a.outcome == f"moved:{destination}"
+                       for a in attempts_for(world, scene_id, hotspot, threshold))
     context = context_sig(world.inventory, hotspot.state)
     visits = [a.step for a in attempts_for(world, scene_id, hotspot, threshold)
               if a.item is None and a.outcome == f"moved:{destination}" and a.context == context]
@@ -264,7 +281,7 @@ def _puzzle_entry(world: WorldModel, scene_id: str, hotspot: Hotspot, threshold:
 def tap_candidates(world: WorldModel, scene_id: str, opts: Mapping[str, Any]) -> list[Hotspot]:
     """Plain exploration taps, with repeat unsupported puzzle entrances suppressed."""
     threshold = float(opts["iou_threshold"])
-    return [h for h in candidates(world, scene_id, opts) if _puzzle_entry(world, scene_id, h, threshold) is not False]
+    return [h for h in candidates(world, scene_id, opts) if _puzzle_entry(world, scene_id, h, threshold, opts) is not False]
 
 
 def untried(world: WorldModel, scene_id: str, opts: Mapping[str, Any]) -> list[Hotspot]:
@@ -276,7 +293,7 @@ def untried(world: WorldModel, scene_id: str, opts: Mapping[str, Any]) -> list[H
     thr = float(opts["iou_threshold"])
     fresh = []
     for h in candidates(world, scene_id, opts):
-        revisit = _puzzle_entry(world, scene_id, h, thr)
+        revisit = _puzzle_entry(world, scene_id, h, thr, opts)
         if revisit is True or (revisit is None and (
             not _taps(world, scene_id, h, thr, opts)
             or (opts["retry_changed_once"] and retry_once(world, scene_id, h, thr, opts))
@@ -413,10 +430,18 @@ def pair_score(world: WorldModel, scene_id: str, item: str, h: Hotspot) -> float
 
     Hotspots we already tapped without any effect look "locked", so they score highest.
     Hotspots that already did something (gave an item, moved us) score 0.
+    An ``opens_with`` fact blocks the item it names, and every item once that use moved us or gave an item;
+    otherwise the other items stay free for the same target.
     """
     opened = world.fact(f"{scene_id}/{h.id}", "opens_with")
     if opened and opened.status == FactStatus.KNOWN_TRUE:
-        return 0.0                      # known to open with something: don't repeat (a doubted fact does not block)
+        # A fact blocks the item it names. Other items stay free unless the opening moved us or gave an item (a
+        # door or a container that was opened and used): a lock that merely changed may take more keys
+        # (20 Dec: four keyholes for different keys).
+        if opened.value == item or any(
+            a.item == opened.value and a.outcome.startswith(("moved:", "gained:")) for a in world.attempts_on(scene_id, h.id)
+        ):
+            return 0.0                  # (a doubted fact does not block)
     taps = [a for a in world.attempts_on(scene_id, h.id) if a.item is None]
     if not taps:
         return 0.3                      # never tapped: Explore should look at it first

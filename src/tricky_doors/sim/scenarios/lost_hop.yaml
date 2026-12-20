@@ -1,0 +1,34 @@
+# A way in that perception stops reporting (issue #127, 20 Dec run, steps 53-116): the mask box was never detected
+# again after the agent went through it, so the frontier close-up could not be reached and the agent walked
+# between close-ups. Here the desk box is reported until the first tap and never again. The desk close-up is left
+# after a few empty taps (the key is the 7th of its objects); coming back means tapping the desk by its last box.
+# Landscape 2340x1080 like the phone, with its HUD.
+start: room
+goal_scene: exit
+screen:
+  size: [2340, 1080]
+  inventory: {bbox: [652, 900, 1686, 1080], first_xy: [760, 992], step: 137}
+scenes:
+  room:
+    hotspots:
+      - {id: exit_door, bbox: [1600, 40, 1950, 500], kind: door, label: exit door, requires: key,
+         state: locked, state_after: open, goto: exit}
+      - {id: desk, bbox: [560, 560, 1000, 880], label: desk, goto: desk_closeup, unseen_after_use: true}
+      - {id: menu, bbox: [163, 939, 305, 1070], kind: ui, label: menu}
+      - {id: hint, bbox: [1848, 939, 1989, 1070], kind: ui, label: hint}
+      - {id: currency, bbox: [2126, 0, 2324, 75], kind: ui, label: currency}
+      - {id: plus, bbox: [2251, 4, 2317, 72], kind: ui, label: "+"}
+  desk_closeup:
+    hotspots:
+      - {id: pen, bbox: [200, 150, 450, 300], label: pen}
+      - {id: lamp, bbox: [700, 150, 1000, 400], label: lamp}
+      - {id: mug, bbox: [900, 600, 1200, 800], label: mug}
+      - {id: papers, bbox: [200, 600, 450, 800], label: papers}
+      - {id: stapler, bbox: [1300, 150, 1500, 300], label: stapler}
+      - {id: clock, bbox: [1300, 500, 1500, 700], label: clock}
+      - {id: book, bbox: [1600, 500, 1850, 750], label: book, gives: key}
+      - {id: menu, bbox: [163, 939, 305, 1070], kind: ui, label: menu}
+      - {id: hint, bbox: [1848, 939, 1989, 1070], kind: ui, label: hint}
+      - {id: back, bbox: [2098, 939, 2235, 1070], kind: ui, label: back, goto: room}
+      - {id: currency, bbox: [2126, 0, 2324, 75], kind: ui, label: currency}
+      - {id: plus, bbox: [2251, 4, 2317, 72], kind: ui, label: "+"}

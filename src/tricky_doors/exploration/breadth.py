@@ -20,16 +20,11 @@ from typing import Any
 from tricky_doors.contracts.observation import Hotspot
 from tricky_doors.memory.world_model import WorldModel
 
+from .background import is_room
 from .hud import is_back
 from .puzzle_screen import unrecognized_puzzle
 from .scoring import is_novel, pickup_retry_index, untried
 from .words import has_any_phrase
-
-
-def is_room(world: WorldModel, scene_id: str) -> bool:
-    """A scene with objects and no back control: a room (an overview) rather than a close-up."""
-    spots = world.hotspots(scene_id)
-    return bool(spots) and not any(is_back(h) for h in spots)
 
 
 def excursion(world: WorldModel) -> tuple[str | None, list]:

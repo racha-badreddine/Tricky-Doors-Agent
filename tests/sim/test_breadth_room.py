@@ -9,7 +9,7 @@ from tricky_doors.app.build import build
 from tricky_doors.core.config import load_config
 
 # Steps with the rule off / on, by config (normal perception); the rule must stay clearly ahead.
-STEPS = {"default": (20, 10), "live_phone_b2": (74, 10)}
+STEPS = {"default": (20, 10), "live_phone_b2": (82, 10)}
 
 
 def run(cfg_path, config, unknown_kinds=False, id_noise=0.0, **explore):

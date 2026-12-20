@@ -30,7 +30,7 @@ from tricky_doors.memory.world_model import WorldModel
 
 from .breadth import breadth_leave_target
 from .frontier import frontier_scenes
-from .navigation import first_hop
+from .navigation import hop_step
 from .scoring import (
     explore_options,
     hotspot_score,
@@ -133,11 +133,14 @@ class ExploreSkill(SolverSkill):
                 rationale=f"untried hotspot '{h.id}' in {here}",
             )
         for scene in frontier_scenes(world, self.opts):
-            hop = first_hop(world, here, scene, threshold=float(self.opts["iou_threshold"]), avoid_unready_puzzles=True)
-            if hop:
+            step = hop_step(world, here, scene, threshold=float(self.opts["iou_threshold"]),
+                            avoid_unready_puzzles=True, allow_hidden=True)
+            if step:
+                hop, point = step
+                tail = f" (not on screen: tapping its last place {point})" if point else ""
                 return Proposal(
-                    actions=[Action(kind=ActionKind.TAP, target=hop)],
-                    rationale=f"walking to frontier scene '{scene}' via '{hop}'",
+                    actions=[Action(kind=ActionKind.TAP, target=hop, xy=point)],
+                    rationale=f"walking to frontier scene '{scene}' via '{hop or '-'}'{tail}",
                 )
         # Nothing new: retry the best (= least tried) safe hotspot (STUCK recovery relies on this).
         safe = tap_candidates(world, here, self.opts)

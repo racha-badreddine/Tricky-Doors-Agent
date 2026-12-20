@@ -18,6 +18,8 @@ Hotspot fields:
   ``hidden``        invisible and untappable until revealed
   ``undetected``    reacts to taps like any hotspot but is never reported in the frame (an object that
                     perception missed); only a tap at the right place finds it
+  ``unseen_after_use``  reported in the frame until its first successful tap, then it keeps reacting but is no
+                    longer reported (perception that loses the box the agent came through)
   ``reveals``       hotspot refs made visible by a successful tap
   ``state`` / ``state_after``  reported state before / after a successful tap (or an unlock)
   ``shows_text``    text added to this scene's persistent ``texts``
@@ -62,6 +64,7 @@ _DIGIT_RE = re.compile(r"^d[0-9]$")
 _HOTSPOT_KEYS = {
     "id", "bbox", "kind", "label", "goto", "requires", "locked", "gives", "once",
     "hidden", "reveals", "state", "state_after", "shows_text", "undetected", "hit",
+    "unseen_after_use",
 }
 _EFFECT_KEYS = {"goto", "gives", "unlock", "reveals"}
 _PUZZLE_KINDS = {"queens", "sliding"}
@@ -329,6 +332,7 @@ class SimDevice:
         # (scene, x, y, hit) of every tap; hit = hotspot id, "inventory", "board" or None (nothing there)
         self.tap_log: list[tuple[str, int, int, str | None]] = []
         self.revealed: set[str] = set()
+        self.activated: set[str] = set()
         self.states: dict[str, str] = {
             f"{sid}/{h['id']}": h["state"] for sid, sc in self.scenes.items() for h in sc["hotspots"] if "state" in h
         }
@@ -382,6 +386,7 @@ class SimDevice:
                 {"id": h["id"], "bbox": h["bbox"], "kind": h.get("kind", "unknown"), "label": h.get("label"),
                  "state": self.states.get(f"{self.scene}/{h['id']}")}
                 for h in spots if not h.get("undetected")
+                and not (h.get("unseen_after_use") and f"{self.scene}/{h['id']}" in self.activated)
             ],
             "inventory": [{"id": it, "xy": self._slot_xy(i)} for i, it in enumerate(self.inventory)],
             "puzzle_kind": puzzle["kind"] if puzzle else None,
@@ -425,6 +430,7 @@ class SimDevice:
     # --- effects
     def _activate(self, scene: str, h: dict[str, Any]) -> None:
         key = f"{scene}/{h['id']}"
+        self.activated.add(key)
         if "state_after" in h:
             self.states[key] = h["state_after"]
         self.revealed.update(_ref_key(scene, r) for r in _as_list(h.get("reveals")))

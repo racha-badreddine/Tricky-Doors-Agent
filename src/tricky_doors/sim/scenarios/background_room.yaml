@@ -1,0 +1,31 @@
+# Objects of the room that still show behind a close-up (issue #127, 20 Dec run): the mask close-up keeps the
+# room's wooden chest in view, in the same place. The chest is the most promising thing on the screen (label
+# bonus), so explore tapped it and left without touching the golden mask. The close-up here reports the
+# chest at the room's box; the key is under the mask. Landscape 2340x1080 like the phone, with its HUD.
+start: room
+goal_scene: exit
+screen:
+  size: [2340, 1080]
+  inventory: {bbox: [652, 900, 1686, 1080], first_xy: [760, 992], step: 137}
+scenes:
+  room:
+    hotspots:
+      - {id: exit_door, bbox: [1600, 40, 1950, 500], kind: door, label: exit door, requires: key,
+         state: locked, state_after: open, goto: exit}
+      - {id: chest, bbox: [1684, 531, 2165, 886], label: wooden chest}
+      - {id: mask, bbox: [1965, 126, 2128, 397], label: mask, goto: mask_closeup}
+      - {id: cabinet, bbox: [10, 409, 522, 784], label: wooden cabinet}
+      - {id: menu, bbox: [163, 939, 305, 1070], kind: ui, label: menu}
+      - {id: hint, bbox: [1848, 939, 1989, 1070], kind: ui, label: hint}
+      - {id: currency, bbox: [2126, 0, 2324, 75], kind: ui, label: currency}
+      - {id: plus, bbox: [2251, 4, 2317, 72], kind: ui, label: "+"}
+  mask_closeup:
+    hotspots:
+      - {id: golden_mask, bbox: [900, 200, 1300, 600], label: golden mask, gives: key}
+      - {id: cushion, bbox: [1400, 650, 1560, 760], label: velvet cushion}
+      - {id: chest_behind, bbox: [1684, 531, 2170, 886], label: wooden chest}
+      - {id: menu, bbox: [163, 939, 305, 1070], kind: ui, label: menu}
+      - {id: hint, bbox: [1848, 939, 1989, 1070], kind: ui, label: hint}
+      - {id: back, bbox: [2098, 939, 2235, 1070], kind: ui, label: back, goto: room}
+      - {id: currency, bbox: [2126, 0, 2324, 75], kind: ui, label: currency}
+      - {id: plus, bbox: [2251, 4, 2317, 72], kind: ui, label: "+"}

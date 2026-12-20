@@ -209,7 +209,10 @@ def _scenes():
 # live_like plants the live run's HUD mistakes, and sweep_closeup has a real HUD row (it is what lets
 # exploration estimate the screen): in these scenarios exactly these labels are removed (dead_chain too).
 LIVE_LIKE_HUD = {"menu", "hint", "small light switch", "currency", "+"}
-WITH_HUD = {"blind_screens", "breadth_room", "dead_chain", "live_like", "pickup_offset", "sweep_closeup"}
+WITH_HUD = {
+    "background_room", "blind_screens", "breadth_room", "dead_chain", "item_free_puzzle", "live_like", "lost_hop",
+    "pickup_offset", "sweep_closeup",
+}
 
 
 @pytest.mark.parametrize(("scenario", "spots"), list(_scenes()))

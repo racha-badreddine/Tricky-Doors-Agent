@@ -161,13 +161,16 @@ def test_hidden_inventory_keeps_last_confirmation_and_never_fabricates_item_feed
         Observation(step=0, scene_id="board", inventory_known=False, inventory=[item])
 
 
-def test_unsupported_puzzle_exit_and_reentry_use_existing_back_and_context():
+# sliding_block takes no items (puzzle_no_item_kinds, #127): after a new item it is not entered again.
+# A kind outside that list that is still unsolvable (no solver) keeps the re-entry when the context changes.
+@pytest.mark.parametrize(("kind", "reentered"), [("sliding_block", False), ("rotary_dial", True)])
+def test_unsupported_puzzle_exit_and_reentry_use_existing_back_and_context(kind, reentered):
     load_components()
     world = WorldModel()
     entrance = Hotspot(id="entrance", bbox=(30, 30, 90, 90), label="chest")
     replacement = entrance.model_copy(update={"id": "entrance_reidentified"})
     back = Hotspot(id="back", bbox=(620, 260, 639, 279), kind="ui", label="back")
-    board = Observation(step=1, scene_id="board", puzzle_kind="sliding_block", hotspots=[back])
+    board = Observation(step=1, scene_id="board", puzzle_kind=kind, hotspots=[back])
     before = Observation(step=0, scene_id="room", hotspots=[entrance])
     world.update(before)
     world.update(board, build_feedback(1, Action(kind=ActionKind.TAP, target=entrance.id), before, board))
@@ -185,7 +188,7 @@ def test_unsupported_puzzle_exit_and_reentry_use_existing_back_and_context():
     assert not tap_candidates(world, "room", explore_options())
     assert candidates(world, "room", explore_options()) == [replacement]
     world.update(after.model_copy(update={"inventory": [InventoryItem(id="key", xy=(10, 10))]}))
-    assert untried(world, "room", explore_options()) == [replacement]
+    assert untried(world, "room", explore_options()) == ([replacement] if reentered else [])
 
 
 @pytest.mark.parametrize("error", [None, "device rejected BACK"])
