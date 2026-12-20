@@ -14,7 +14,7 @@ def lock_world() -> WorldModel:
     lock = hs("lock", label="four keyholes for different keys")
     see(w, "room", lock, hs("table"))
     tap(w, 1, "lock", "room")
-    tap(w, 2, "lock", "room", item="figured_key", changed=True)
+    tap(w, 2, "lock", "room", item="figured_key", changed=True, lost=["figured_key"])
     return w
 
 

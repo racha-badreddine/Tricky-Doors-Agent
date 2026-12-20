@@ -86,3 +86,18 @@ def best_box(hist: BoxHistory) -> Box | None:
     if latest is None or iou(hist.verified, latest) >= MOVED_IOU:
         return hist.verified
     return latest
+
+
+def same_spot(a: Box | None, b: Box | None) -> bool:
+    """Either box's centre lies in the other: the same object, one box maybe a part of it (a door and its
+    lock plate)."""
+    return a is not None and b is not None and (inside(centre(a), b) or inside(centre(b), a))
+
+
+def near(a: Box, b: Box, gap: int) -> bool:
+    """The boxes overlap or are at most ``gap`` px apart."""
+    return a[0] - gap <= b[2] and b[0] - gap <= a[2] and a[1] - gap <= b[3] and b[1] - gap <= a[3]
+
+
+def hull(boxes: list[Box]) -> Box:
+    return (min(b[0] for b in boxes), min(b[1] for b in boxes), max(b[2] for b in boxes), max(b[3] for b in boxes))

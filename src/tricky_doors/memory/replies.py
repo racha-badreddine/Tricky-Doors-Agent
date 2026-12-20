@@ -1,0 +1,58 @@
+"""What the game's reply to an action says (OCR text, ``Attempt.message``). Pure functions, no state.
+
+Phrases come from the 18 and 20 Dec runs (World 01). OCR text is matched case-insensitively, with curly
+apostrophes made straight and repeated spaces collapsed.
+"""
+
+from __future__ import annotations
+
+import re
+
+# An item use that did not work. Such a use never "opens" its target, even when the screen changed (20 Dec:
+# "Some other item is needed." and "This item is unlikely to be of any use" were saved as opens_with).
+FAILED_USE = ("can't be used", "cant be used", "can not be used", "cannot be used", "some other item",
+              "won't work", "doesn't fit", "does not fit", "not like this", "nothing happens",
+              "unlikely to be of any use", "don't think i'll need", "dont think ill need")
+# The object wants an item: "It is locked with a key." (cabinet door) / "Some other item is needed."
+NEEDS_KEY = ("locked with a key", "needs a key", "need a key", "requires a key")
+NEEDS_ITEM = ("some other item", "another item is needed", "something else is needed")
+_COUNTS = {"two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10}
+# "The lock has four keyholes for different keys." (20 Dec step 16 / 18 Dec step 33)
+_KEYHOLES = re.compile(r"\b(\d+|" + "|".join(_COUNTS) + r")\s+(?:\w+\s+)?(?:keyholes|key holes|locks|keys)\b")
+
+
+def normalise(message: str | None) -> str:
+    said = (message or "").casefold().replace("\u2019", "'").replace("\u2018", "'")
+    return re.sub(r"\s+", " ", said).strip()
+
+
+def failed_use(message: str | None) -> bool:
+    """The reply says the item does not work here."""
+    said = normalise(message)
+    return any(p in said for p in FAILED_USE)
+
+
+def needs(message: str | None) -> str | None:
+    """What the object wants, as the reply says it: "a key", "another item", or None."""
+    said = normalise(message)
+    if any(p in said for p in NEEDS_KEY):
+        return "a key"
+    if any(p in said for p in NEEDS_ITEM):
+        return "another item"
+    return None
+
+
+def keys_needed(message: str | None) -> int | None:
+    """How many keys a lock takes ("four keyholes for different keys" -> 4), or None."""
+    m = _KEYHOLES.search(normalise(message))
+    if m is None:
+        return None
+    n = m.group(1)
+    count = int(n) if n.isdigit() else _COUNTS[n]
+    return count if count >= 2 else None
+
+
+def same_reply(a: str | None, b: str | None) -> bool:
+    """Two replies are the same sentence (OCR noise in punctuation and spacing ignored)."""
+    ka, kb = (re.sub(r"[^a-z0-9 ]", "", normalise(m)).strip() for m in (a, b))
+    return bool(ka) and ka == kb

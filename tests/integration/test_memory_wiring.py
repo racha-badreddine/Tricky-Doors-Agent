@@ -76,7 +76,7 @@ def test_planner_plans_from_the_planning_snapshot(monkeypatch):
     w.update(observation=screen((400, 200, 600, 400), inv=["key"]))
     w.update(observation=screen((400, 200, 600, 400), 1), feedback=Feedback(
         step=1, action=Action(kind=ActionKind.USE_ITEM, item="key", target="door"), scene_before="hall",
-        scene_after="hall", changed=True))
+        scene_after="hall", changed=True, lost_items=["key"]))            # the key went into the lock
     w.start_episode()                                                 # door is locked again after a reset
     w.update(observation=screen((400, 200, 600, 400), inv=["key"]))
     assert next_planned_action(w) == Action(kind=ActionKind.USE_ITEM, item="key", target="door")

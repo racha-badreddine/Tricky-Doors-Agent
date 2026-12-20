@@ -17,7 +17,7 @@ from tricky_doors.contracts.observation import Hotspot, InventoryItem, Observati
 from tricky_doors.contracts.text_feedback import ActionTextEvent
 from tricky_doors.exploration.hud import is_back
 
-from . import ids, rules
+from . import ids, replies, rules
 from .persistence import load_state, save_state
 from .short_term import DEFAULT_SIZE, MemoryEvent, ShortTermMemory
 from .tables import (
@@ -28,6 +28,7 @@ from .tables import (
     Clue,
     Contradiction,
     HotspotTrack,
+    MultiLock,
     OpenPuzzle,
     PlanFact,
     PlanningState,
@@ -48,17 +49,13 @@ TRANSITION_CONFIRMATIONS = 2  # a transition must be seen this often before a di
 # re-detected object overlaps its old box >= 0.94 (often under another label); different objects <= 0.56.
 REGION_IOU = 0.7
 _TAPS = (ActionKind.TAP, ActionKind.USE_ITEM)   # actions whose position is a tapped place
-# The game's reply to an item use that did not work (OCR). Such a use never "opens" its target, even when the
-# screen changed (20 Dec emulator run: "Some other item is needed." and "This item is unlikely to be of any use"
-# were saved as opens_with, which then closed those targets to every other item).
-FAILED_USE_REPLIES = ("can't be used", "cant be used", "can not be used", "cannot be used", "some other item",
-                      "won't work", "doesn't fit", "does not fit", "not like this", "nothing happens",
-                      "unlikely to be of any use", "don't think i'll need", "dont think ill need")
-
-
-def failed_use_reply(message: str | None) -> bool:
-    said = (message or "").casefold().replace("\u2019", "'")
-    return any(phrase in said for phrase in FAILED_USE_REPLIES)
+# Two boxes that gave the same reply in a scene are one object when they are this close (px), e.g. the shelves
+# of one shelf unit (20 Dec: "so many different dishes" at steps 18 / 62 / 72 under different ids).
+REPLY_GAP_PX = 40
+REPLY_MIN_IOU = 0.3          # ... and a box shares their attempts when it overlaps their hull this much
+# The item of a plain tap the game answered as an item use ("No, this item can't be used here..."): an item was
+# still selected, so the tap was a use of it (20 Dec steps 32, 43, 44), not a look at the object.
+SELECTED_ITEM = "(selected item)"
 # Board moves: how solve_puzzle acts (raw-xy taps, see execution/solve_skill.py). Hotspot taps carry a target.
 _BOARD_MOVES = (ActionKind.TAP, ActionKind.SWIPE, ActionKind.WAIT)
 
@@ -118,6 +115,8 @@ class WorldModel:
             if observation.puzzle_kind:
                 seen += f", puzzle {observation.puzzle_kind}"
             self._remember("observation", observation.step, observation.scene_id, None, seen)
+        if attempt is not None:
+            self._after_action(feedback, attempt)
         for f in facts or []:
             accepted = self._add_fact(f)
             self._remember("fact", f.step, self.state.scene_id, None,
@@ -300,40 +299,29 @@ class WorldModel:
                 xy=self._tap_point(fb, hs),
                 label=hs.label if hs else None,
                 message=fb.message or None,
+                kind=hs.kind if hs else None,
+                kept_item=bool(fb.action.item) and fb.action.item not in fb.lost_items and not fb.gained_items
+                and not outcome.startswith("moved:"),       # see _after_action: only a silent use is in doubt
             )
         )
+        source = self._gain_source(len(s.attempts) - 1)
+        source_key = ids.target_key(source.scene_id, source.target)
         known = {p.id for p in s.provisional_items}
         s.provisional_items = [p for p in s.provisional_items if p.id not in fb.lost_items]
         for item in fb.gained_items:
             if item not in s.inventory and item not in known:
                 s.provisional_items.append(ProvisionalItem(id=item, step=fb.step, scene_id=fb.scene_before,
-                                                           source=key))
+                                                           source=source_key))
         if fb.action.target and fb.changed and rec and (hist := rec.boxes.get(target)) and hist.recent:
             hist.verified, hist.verified_step = hist.recent[-1], fb.step
 
         if fb.action.item and fb.action.target and not fb.changed and key not in s.opened:
             self._check_failed_unlock(key, fb.action.item, fb.step)
 
-        # Verified action results are the strongest evidence we have.
-        if fb.action.item and fb.changed and not failed_use_reply(fb.message):
-            s.opened.append(key)
-            self._add_fact(
-                Fact(
-                    subject=key,
-                    predicate="opens_with",
-                    value=fb.action.item,
-                    status=FactStatus.KNOWN_TRUE,
-                    confidence=1.0,
-                    source=Source.ACTION_RESULT,
-                    evidence=f"step {fb.step}: {outcome}",
-                    step=fb.step,
-                )
-            )
-
         if fb.gained_items and not fb.action.item:
             self._add_fact(
                 Fact(
-                    subject=key,
+                    subject=source_key,
                     predicate="gives",
                     value=fb.gained_items[0],
                     status=FactStatus.KNOWN_TRUE,
@@ -344,6 +332,99 @@ class WorldModel:
                 )
             )
         return outcome
+
+    def _gain_source(self, i: int) -> Attempt:
+        """The attempt that gave what attempt ``i`` gained. Usually itself; but a pick-up can show in the
+        inventory one step late (20 Dec: the key tapped at step 48 arrived with the tap on "back" at step 49,
+        and was named "back"): when ``i`` was not on a collectible and the step before was a plain tap on one
+        that changed the screen without a gain, that tap gave it."""
+        a = self.state.attempts[i]
+        prev = self.state.attempts[i - 1] if i > 0 else None
+        if (a.kind != "item" and prev is not None and prev.item is None and prev.kind == "item"
+                and prev.outcome == "changed" and prev.step == a.step - 1 and prev.scene_id == a.scene_id):
+            return prev
+        return a
+
+    def _after_action(self, fb: Feedback, a: Attempt) -> None:
+        """What the action and the game's reply (``a.message``, known once the next screen was read) prove.
+
+        * A plain tap the game answers as a failed item use was a use of the selected item (``SELECTED_ITEM``).
+        * A reply to a plain tap with nothing gained and no move is a remark: the tap changed nothing (the
+          reply and perception re-labelling the screen made such taps "changed", and explore tapped them
+          again: 20 Dec steps 62 / 72, "so many different dishes").
+        * An item use that worked opens its target (``opens_with``, KNOWN_TRUE), unless the reply says it
+          failed, or nothing says it worked: the item stayed, nothing was gained, we did not move, and there
+          was no reply or only a remark this scene made before. Then it is only a hypothesis (20 Dec step 76:
+          the item just stayed selected; step 33: the shelves' "so many different dishes" again).
+        * "It is locked with a key." / "Some other item is needed.": the target is locked and wants an item.
+        * "The lock has four keyholes ...": a lock that takes several keys (``MultiLock``).
+        """
+        s = self.state
+        key = ids.target_key(a.scene_id, a.target)
+        refused = replies.failed_use(a.message)
+        if refused and a.item is None:
+            a.item = SELECTED_ITEM          # a use of whatever was selected: the object itself is still untapped
+        if a.message and a.item is None and a.outcome == "changed":
+            a.outcome = "no_change"
+        if a.item and refused and fb.changed and key not in s.opened:
+            self._check_failed_unlock(key, a.item, a.step)      # not done by _apply_feedback: "changed"
+        if a.item and a.outcome != "no_change" and not refused:
+            remark = a.message and any(replies.same_reply(a.message, b.message) for b in s.attempts
+                                        if b is not a and b.scene_id == a.scene_id and b.step < a.step)
+            if a.kept_item and (not a.message or remark):
+                self._add_fact(Fact(subject=key, predicate="opens_with", value=a.item, status=FactStatus.HYPOTHESIS,
+                                    confidence=0.5, source=Source.ACTION_RESULT, step=a.step,
+                                    evidence=f"step {a.step}: {a.outcome}, but {a.item} stayed and nothing was gained"))
+            else:
+                s.opened.append(key)
+                self._add_fact(Fact(subject=key, predicate="opens_with", value=a.item, status=FactStatus.KNOWN_TRUE,
+                                    confidence=1.0, source=Source.ACTION_RESULT, step=a.step,
+                                    evidence=f"step {a.step}: {a.outcome}"))
+                if s.facts.get(f"{key}|state") is not None:
+                    self._note(key, "state", "open", a, Source.ACTION_RESULT)
+        if a.target != "-" and (want := replies.needs(a.message)):
+            self._note(key, "state", "locked", a)
+            self._note(key, "needs", want, a)
+        if a.target != "-" and (n := replies.keys_needed(a.message)):
+            lock = next((lk for lk in s.multi_locks if lk.scene_id == a.scene_id
+                         and (lk.subject == key or rules.same_spot(lk.box, a.box))), None)
+            if lock is None:
+                s.multi_locks.append(MultiLock(scene_id=a.scene_id, subject=key, box=a.box, needed=n, step=a.step))
+            else:
+                lock.needed = n
+        for lock in s.multi_locks:
+            if lock.scene_id == a.scene_id:
+                self._sync_lock(lock, a)
+
+    def _note(self, subject: str, predicate: str, value: str, a: Attempt, source: Source = Source.CV_OCR) -> None:
+        """A fact the game told us (or a count memory keeps): it replaces an older value without a contradiction,
+        unless that one came from a stronger source."""
+        k = f"{subject}|{predicate}"
+        old = self.state.facts.get(k)
+        if old is not None and (old.source > source or old.value == value):
+            return
+        said = f'"{a.message}"' if source == Source.CV_OCR and a.message else a.outcome
+        self.state.facts[k] = Fact(subject=subject, predicate=predicate, value=value, status=FactStatus.KNOWN_TRUE,
+                                   confidence=0.9 if source == Source.CV_OCR else 1.0, source=source,
+                                   evidence=f"step {a.step}: {said}", step=a.step)
+
+    @staticmethod
+    def _worked(a: Attempt) -> bool:
+        """An item use that did something and used the item up (a key put in a lock)."""
+        return bool(a.item) and a.outcome != "no_change" and not a.kept_item and not replies.failed_use(a.message)
+
+    def _sync_lock(self, lock: MultiLock, a: Attempt) -> None:
+        """Count the keys put in ``lock`` this episode; it is not opened before all of them are in."""
+        s = self.state
+        hid = lock.subject.split("/", 1)[1]
+        uses = [u for u in s.attempts if u.scene_id == lock.scene_id and self._worked(u)
+                and (u.target == hid or rules.same_spot(lock.box, u.box))]
+        lock.used = [u.item for u in uses if u.item]
+        if len(lock.used) < lock.needed:
+            keys = {lock.subject, *(ids.target_key(u.scene_id, u.target) for u in uses)}
+            s.opened = [k for k in s.opened if k not in keys]
+        self._note(lock.subject, "needs_keys", str(lock.needed), a)
+        self._note(lock.subject, "keys_used", str(len(lock.used)), a, Source.ACTION_RESULT)
 
     def _tap_point(self, fb: Feedback, hs: Hotspot | None) -> Point | None:
         """Where a tap / use_item went: its xy, else the centre of the box the agent hands the executor
@@ -424,6 +505,10 @@ class WorldModel:
         s.solved_puzzles, s.puzzle_outcomes, s.open_puzzle = [], [], None
         s.provisional_items, s.items_seen, s.item_xy, s.screen_texts = [], [], {}, []
         s.item_labels.clear()
+        for lock in s.multi_locks:
+            lock.used = []
+            if (f := s.facts.get(f"{lock.subject}|keys_used")) is not None:
+                s.facts[f"{lock.subject}|keys_used"] = f.model_copy(update={"value": "0"})
         s.step, s.puzzle_kind, s.puzzle_state, s.scene_id = 0, None, None, None
         for rec in s.scenes.values():
             rec.visits = 0
@@ -468,11 +553,14 @@ class WorldModel:
         return list(rec.hotspots.values()) if rec else []
 
     def item_label(self, item_id: str) -> str | None:
-        """Prefer the visible inventory name, then the label of the object that gave the item."""
+        """Prefer the visible inventory name, then the label of the object picked up (a plain tap that gained it,
+        or the collectible tapped just before, see ``_gain_source``). An item a use gave is not named after the
+        use's target (20 Dec: the key revealed by the broom on the cobweb was called "spider web")."""
         if label := self.state.item_labels.get(item_id):
             return label
-        for a in self.state.attempts:
-            if a.outcome == f"gained:{item_id}":
+        for i, a in enumerate(self.state.attempts):
+            if a.outcome == f"gained:{item_id}" and a.item is None:
+                a = self._gain_source(i)
                 label = a.label
                 if not label:
                     rec = self.state.scenes.get(a.scene_id)
@@ -494,7 +582,7 @@ class WorldModel:
         return [h for h in self.hotspots(sid) if not self.tapped_at(h, sid)]
 
     def attempts_at(self, hotspot: Hotspot, scene_id: str | None = None,
-                    min_iou: float = REGION_IOU) -> list[Attempt]:
+                    min_iou: float = REGION_IOU, any_outcome: bool = False) -> list[Attempt]:
         """Attempts on the object ``hotspot`` shows, by place as well as by id; oldest first.
 
         Perception may re-detect an object under a new id and a new label on every look. An attempt
@@ -502,24 +590,27 @@ class WorldModel:
 
         * its box overlaps ``hotspot`` (IoU >= ``min_iou``) and no other visible hotspot overlaps that
           box more; or
-        * it changed nothing, and a tap on ``hotspot`` would land where it landed (``rules.tapped_there``:
-          each centre in the middle half of the other box; for a coordinate tap, the point in the
-          middle half of ``hotspot``). Every visible hotspot at that place gets it: duplicate boxes
-          are all tried. A tap that changed something may have revealed what is there now (a key in
-          the drawer just opened), so it does not count for a new box at its place.
+        * it changed nothing (or ``any_outcome``), and a tap on ``hotspot`` would land where it landed
+          (``rules.tapped_there``: each centre in the middle half of the other box; for a coordinate tap,
+          the point in the middle half of ``hotspot``). Every visible hotspot at that place gets it:
+          duplicate boxes are all tried. A tap that changed something may have revealed what is there
+          now (a key in the drawer just opened), so it does not count for a new box at its place; or
+        * it is one of several taps whose boxes gave the same reply and lie together (``reply_groups``),
+          and ``hotspot`` lies in their hull: one object (the shelves of one shelf unit).
 
-        An attempt whose own id is on screen as a different object stays with that object. Labels
-        are ignored: the place is what was tried.
+        An attempt whose own id is on screen as a different object stays with that object (except in
+        a reply group). Labels are ignored: the place is what was tried.
         """
         sid = scene_id or self.state.scene_id or ""
         others = [v for v in self.hotspots(sid) if v.id != hotspot.id]
         other_ids = {v.id for v in others}
         box = tuple(hotspot.bbox)
+        grouped = {id(a) for g in self.reply_groups(sid) if self._in_group(box, g) for a in g}
         out = []
         for a in self.state.attempts:
             if a.scene_id != sid:
                 continue
-            if a.target == hotspot.id:
+            if a.target == hotspot.id or id(a) in grouped:
                 out.append(a)
                 continue
             if a.target in other_ids:
@@ -529,9 +620,37 @@ class WorldModel:
                 if score >= min_iou and all(rules.iou(a.box, v.bbox) <= score for v in others):
                     out.append(a)
                     continue
-            if a.outcome == "no_change" and rules.tapped_there(a.box, a.xy, box):
+            if (any_outcome or a.outcome == "no_change") and rules.tapped_there(a.box, a.xy, box):
                 out.append(a)
         return out
+
+    def reply_groups(self, scene_id: str | None = None) -> list[list[Attempt]]:
+        """Plain taps of a scene whose boxes gave the same reply and lie together (overlapping or at most
+        ``REPLY_GAP_PX`` apart), two or more per group: the boxes are one object, whatever their ids."""
+        sid = scene_id or self.state.scene_id or ""
+        taps = [a for a in self.state.attempts if a.scene_id == sid and a.item is None and a.box is not None
+                and a.message and not replies.failed_use(a.message)]
+        groups: list[list[Attempt]] = []
+        for a in taps:
+            joined = [g for g in groups if any(replies.same_reply(a.message, b.message)
+                                               and rules.near(a.box, b.box, REPLY_GAP_PX) for b in g)]
+            merged = [a, *(b for g in joined for b in g)]
+            groups = [g for g in groups if g not in joined] + [merged]
+        return [sorted(g, key=lambda x: x.step) for g in groups if len({x.box for x in g}) >= 2]
+
+    @staticmethod
+    def _in_group(box: Box, group: list[Attempt]) -> bool:
+        """``box`` lies in the group's hull and is of its size (a jar on the shelf is not the shelf)."""
+        boxes = [a.box for a in group if a.box is not None]
+        h = rules.hull(boxes)
+        return rules.inside(rules.centre(box), h) and max(rules.iou(box, b) for b in [h, *boxes]) >= REPLY_MIN_IOU
+
+    def refused_uses_at(self, hotspot: Hotspot, scene_id: str | None = None) -> list[Attempt]:
+        """Item uses on this object (any id, at its place) that the game refused: "No, this item can't be used
+        here...", "Some other item is needed.". The verifier often calls them "changed" (the item's highlight,
+        the reply), so the place is matched whatever the outcome."""
+        return [a for a in self.attempts_at(hotspot, scene_id, any_outcome=True)
+                if a.item and replies.failed_use(a.message)]
 
     def tapped_regions(self, scene_id: str | None = None) -> list[Attempt]:
         """Region memory: every place acted on in a scene this episode, oldest first (copies).
@@ -559,8 +678,13 @@ class WorldModel:
         return [a.model_copy() for a in self.state.attempts if a.scene_id == sid and a.message]
 
     def tapped_at(self, hotspot: Hotspot, scene_id: str | None = None, min_iou: float = REGION_IOU) -> bool:
-        """Was the place ``hotspot`` occupies tapped already (plain tap, any id or label)?"""
-        return any(a.item is None for a in self.attempts_at(hotspot, scene_id, min_iou))
+        """Was the place ``hotspot`` occupies tapped already (plain tap, any id or label)?
+
+        A tap the game answered as a use of a still-selected item does not count (the executor unselects
+        first, so the next tap is a real one), unless that happened twice there: then the selection stuck,
+        and tapping again would only repeat it."""
+        here = self.attempts_at(hotspot, scene_id, min_iou)
+        return any(a.item is None for a in here) or sum(a.item == SELECTED_ITEM for a in here) >= 2
 
     def no_effect_streak(self, scene_id: str | None = None) -> int:
         """Actions in a row, most recent last, in a scene that changed nothing (outcome ``no_change``).
@@ -583,12 +707,23 @@ class WorldModel:
         return [p.model_copy() for p in self.state.provisional_items]
 
     def pair_retry_allowed(self, item: str, hotspot: Hotspot, scene_id: str | None = None) -> bool:
-        """May ``item`` be used on ``hotspot`` (again)? Not if it was, in the same context, on this
-        object under any id (see ``attempts_at``)."""
+        """May ``item`` be used on ``hotspot`` (again)? Not if the game refused that use on this object
+        (``refused_uses_at``), nor if it was tried in the same context on this object under any id
+        (``attempts_at``)."""
         sid = scene_id or self.state.scene_id or ""
+        if any(a.item == item for a in self.refused_uses_at(hotspot, sid)):
+            return False            # the game said so: no other inventory or state makes it work
         ctx = ids.context_sig(self.state.inventory, hotspot.state)
         same = [a.model_copy(update={"target": hotspot.id}) for a in self.attempts_at(hotspot, sid)]
         return rules.retry_allowed(same, sid, hotspot.id, item, ctx)
+
+    def multi_locks(self, scene_id: str | None = None) -> list[MultiLock]:
+        """Locks that take several keys, with the keys put in this episode (copies)."""
+        return [lk.model_copy(deep=True) for lk in self.state.multi_locks if scene_id in (None, lk.scene_id)]
+
+    def keys_wanted(self) -> dict[str, int]:
+        """Multi-key lock ("scene/hotspot") -> keys still to put in; full locks are left out."""
+        return {lk.subject: lk.needed - len(lk.used) for lk in self.state.multi_locks if len(lk.used) < lk.needed}
 
     def transition(self, scene_id: str, hotspot_id: str) -> str | None:
         return self.state.transitions.get(ids.target_key(scene_id, hotspot_id))
@@ -689,6 +824,7 @@ class WorldModel:
             opened=tuple(dict.fromkeys(s.opened)),
             puzzle_kind=s.puzzle_kind,
             solved_puzzles=tuple(s.solved_puzzles),
+            keys_wanted=self.keys_wanted(),
             hypotheses=tuple(
                 PlanFact(subject=f.subject, predicate=f.predicate, value=f.value, status=f.status.value)
                 for f in s.facts.values() if f.status == FactStatus.HYPOTHESIS
