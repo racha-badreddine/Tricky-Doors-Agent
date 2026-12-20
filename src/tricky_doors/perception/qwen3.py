@@ -140,11 +140,13 @@ class Qwen3Analyzer:
         self.runtime_info = {"device": str(device), "dtype": str(dtype)}
         return self._runtime
 
-    def generate(self, image: Image, prompt: str, limit: int, attempt: dict) -> str:
+    def generate(self, image: Image | tuple[Image, ...], prompt: str, limit: int, attempt: dict) -> str:
         torch, processor, model, device = self.load()
-        messages = [{"role": "user", "content": [{"type": "image"}, {"type": "text", "text": prompt}]}]
+        images = list(image) if isinstance(image, tuple) else [image]
+        content = [{"type": "image"} for _ in images]
+        messages = [{"role": "user", "content": [*content, {"type": "text", "text": prompt}]}]
         template = processor.apply_chat_template(messages, tokenize=False, add_generation_prompt=True)
-        inputs = processor(text=[template], images=[image], return_tensors="pt")
+        inputs = processor(text=[template], images=images, return_tensors="pt")
         input_tokens = inputs["input_ids"].shape[1]
         attempt["input_tokens"] = input_tokens
         merge_area = processor.image_processor.merge_size**2

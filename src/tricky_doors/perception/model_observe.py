@@ -41,6 +41,7 @@ from .hud_guard import HudFilterConfig
 from .hybrid import RoomReference
 from .identity_session import IdentityEvidence, InventoryEvidence, OnlineIdentitySession
 from .inventory_identity import InventoryRecognizer, PerceptualHashInventoryRecognizer, TemplateInventoryRecognizer
+from .inventory_labels import InventoryLabeler
 from .puzzle_recognition import PuzzleRecognition, recognize_puzzle
 from .puzzle_state import PuzzleEvidence, PuzzleExtraction, extract_puzzle
 from .qwen3 import QWEN3_REVISIONS, Qwen3Analyzer, Qwen3Pipeline
@@ -199,6 +200,7 @@ class ModelPerceiver:
         collectible_recovery: dict | None = None,
         model: str = QwenSceneAnalyzer.model_id,
         live_telemetry: bool = False,
+        inventory_labels: bool = False,
     ) -> None:
         if prediction_reuse not in ("off", "exact", "near"):
             raise ValueError("prediction_reuse must be 'off', 'exact' or 'near'.")
@@ -231,14 +233,17 @@ class ModelPerceiver:
         self.last_inference: InferenceStats | None = None
         self._room_references: dict[str, RoomReference] = {}
         self.stage = nullcontext
+        self._inventory_labeler: InventoryLabeler | None = None
         settings = dict(
             inventory_recognizer=_recognizer(inventory_templates, inventory_method),
             hud_filter=HudFilterConfig(**(hud_filter or {})),
             collectible_recovery=CollectibleRecoveryConfig(**(collectible_recovery or {})),
         )
         if model in QWEN3_REVISIONS:
-            self.pipeline = Qwen3Pipeline(Qwen3Analyzer(model, device, visual_tokens), box_filter=self.box_filter,
-                                          **settings)
+            analyzer = Qwen3Analyzer(model, device, visual_tokens)
+            self.pipeline = Qwen3Pipeline(analyzer, box_filter=self.box_filter, **settings)
+            if inventory_labels:
+                self._inventory_labeler = InventoryLabeler()
         elif model == QwenSceneAnalyzer.model_id:
             self.pipeline = TwoStagePerceiver(
                 QwenSceneAnalyzer(device, visual_tokens, direct_grounding=direct_grounding),
@@ -265,6 +270,7 @@ class ModelPerceiver:
             "collectible_recovery": asdict(self.pipeline.collectible_recovery),
             "box_filter": asdict(self.box_filter), "hud_filter": asdict(self.pipeline.hud_filter),
             "prediction_reuse": self.prediction_reuse, **precision,
+            "inventory_labels": self._inventory_labeler is not None,
         }
 
     @contextmanager
@@ -386,6 +392,11 @@ class ModelPerceiver:
                 items, inventory = _manual_inventory(prediction, geometry), None
             else:
                 items, inventory = _online_inventory(image, prediction, geometry, session)
+            if self._inventory_labeler is not None:
+                if hidden:
+                    self.last_inference["inventory_labels"] = {"status": "hidden", "attempt": {"invoked": False}}
+                else:
+                    items = self._label_inventory(image, prediction, items)
             hotspots, matching = association if association is not None else self._associate_hotspots(
                 prediction, geometry, scene.scene_id, step,
             )
@@ -412,6 +423,19 @@ class ModelPerceiver:
             if len(self._room_references) > _MAX_ROOM_REFERENCES:
                 del self._room_references[next(iter(self._room_references))]
         return observation
+
+    def _label_inventory(self, image: Image.Image, prediction: TwoStagePrediction,
+                         items: list[InventoryItem]) -> list[InventoryItem]:
+        slots = {slot.tap_point: slot.bbox for slot in prediction.inventory}
+        crops = {item.id: image.crop(slots[item.xy]) for item in items if item.xy in slots}
+        labels, audit = self._inventory_labeler.recognize(crops, self.pipeline.analyzer)
+        stats = self.last_inference
+        stats["inventory_labels"] = audit
+        if audit["attempt"]["invoked"]:
+            calls = stats.setdefault("model_calls", {"qwen_generations": 0, "dino_batches": 0, "recovery_batches": 0})
+            calls["qwen_generations"] += 1
+            stats["qwen_seconds"] += audit["attempt"]["seconds"]
+        return [item.model_copy(update={"label": labels.get(item.id)}) for item in items]
 
     def _predict(
         self, image: Image.Image, geometry: ScreenGeometry, scene_id: str, scene_status: str, step: int, allow_near: bool,

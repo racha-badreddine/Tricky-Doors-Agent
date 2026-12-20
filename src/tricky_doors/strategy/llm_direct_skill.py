@@ -51,9 +51,13 @@ class LLMDirectSkill(SolverSkill):
 
     def prompt(self, world: WorldModel, objects: list[Hotspot]) -> str:
         here = world.scene_id or "?"
+        labels = world.state.item_labels
+        inventory = [f"{item} ({labels[item]})" if item in labels else item for item in world.inventory]
+        if not world.state.inventory_known:
+            inventory = ["hidden"]
         lines = [
             "You are playing an escape-room game on a phone. Choose the next action.",
-            f"Inventory: {', '.join(world.inventory) or 'empty'}",
+            f"Inventory: {', '.join(inventory) or 'empty'}",
             "Objects on screen:",
         ]
         lines += [describe(i, h, len(world.attempts_on(here, h.id))) for i, h in enumerate(objects, 1)]
@@ -68,6 +72,8 @@ class LLMDirectSkill(SolverSkill):
             lines.append(text_context)
         lines.append("Reply with one line: 'ANSWER: <number>' to tap an object, "
                      "or 'ANSWER: <number> with <item>' to use an inventory item on it.")
+        if labels and world.state.inventory_known:
+            lines.append("Use the inventory ID in your answer.")
         return "\n".join(lines)
 
     def _parse(self, text: str, objects: list[Hotspot], inventory: list[str]) -> tuple[Hotspot, str | None] | None:
