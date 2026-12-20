@@ -61,7 +61,9 @@ Qwen3-VL live gameplay is experimental. CPU tests cover the adapter, native pars
 
 ## Inventory labels
 
-The live server enables `perception.options.inventory_labels` for Qwen3-VL. The existing identity tracker assigns item IDs and slot coordinates first. The resident model receives only the individual crops that lack cached label evidence, in one batch of up to seven. The additional generation has a 160-token output limit and no retries. Uncertain or failed reads leave the label empty, and a repeated crop reuses that result. The cache is in memory and starts fresh with a server session reset.
+The live server enables `perception.options.inventory_labels` for Qwen3-VL. The existing identity tracker assigns item IDs and slot coordinates first. The resident model receives crops that lack cached evidence in one batch of up to seven. Its 224-token cap allows about 32 tokens per row for labels and JSON overhead. A bare item name is accepted for one crop. A valid JSON `null` records an abstention. Empty, malformed or failed reads leave the label empty and get at most two retries for the same ID, after two and four label observations. The server checks this schedule even when it reuses scene grounding. The cache starts fresh on server session reset.
+
+On Android hosts with text feedback enabled, the same Tesseract backend can read a detected selected-item tooltip on a fresh observation. It requires a single nearby slot and checks the tooltip geometry and OCR confidence. Memory retains the label while the same ID remains in inventory.
 
 Remote observations carry the optional label. Memory uses it for investigate affinity and the LLM's descriptions, with the existing pickup-based description as a fallback. Actions continue to use item IDs. The `inference.inventory_labels` telemetry reports cache hits, abstentions, crop count, duration, and model tokens when available. Calls also count toward the reported Qwen generation total.
 

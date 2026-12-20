@@ -1,0 +1,116 @@
+{
+  "obs_0039": {
+    "png_sha256": "8342e8dd2c153a0e25bcc7b9a8df02d8838e20c31fd60861a48c1aeb654ba9cb",
+    "step": 49,
+    "inventory": [
+      {
+        "id": "item_e11ab69c744949eca0f3f5097b23d204_0002",
+        "xy": [
+          751,
+          993
+        ],
+        "label": "broom with bristles"
+      },
+      {
+        "id": "item_e11ab69c744949eca0f3f5097b23d204_0004",
+        "xy": [
+          892,
+          993
+        ],
+        "label": null
+      }
+    ],
+    "scene_id": "scene_e11ab69c744949eca0f3f5097b23d204_0002",
+    "inventory_labels": {
+      "cache_hits": 1,
+      "labeled": 1,
+      "unknown": 1,
+      "attempt": {
+        "invoked": true,
+        "crops": 1,
+        "input_tokens": 176,
+        "image_tokens": 72,
+        "output_tokens": 8,
+        "output_limit_reached": false,
+        "error": "JSONDecodeError",
+        "seconds": 0.4102220300001136
+      }
+    }
+  },
+  "obs_0049": {
+    "png_sha256": "178cea48b6a02d568dfc32a2db2c4ab3afd1d7e3c329c71b3943c6c9b4b570a9",
+    "step": 61,
+    "inventory": [
+      {
+        "id": "item_e11ab69c744949eca0f3f5097b23d204_0005",
+        "xy": [
+          751,
+          993
+        ],
+        "label": null
+      },
+      {
+        "id": "item_e11ab69c744949eca0f3f5097b23d204_0006",
+        "xy": [
+          892,
+          993
+        ],
+        "label": null
+      }
+    ],
+    "scene_id": "scene_e11ab69c744949eca0f3f5097b23d204_0001",
+    "inventory_labels": {
+      "cache_hits": 1,
+      "labeled": 0,
+      "unknown": 2,
+      "attempt": {
+        "invoked": true,
+        "crops": 1,
+        "input_tokens": 176,
+        "image_tokens": 72,
+        "output_tokens": 8,
+        "output_limit_reached": false,
+        "error": "JSONDecodeError",
+        "seconds": 0.4148356830000921
+      }
+    }
+  },
+  "obs_0060": {
+    "png_sha256": "5aa2637e16165f98975bf24af2761741e7c7b7469f91eb8a741cb1585844c38f",
+    "step": 76,
+    "inventory": [
+      {
+        "id": "item_e11ab69c744949eca0f3f5097b23d204_0005",
+        "xy": [
+          751,
+          993
+        ],
+        "label": null
+      },
+      {
+        "id": "item_e11ab69c744949eca0f3f5097b23d204_0006",
+        "xy": [
+          892,
+          993
+        ],
+        "label": null
+      }
+    ],
+    "scene_id": "scene_e11ab69c744949eca0f3f5097b23d204_0001",
+    "inventory_labels": {
+      "cache_hits": 1,
+      "labeled": 0,
+      "unknown": 2,
+      "attempt": {
+        "invoked": true,
+        "crops": 1,
+        "input_tokens": 176,
+        "image_tokens": 72,
+        "output_tokens": 8,
+        "output_limit_reached": false,
+        "error": "JSONDecodeError",
+        "seconds": 0.4189202419997855
+      }
+    }
+  }
+}

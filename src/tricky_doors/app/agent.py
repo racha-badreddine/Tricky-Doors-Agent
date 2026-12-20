@@ -23,6 +23,7 @@ from tricky_doors.execution.text_capture import ActionTextWindow
 from tricky_doors.execution.verifier import build_feedback, keep_item_ids
 from tricky_doors.memory.long_term import EpisodeLeak
 from tricky_doors.perception.action_text import StripOCR
+from tricky_doors.perception.inventory_tooltip import InventoryTooltip
 from tricky_doors.strategy.episode_log import EpisodeLog
 from tricky_doors.strategy.goal_manager import GoalManager
 from tricky_doors.strategy.recovery import StuckDetector
@@ -65,6 +66,7 @@ class Agent:
         self.judge = judge                        # asked "was the level solved?" when a run ends unsolved
         self._t0 = time.monotonic()
         self._ocr = StripOCR(cfg.text_feedback) if cfg.text_feedback.enabled and cfg.device.kind == "android" else None
+        self._inventory_tooltip = InventoryTooltip(self._ocr) if self._ocr is not None else None
         self.last_frame = None                    # screenshot of the latest perceived observation
         self._quick_frame = None                  # the fast path's last screenshot, when it showed a settled change
 
@@ -251,6 +253,8 @@ class Agent:
             perception_s = time.monotonic() - t0
             if window is not None:
                 obs = window.visible(frame, obs)
+            if self._inventory_tooltip is not None:
+                obs = self._inventory_tooltip.apply(frame, obs)
             metadata = {}
             if (reuse := getattr(self.p.perceiver, "last_prediction_reuse", None)) is not None:
                 metadata["prediction_reuse"] = reuse
