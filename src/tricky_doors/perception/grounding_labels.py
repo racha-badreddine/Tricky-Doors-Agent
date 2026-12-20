@@ -9,6 +9,9 @@ from typing import Literal
 from .small_objects import CLASS_ALIASES, class_key, visible_phrase
 
 _RELATION = re.compile(r"\s+(?:on|in|inside|under|behind|near|with|of)\s+")
+_ATTACHMENT = re.compile(
+    r"\b(?:key ?holes?|locks?|lock plates?|padlocks?|sockets?|slots?|recess(?:es)?|mounting points?)$",
+)
 _AMBIGUOUS = re.compile(r"\bor\b|/")
 HISTORICAL_ALIASES = {
     "fish tank": "aquarium", "fishtank": "aquarium", "refrigerator": "fridge", "microwave oven": "microwave",
@@ -89,6 +92,12 @@ def normalize_world_annotation(row: dict) -> NormalizedLabel:
 
 def grounding_subject(value: str) -> str:
     return class_key(_RELATION.split(value.casefold(), maxsplit=1)[0])
+
+
+def is_attachment_point(value: str) -> bool:
+    """Recognize a fixed receiver from its subject, e.g. 'socket for a gem'."""
+    subject = grounding_subject(label_text(value).partition(" for ")[0])
+    return _ATTACHMENT.search(subject) is not None
 
 
 def label_status(label: str, decoded: str | None, prompts: tuple[str, ...]) -> str:

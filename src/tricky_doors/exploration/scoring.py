@@ -18,6 +18,7 @@ from tricky_doors.contracts.observation import Hotspot
 from tricky_doors.core.puzzles import puzzle_unsolvable
 from tricky_doors.memory.ids import context_sig
 from tricky_doors.memory.world_model import WorldModel
+from tricky_doors.perception.grounding_labels import is_attachment_point
 
 from .background import BACKGROUND_DEFAULTS, background_ids
 from .boxes import BOX_DEFAULTS, non_objects
@@ -355,7 +356,7 @@ def pickup_bonus(h: Hotspot, opts: Mapping[str, Any]) -> float:
 
     Boxes whose short side is under ``pickup_min_side`` px are too small to be a believable pickup: no bonus.
     """
-    if is_tiny_box(h, opts):
+    if is_tiny_box(h, opts) or is_attachment_point(_name(h)):
         return 0.0
     return float(opts["pickup_bonus"]) if has_any_phrase(_name(h), opts["pickup_words"]) else 0.0
 
@@ -407,7 +408,7 @@ def hotspot_score(
     else:
         kind = "door" if back else h.kind
         tiny = not back and is_tiny_box(h, opts)
-        if tiny and kind == "item":
+        if kind == "item" and (tiny or is_attachment_point(_name(h))):
             kind = "unknown"        # a tiny "item" box is most likely a detail (a rivet), not a pickup
         score += float(opts["kind_prior"].get(kind, 0.0))
         if tiny:

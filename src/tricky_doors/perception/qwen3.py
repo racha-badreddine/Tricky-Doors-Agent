@@ -14,6 +14,7 @@ from tricky_doors.core.geometry import PixelBox, ScreenGeometry
 from .box_filter import BoxFilterConfig, filter_world
 from .closeup_panel import closeup_panel
 from .collectibles import NATIVE_COLLECTIBLE_PROVENANCE, collectible_key
+from .grounding_labels import is_attachment_point
 from .hud import is_hud_label
 from .puzzle_inspection import inspect_puzzle_type, inspect_solver_puzzle_type
 from .refinement import RefinementConfig
@@ -185,7 +186,7 @@ def parse_native(text: str, geometry: ScreenGeometry, *, recovery: bool = False,
                 attempt["rejections"] = rejected
             return scene, [], rejected
         raise SceneJSONError("invalid_native_boxes", "expected actionable_boxes array")
-    objects, rejected = [], []
+    objects, rejected, attachment_targets = [], [], []
     seen = set()
     if attempt is not None:
         attempt["decoded_rows"] = len(payload)
@@ -209,6 +210,12 @@ def parse_native(text: str, geometry: ScreenGeometry, *, recovery: bool = False,
             rejected.append({"index": index, "reason": "duplicate_native_row"})
             continue
         seen.add(signature)
+        if item and is_attachment_point(label):
+            if recovery:
+                rejected.append({"index": index, "reason": "attachment_point_in_collectible_crop"})
+                continue
+            item = False
+            attachment_targets.append(index)
         objects.append(GroundedObject(
             label, geometry.denormalize_bbox(tuple(edge / 1000 for edge in box)), None,
             stage="small_crop" if recovery else "first_pass",
@@ -217,6 +224,8 @@ def parse_native(text: str, geometry: ScreenGeometry, *, recovery: bool = False,
         ))
     if attempt is not None:
         attempt["rejections"] = rejected
+        if attachment_targets:
+            attempt["attachment_targets"] = attachment_targets
     if payload and not objects and not allow_empty:
         raise SceneJSONError("invalid_native_boxes", "no actionable box survived validation")
     return scene, objects, rejected
