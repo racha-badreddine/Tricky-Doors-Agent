@@ -46,6 +46,10 @@ def keep_item_ids(before: Observation, after: Observation, slot_px: int = SLOT_P
     if not gone:
         return after
     known = {i.id for i in before.inventory}
+    if used_up is not None and used_up not in now and len(after.inventory) <= len(before.inventory):
+        after = _shifted(before, after, used_up)
+        now = {i.id for i in after.inventory}
+        gone = [i for i in before.inventory if i.id not in now]
     items, renamed = [], False
     for item in after.inventory:
         if item.id not in known:
@@ -58,6 +62,32 @@ def keep_item_ids(before: Observation, after: Observation, slot_px: int = SLOT_P
                 renamed = True
         items.append(item)
     return after.model_copy(update={"inventory": items}) if renamed else after
+
+
+def _shifted(before: Observation, after: Observation, used_up: str) -> Observation:
+    """The used item went away and the items right of it moved one slot left: they keep their ids, in order.
+    A reward that came with the use is the last item, and stays new.
+
+    20 Dec emulator run: the broom was used up on the cobweb, the key with balls moved into its slot and came
+    back as a new item (the run then named it after the cobweb and never tried it on the lock).
+    """
+    rest = sorted((i for i in before.inventory if i.id != used_up), key=lambda i: i.xy[0])
+    now = sorted(after.inventory, key=lambda i: i.xy[0])
+    taken = {i.id for i in after.inventory}
+    ids: dict[int, tuple[str, str | None]] = {}
+    for old, new in zip(rest, now, strict=False):
+        if new.id == old.id:
+            continue
+        if new.id in {i.id for i in before.inventory} or old.id in taken:
+            return after            # perception already placed these ids: trust it
+        if old.label and new.label and not _same_name(old.label, new.label):
+            return after            # a different thing in that slot: no shift
+        ids[id(new)] = (old.id, new.label or old.label)
+    if not ids:
+        return after
+    items = [i.model_copy(update={"id": ids[id(i)][0], "label": ids[id(i)][1]}) if id(i) in ids else i
+             for i in after.inventory]
+    return after.model_copy(update={"inventory": items})
 
 
 def _iou(a: tuple[int, int, int, int], b: tuple[int, int, int, int]) -> float:
