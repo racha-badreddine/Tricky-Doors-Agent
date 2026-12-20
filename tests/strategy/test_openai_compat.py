@@ -159,3 +159,15 @@ def test_a_b2_run_checks_the_llm_before_it_starts():
 
     assert preflight(parts(RuleRouter)) == []                       # B1: the LLM is not used, not checked
     assert preflight(parts(LLMRouter)) == ["llm: LLM server http://localhost:11434/v1 not reachable"]
+
+
+def test_td_llm_url_overrides_the_config(monkeypatch):
+    """docs/remote-llm.md: a teammate uses another laptop's Ollama through a tunnel, without editing configs."""
+    from tricky_doors.strategy.llm_client import OpenAICompatLLM
+
+    monkeypatch.delenv("TD_LLM_URL", raising=False)
+    assert OpenAICompatLLM().base_url == "http://localhost:11434/v1"
+    monkeypatch.setenv("TD_LLM_URL", "https://abc-def.trycloudflare.com")
+    assert OpenAICompatLLM().base_url == "https://abc-def.trycloudflare.com/v1"        # /v1 added to a bare host
+    monkeypatch.setenv("TD_LLM_URL", "https://abc-def.trycloudflare.com/v1/")
+    assert OpenAICompatLLM(base_url="http://other:1/v1").base_url == "https://abc-def.trycloudflare.com/v1"

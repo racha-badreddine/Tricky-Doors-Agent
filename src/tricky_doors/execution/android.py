@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import os
 import shutil
 import subprocess
 import time
@@ -54,7 +55,8 @@ class AdbDevice:
         raw_screencap: bool = False,          # raw pixels + PNG on the PC: much faster than screencap -p
         **_: Any,
     ) -> None:
-        self.serial, self.package = serial, package
+        # TD_ADB_SERIAL picks the device when several are connected (a phone and an emulator, docs/emulator.md).
+        self.serial, self.package = os.environ.get("TD_ADB_SERIAL", "").strip() or serial, package
         self.raw_screencap = raw_screencap
         self._raw_failed = ""                 # why raw capture was given up (then -p is used)
         self._frame_t: float | None = None
@@ -127,8 +129,10 @@ class AdbDevice:
         t = time.monotonic()
         png = self._run(self._adb("exec-out", "screencap", "-p"))
         png_s = time.monotonic() - t
+        size = png_size(png)
+        shown = f"{size[0]}x{size[1]}" if size else "unknown size"
         if not self.raw_screencap:
-            return f"screenshot {png_s:.1f} s (screencap -p; raw_screencap off)"
+            return f"screenshot {png_s:.1f} s (screencap -p; raw_screencap off), frame {shown}"
         t = time.monotonic()
         try:
             frame = raw_to_png(self._run(self._adb("exec-out", "screencap")))
@@ -139,7 +143,7 @@ class AdbDevice:
         if png_size(frame) != png_size(png):
             self._raw_failed = f"raw frame {png_size(frame)} != png frame {png_size(png)}"
             return f"screenshot {png_s:.1f} s with -p; raw capture disagrees ({self._raw_failed}), using -p"
-        return f"screenshot {raw_s:.1f} s raw (screencap -p: {png_s:.1f} s)"
+        return f"screenshot {raw_s:.1f} s raw (screencap -p: {png_s:.1f} s), frame {shown}"
 
     def wake(self) -> None:
         """Screen on and the (swipe) lock screen away. 18 Dec: the phone locked after its 3-minute timeout, the
