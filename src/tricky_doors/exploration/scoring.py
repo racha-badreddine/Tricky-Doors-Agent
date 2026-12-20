@@ -19,6 +19,7 @@ from tricky_doors.core.puzzles import puzzle_unsolvable
 from tricky_doors.memory.ids import context_sig
 from tricky_doors.memory.world_model import WorldModel
 
+from .background import BACKGROUND_DEFAULTS, background_ids
 from .boxes import BOX_DEFAULTS, non_objects
 from .duplicates import DUPLICATE_DEFAULTS, group
 from .hud import HUD_DEFAULTS, hud_hits, is_back, is_blocked
@@ -91,6 +92,7 @@ DEFAULTS: dict[str, Any] = {
     # Boxes of one object count as one (exploration.duplicates): merge_duplicates, same_label_iou,
     # nest_share, cross_label_iou, cluster_min_boxes.
     **DUPLICATE_DEFAULTS,
+    **BACKGROUND_DEFAULTS,
     # Is a tap likely to lead away (exploration.exits)?
     "exit_threshold": 0.5,          # likely_exit: likelihood at or above this
     "exit_door_likelihood": 0.8,    # kind "door"
@@ -240,7 +242,8 @@ def candidates(world: WorldModel, scene_id: str, opts: Mapping[str, Any]) -> lis
     representative stays (``object_groups``). Perception's order is kept.
     """
     reps = {g[0].id for g in object_groups(world, scene_id, opts)}
-    return [h for h in world.hotspots(scene_id) if h.id in reps]
+    behind = background_ids(world, scene_id, {**DEFAULTS, **opts})
+    return [h for h in world.hotspots(scene_id) if h.id in reps and h.id not in behind]
 
 
 def _puzzle_entry(world: WorldModel, scene_id: str, hotspot: Hotspot, threshold: float) -> bool | None:
