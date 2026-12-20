@@ -292,3 +292,33 @@ def test_an_empty_room_answer_gets_one_more_look(monkeypatch):
     result = p.pipeline.predict(Image.new("RGB", (400, 200)))
     assert sorted(obj.label for obj in result.world) == ["stone fireplace", "treasure chest"]
     assert "do not return an empty array" in prompts[1] and len(p.pipeline.attempts) == 2
+
+
+def test_the_model_never_sees_the_inventory_strip(monkeypatch):
+    """20 Dec emulator run: with keys in the inventory the room answer boxed only the inventory icons."""
+    p = ModelPerceiver(model=next(iter(QWEN3_REVISIONS)), collectible_recovery={"enabled": False})
+    hud(monkeypatch, p.pipeline)                                   # one HUD mask at (230, 110, 260, 130)
+    seen = []
+
+    def generate(image, prompt, limit, attempt):
+        attempt.update(invoked=True, input_tokens=200, output_tokens=30)
+        seen.append(image)
+        return reply([box("chest", [100, 100, 400, 400])])
+
+    monkeypatch.setattr(p.pipeline.analyzer, "generate", generate)
+    frame = Image.new("RGB", (400, 200), (200, 200, 200))
+    p.pipeline.predict(frame)
+    assert seen[0].getpixel((240, 120)) == (0, 0, 0) and seen[0].getpixel((50, 50)) == (200, 200, 200)
+    assert frame.getpixel((240, 120)) == (200, 200, 200)             # the original frame is untouched
+
+
+def test_inventory_icons_are_read_from_the_original_frame(monkeypatch):
+    p = ModelPerceiver(model=next(iter(QWEN3_REVISIONS)), collectible_recovery={"enabled": False})
+    hud(monkeypatch, p.pipeline)
+    seen = []
+    monkeypatch.setattr(p.pipeline, "_hud_records", lambda image, *a: seen.append(image) or {})
+    monkeypatch.setattr(p.pipeline.analyzer, "generate", lambda image, prompt, limit, attempt: (
+        attempt.update(invoked=True, input_tokens=200, output_tokens=30) or reply([box("chest", [100, 100, 400, 400])])))
+    frame = Image.new("RGB", (400, 200), (200, 200, 200))
+    p.pipeline.predict(frame)
+    assert seen[0].getpixel((240, 120)) == (200, 200, 200)

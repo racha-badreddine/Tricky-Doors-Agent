@@ -50,6 +50,12 @@ class _Base:
                 return ["enter_code"]
             # Explore can also leave using the same controls when selected for stuck recovery.
             return [name for name in eligible if name in {"leave_puzzle", "explore"}]
+        explore = self.skills.get("explore")
+        if "sweep" in eligible and "explore" in eligible and getattr(explore, "only_waits", None) \
+                and explore.only_waits(world):
+            # A blind screen: explore could only wait, the sweep taps a grid. 20 Dec emulator run: B2's LLM kept
+            # choosing explore here and waited 25 times; the sweep ran only when STUCK fired.
+            eligible.remove("explore")
         return eligible
 
     def select(self, world: WorldModel, goal: Goal, event: Event | None) -> Selection:

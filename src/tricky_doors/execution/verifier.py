@@ -17,6 +17,18 @@ MATCH_IOU = 0.5     # a hotspot with a new id overlapping an old one this much i
 SLOT_PX = 24        # an inventory item within this many px of where an item was is in the same slot
 
 
+_NAME_FILLERS = {"with", "and", "the", "of", "small", "large", "big", "old", "metal", "wooden", "golden"}
+
+
+def _same_name(a: str | None, b: str | None) -> bool:
+    """Two inventory labels name the same thing: they share a word (20 Dec emulator run: the selected broom came
+    back as "broom with handle" after "broom with bristles", under a new id, after every use)."""
+    if not a or not b:
+        return False
+    words = [{w for w in label.casefold().split() if len(w) >= 3 and w not in _NAME_FILLERS} for label in (a, b)]
+    return bool(words[0] & words[1])
+
+
 def keep_item_ids(before: Observation, after: Observation, slot_px: int = SLOT_PX,
                   used_up: str | None = None) -> Observation:
     """Safety net behind perception's own matching: an item that stays in its inventory slot keeps its id.
@@ -30,7 +42,7 @@ def keep_item_ids(before: Observation, after: Observation, slot_px: int = SLOT_P
     if not (before.inventory_known and after.inventory_known):
         return after
     now = {i.id for i in after.inventory}
-    gone = [i for i in before.inventory if i.id not in now and i.id != used_up]
+    gone = [i for i in before.inventory if i.id not in now]
     if not gone:
         return after
     known = {i.id for i in before.inventory}
@@ -38,7 +50,8 @@ def keep_item_ids(before: Observation, after: Observation, slot_px: int = SLOT_P
     for item in after.inventory:
         if item.id not in known:
             same = next((g for g in gone if abs(g.xy[0] - item.xy[0]) <= slot_px
-                         and abs(g.xy[1] - item.xy[1]) <= slot_px), None)
+                         and abs(g.xy[1] - item.xy[1]) <= slot_px
+                         and (g.id != used_up or _same_name(g.label, item.label))), None)
             if same is not None:
                 gone.remove(same)
                 item = item.model_copy(update={"id": same.id, "label": item.label or same.label})

@@ -130,3 +130,17 @@ def test_an_item_that_stays_in_its_slot_keeps_its_id_unless_it_was_used_up():
     assert [i.id for i in keep_item_ids(before, elsewhere).inventory] == ["item_0002", "key_0003"]
     hidden = after.model_copy(update={"inventory": [], "inventory_known": False})
     assert keep_item_ids(before, hidden) is hidden
+
+
+def test_a_used_item_with_the_same_name_keeps_its_id():
+    """20 Dec emulator run: "broom with bristles" came back as "broom with handle" under a new id after each use."""
+    from tricky_doors.contracts.observation import InventoryItem, Observation
+    from tricky_doors.execution.verifier import keep_item_ids
+
+    def seen(step, item_id, label):
+        return Observation(step=step, scene_id="room", inventory=[InventoryItem(id=item_id, xy=(751, 993), label=label)])
+
+    before, flip = seen(1, "i2", "broom with bristles"), seen(2, "i3", "broom with handle")
+    assert [i.id for i in keep_item_ids(before, flip, used_up="i2").inventory] == ["i2"]
+    reward = seen(2, "i3", "red gem")
+    assert [i.id for i in keep_item_ids(before, reward, used_up="i2").inventory] == ["i3"]          # a new item

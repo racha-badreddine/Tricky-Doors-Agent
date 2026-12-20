@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 from time import perf_counter
 
+from PIL import ImageDraw
 from PIL.Image import Image
 
 from tricky_doors.core.geometry import PixelBox, ScreenGeometry
@@ -163,6 +164,22 @@ class Qwen3Analyzer:
         return text
 
 
+def _hide_hud(image: Image, masks) -> Image:
+    """The frame the model sees, with the HUD and inventory strip painted over (same size, same coordinates).
+
+    20 Dec emulator run: with keys in the inventory, the room answer boxed only those inventory icons ("Key with
+    balls" x2), the HUD filter removed them and the room was blind for 25 looks in a row, retry included. The
+    model cannot box what it cannot see. Inventory names are read from the original frame (inventory_labels).
+    """
+    if not masks:
+        return image
+    view = image.copy()
+    draw = ImageDraw.Draw(view)
+    for box in masks:
+        draw.rectangle(tuple(int(v) for v in box), fill=(0, 0, 0))
+    return view
+
+
 class Qwen3Pipeline(PredictionHUD):
     def __init__(self, analyzer: Qwen3Analyzer, *, box_filter: BoxFilterConfig | None = None, **hud_options):
         super().__init__(**hud_options)
@@ -220,6 +237,7 @@ class Qwen3Pipeline(PredictionHUD):
         self.attempts = []
         geometry = ScreenGeometry(image.size)
         ui, inventory, visibility, masks = self._inspect_hud(image)
+        original, image = image, _hide_hud(image, masks)
         try:
             scene, objects = self._generate(image, geometry, "full")
         except SceneJSONError:
@@ -297,7 +315,7 @@ class Qwen3Pipeline(PredictionHUD):
             "foreground_bbox": focus,
             "grid_geometry": {"status": "not_requested", "cells": []},
             "puzzle": puzzle,
-            **self._hud_records(image, ui, inventory, visibility, masks),
+            **self._hud_records(original, ui, inventory, visibility, masks),
             **self._hud_audit(rejects, masks),
             "direct_grounding": {"detections": [obj.record() for obj in unique], "duplicates": duplicates,
                                  "scope_rejections": scope_rejections},
