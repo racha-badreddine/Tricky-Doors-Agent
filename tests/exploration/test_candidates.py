@@ -255,3 +255,52 @@ def test_investigate_config_reaches_the_ranking(cfg_path):
     cfg = load_config(cfg_path(), {"skills": {"investigate": {"level_affinity": False}}})
     skill = build(cfg).skills["investigate"]
     assert affinity_table(skill.opts) == GENERIC_AFFINITY
+
+
+def test_phone_items_are_matched_by_the_name_of_what_was_picked_up():
+    """18 Dec phone runs: items have hash ids, so "key" never matched "lock". The object the item came from
+    names it: a "broomstick" fits a "spider web", a "key with monograms" fits the "metal lock" two rooms away."""
+    from tricky_doors.contracts.actions import Action, ActionKind
+    from tricky_doors.contracts.feedback import Feedback
+    from tricky_doors.contracts.observation import Hotspot, InventoryItem, Observation
+    from tricky_doors.exploration.candidates import candidate_pairs
+    from tricky_doors.memory.world_model import WorldModel
+
+    w = WorldModel()
+    broom = Hotspot(id="hs_broom", bbox=(2059, 361, 2213, 949), label="broomstick")
+    web = Hotspot(id="hs_web", bbox=(1577, 3, 1717, 271), label="spider web")
+    vase = Hotspot(id="hs_vase", bbox=(600, 300, 700, 500), label="vase")
+    w.update(observation=Observation(step=0, scene_id="room", hotspots=[broom, web, vase]))
+    w.update(feedback=Feedback(step=1, action=Action(kind=ActionKind.TAP, target="hs_broom"), scene_before="room",
+                               scene_after="room", changed=True, gained_items=["item_ab12_0003"]),
+             observation=Observation(step=1, scene_id="room", hotspots=[web, vase],
+                                     inventory=[InventoryItem(id="item_ab12_0003", xy=(751, 993))]))
+    assert w.item_label("item_ab12_0003") == "broomstick"
+    best = candidate_pairs(w)[0]
+    assert (best.item, best.target_id) == ("item_ab12_0003", "hs_web") and "affinity broomstick~web" in best.reason
+
+
+def test_an_object_the_game_called_useless_is_never_an_item_target():
+    """18 Dec: "I don't think I'll need this container." and items were still tried on it."""
+    from tricky_doors.contracts.actions import Action, ActionKind
+    from tricky_doors.contracts.feedback import Feedback
+    from tricky_doors.contracts.observation import Hotspot, InventoryItem, Observation
+    from tricky_doors.exploration.candidates import candidate_pairs
+    from tricky_doors.memory.world_model import WorldModel
+
+    key = Hotspot(id="hs_key", bbox=(893, 716, 988, 829), label="key with balls")
+    box = Hotspot(id="hs_box", bbox=(1797, 275, 1950, 497), label="lock box")
+    pad = Hotspot(id="hs_pad", bbox=(1252, 10, 1428, 175), label="padlock")
+    w = WorldModel()
+    w.update(observation=Observation(step=0, scene_id="room", hotspots=[key, box, pad]))
+    w.update(feedback=Feedback(step=1, action=Action(kind=ActionKind.TAP, target="hs_key"), scene_before="room",
+                               scene_after="room", changed=True, gained_items=["item_k"]),
+             observation=Observation(step=1, scene_id="room", hotspots=[box, pad],
+                                     inventory=[InventoryItem(id="item_k", xy=(751, 993))]))
+    assert {c.target_id for c in candidate_pairs(w)} == {"hs_box", "hs_pad"}
+    said = "I don\u2019t think I\u2019ll need this container."
+    w.update(feedback=Feedback(step=2, action=Action(kind=ActionKind.TAP, target="hs_box"), scene_before="room",
+                               scene_after="room", changed=False, message=said),
+             observation=Observation(step=2, scene_id="room", hotspots=[box, pad],
+                                     inventory=[InventoryItem(id="item_k", xy=(751, 993))]))
+    assert {c.target_id for c in candidate_pairs(w)} == {"hs_pad"}

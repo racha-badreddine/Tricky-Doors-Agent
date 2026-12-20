@@ -470,6 +470,23 @@ class WorldModel:
         rec = self.state.scenes.get(scene_id or self.state.scene_id or "")
         return list(rec.hotspots.values()) if rec else []
 
+    def item_label(self, item_id: str) -> str | None:
+        """What an item is, in words: the label of the object whose tap gained it, or None.
+
+        Perception gives inventory items hash ids (18 Dec: the broom was ``item_0837..._0003``), so word-based
+        logic (investigate's item->target pairs, the LLM's prompt) needs the name of what was picked up.
+        """
+        for a in self.state.attempts:
+            if a.outcome == f"gained:{item_id}":
+                label = a.label
+                if not label:
+                    rec = self.state.scenes.get(a.scene_id)
+                    hist = rec.boxes.get(a.target) if rec else None
+                    label = hist.label if hist else None
+                if label:
+                    return label
+        return None
+
     def attempts_on(self, scene_id: str, target: str) -> list[Attempt]:
         return [a for a in self.state.attempts if a.scene_id == scene_id and a.target == target]
 
