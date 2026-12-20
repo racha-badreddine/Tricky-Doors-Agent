@@ -185,7 +185,7 @@ class WorldModel:
             rec = s.scenes[obs.scene_id] = SceneRecord(id=obs.scene_id, first_step=obs.step)
         rec.visits += 1
         rec.seen = [*rec.seen, s.clock][-BOX_HISTORY:]
-        rec.hotspots = {h.id: h for h in obs.hotspots}
+        self._set_hotspots(rec, obs)
         rec.puzzle_kind = obs.puzzle_kind
         rec.puzzle_board = bool(obs.puzzle_kind and obs.puzzle_state and "cell_xy" in obs.puzzle_state)
         for h in obs.hotspots:
@@ -210,6 +210,29 @@ class WorldModel:
         for text in s.screen_texts:
             if not any(c.text == text and c.scene_id == obs.scene_id for c in s.clues):
                 s.clues.append(Clue(step=obs.step, scene_id=obs.scene_id, text=text))
+
+    @staticmethod
+    def _is_object(h: Hotspot) -> bool:
+        return h.kind != "ui" and not is_back(h)
+
+    def _set_hotspots(self, rec: SceneRecord, obs: Observation) -> None:
+        """The scene's hotspots as seen now; but a look with no objects at all (only HUD controls) keeps the
+        objects of the last look that had some, next to the HUD controls seen now.
+
+        Perception sometimes returns a close-up empty (run 190208, obs_0027: the four-keyhole lock came back
+        with no objects, so the lock stopped being a target and the key with monograms was never tried on it).
+        A scene id is a screen; it does not lose all its objects at once. ``kept_since`` says it happened; the
+        next look with objects replaces them.
+        """
+        now = {h.id: h for h in obs.hotspots}
+        kept = [h for h in rec.hotspots.values() if self._is_object(h) and h.id not in now]
+        if kept and not any(self._is_object(h) for h in obs.hotspots):
+            rec.hotspots = {**now, **{h.id: h for h in kept}}
+            if rec.kept_since is None:
+                rec.kept_since = obs.step
+        else:
+            rec.hotspots = now
+            rec.kept_since = None
 
     def _apply_inventory(self, items: list[InventoryItem]) -> None:
         """Inventory = what perception lists, plus provisional items it does not list (yet).
@@ -724,6 +747,20 @@ class WorldModel:
     def keys_wanted(self) -> dict[str, int]:
         """Multi-key lock ("scene/hotspot") -> keys still to put in; full locks are left out."""
         return {lk.subject: lk.needed - len(lk.used) for lk in self.state.multi_locks if len(lk.used) < lk.needed}
+
+    def objects_kept_since(self, scene_id: str | None = None) -> int | None:
+        """Step since which the scene's objects are the ones memory kept from an earlier look (the latest looks
+        showed none), or None when the latest look showed them."""
+        rec = self.state.scenes.get(scene_id or self.state.scene_id or "")
+        return rec.kept_since if rec else None
+
+    def kept_hotspot(self, hotspot_id: str, scene_id: str | None = None) -> Hotspot | None:
+        """A hotspot memory kept for a scene whose latest look showed no objects (see ``_set_hotspots``): where
+        to act on it, since the observation itself does not list it."""
+        rec = self.state.scenes.get(scene_id or self.state.scene_id or "")
+        if rec is None or rec.kept_since is None:
+            return None
+        return rec.hotspots.get(hotspot_id)
 
     def transition(self, scene_id: str, hotspot_id: str) -> str | None:
         return self.state.transitions.get(ids.target_key(scene_id, hotspot_id))

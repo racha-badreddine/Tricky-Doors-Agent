@@ -7,7 +7,7 @@ breaks the other shows up here:
 
   screen                       leave_target  breadth  frontier        sweep_remaining  explore alone
   blind room (start)           None          None     []              > 0              wait (sweep's job)
-  blind room (seen before)     None          None     [the close-up]  > 0              tap the table's last place
+  blind room (seen before)     None          None     room + close-up > 0, not eligible tap an object memory kept
   blind close-up               None          None     itself + room   > 0              tap back (it is untried)
 
 None of the rules fights the sweep: the unproductive and breadth rules count only plain taps (``target``
@@ -106,12 +106,17 @@ def test_blind_room_at_start_belongs_to_the_sweep():
     assert a["explore"].kind == ActionKind.WAIT                      # explore alone has nothing to tap
 
 
-def test_blind_room_that_had_objects_walks_to_the_frontier_by_the_last_box():
-    a = answers(blind_room_seen_before())
-    assert a["leave"] is None and a["breadth"] is None and a["frontier"] == ["desk"]
-    assert a["sweep_cells"] > 0 and a["sweep"]                       # the sweep finds the table again
-    # no hotspot leads to the desk from here, but the table's last box is known: tap its place (issue #127)
-    assert (a["explore"].kind, a["explore"].target) == (ActionKind.TAP, "table") and a["explore"].xy == (765, 770)
+def test_blind_room_that_had_objects_taps_what_memory_kept():
+    """Memory keeps a scene's last objects when a look shows none (run 190208, obs_0027): the room still has its
+    table and the untried fireplace, so explore taps the fireplace (the agent taps it at its last box) before
+    walking anywhere, and the sweep waits. Before, the room looked empty: the frontier walk to the desk through
+    the table's last place (issue #127) and the sweep answered it."""
+    w = blind_room_seen_before()
+    a = answers(w)
+    assert w.objects_kept_since("room") == 2
+    assert a["leave"] is None and a["breadth"] is None and a["frontier"] == ["room", "desk"]
+    assert a["sweep_cells"] > 0 and not a["sweep"]
+    assert (a["explore"].kind, a["explore"].target) == (ActionKind.TAP, "fireplace")
 
 
 @pytest.mark.parametrize("room_untried", [True, False])

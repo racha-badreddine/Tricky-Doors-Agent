@@ -355,8 +355,13 @@ class Agent:
                         previous = obs.feedback_strip.text if obs.feedback_strip else None
                         window = ActionTextWindow(self._ocr, previous)
                     selected = self._selected(obs)
+                    # The screen showed no objects; memory kept the scene's last ones (run 190208, obs_0027): the
+                    # executor taps a kept target where memory last saw it.
+                    kept = world.kept_hotspot(action.target, obs.scene_id) \
+                        if action.target and target is not None and target.get("on_screen") is False else None
+                    acted_on = obs.model_copy(update={"hotspots": [*obs.hotspots, kept]}) if kept else obs
                     try:
-                        self.executor.run(action, obs, observed_size=proposal_size,
+                        self.executor.run(action, acted_on, observed_size=proposal_size,
                                           target_box=self._target_box(world, target), selected=selected,
                                           **({"on_before": window.before} if window is not None else {}))
                     except FrameGeometryError as e:
