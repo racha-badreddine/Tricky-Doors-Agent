@@ -3,6 +3,6 @@
 extends: live_phone_b2.yaml
 name: live_phone_b2_pick
 llm:
-  call_budget: 320            # router calls + about one pick per investigate turn
+  call_budget: 0              # 0 = no limit (long runs)
 skills:
   investigate: {llm_pick: true, llm_pick_k: 5}
