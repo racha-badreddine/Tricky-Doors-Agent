@@ -220,3 +220,17 @@ def test_coverage_holds_when_every_hotspot_gets_a_new_id_each_frame():
     assert all(a == after[0] for a in after)
     assert after[0][(1, 2)] == "covered"
     assert [k for k, v in after[0].items() if v == "covered"] == [(1, 2)]
+
+
+def test_point_cover_lets_the_cell_under_a_big_box_centre_be_swept():
+    """21 Dec run 081436: the ruby lies in the cell that the mask close-up's centre tap had covered."""
+    desk = (200, 100, 2000, 900)                            # centre (1100, 500), 132 px from the cell's (968, 591)
+    w = closeup(hs("desk", kind="container", bbox=desk))
+    tap(w, 1, "desk", "c")
+    cell = by_xy(sweep_grid(w, "c", {"sweep_big_box_cover": "point"}))[(968, 591)]
+    assert cell.status == "open"
+    near = by_xy(sweep_grid(w, "c", {"sweep_big_box_cover": "point"}))[CENTRE]
+    assert near.status in ("open", "covered")
+    import pytest
+    with pytest.raises(ValueError):
+        sweep_grid(w, "c", {"sweep_big_box_cover": "box"})

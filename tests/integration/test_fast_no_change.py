@@ -499,3 +499,23 @@ def test_ocr_preflight_names_the_missing_tessdata(monkeypatch):
         ocr.preflight()
     ocr._api = object()
     assert ocr.preflight().startswith("tesserocr ready")
+
+
+def test_no_inventory_recheck_after_a_use_that_kept_its_item():
+    """21 Dec run 081436: 26 failed uses were looked at twice (the item's highlight changed the strip)."""
+    from types import SimpleNamespace
+
+    from tricky_doors.app.agent import Agent
+    from tricky_doors.contracts.actions import Action, ActionKind
+    from tricky_doors.contracts.observation import InventoryItem, Observation
+    from tricky_doors.execution.frame_diff import FrameChange
+
+    me = SimpleNamespace(cfg=SimpleNamespace(run=SimpleNamespace(inventory_recheck_s=1.5)))
+    inv = [InventoryItem(id="stick", xy=(751, 993))]
+    obs = Observation(step=1, scene_id="room", inventory=inv, inventory_known=True)
+    strip = FrameChange(changed=True, game_blocks=12, inventory_blocks=14, animated_blocks=0, game_total=1752)
+    use = Action(kind=ActionKind.USE_ITEM, item="stick", target="floor")
+    tap = Action(kind=ActionKind.TAP, target="floor")
+    assert not Agent._item_maybe_missed(me, strip, obs, obs, use)
+    assert Agent._item_maybe_missed(me, strip, obs, obs, tap)
+    assert Agent._item_maybe_missed(me, strip, obs, obs)

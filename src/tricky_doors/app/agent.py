@@ -124,7 +124,7 @@ class Agent:
             skill.ctx.extras["frame"] = frame
         return size
 
-    def _item_maybe_missed(self, quick, before, after) -> bool:
+    def _item_maybe_missed(self, quick, before, after, action=None) -> bool:
         """The fast path saw the inventory strip change, but perception reports no new item (once per step).
 
         On the phone an item flies into the strip after a pick-up; a screenshot taken during that animation
@@ -137,6 +137,11 @@ class Agent:
             return False
         if after.scene_id != before.scene_id or quick.game_blocks > SCENE_CHANGE_BLOCKS:
             return False                       # a new screen repaints the strip too (15 Dec: 15-39 strip blocks)
+        if action is not None and action.kind == ActionKind.USE_ITEM \
+                and any(i.id == action.item for i in after.inventory):
+            # The used item is still there: the strip changed by its selection highlight (21 Dec run 081436: 26
+            # failed uses were looked at twice, ~40 s each, and no recheck found an item).
+            return False
         return {i.id for i in after.inventory} <= {i.id for i in before.inventory}
 
     USE_MIN_GAME_BLOCKS = 12      # ignore small world changes only when the inventory strip is also stable
@@ -475,7 +480,7 @@ class Agent:
                         else:
                             after, observed_size = self._observe(step, window, frame_hint=self._quick_frame)
                         self._quick_frame = None
-                        if self._item_maybe_missed(quick, obs, after):
+                        if self._item_maybe_missed(quick, obs, after, action):
                             time.sleep(self.cfg.run.inventory_recheck_s)
                             again, size_again = self._observe(step, window)
                             recheck = {"items_before": [i.id for i in after.inventory],

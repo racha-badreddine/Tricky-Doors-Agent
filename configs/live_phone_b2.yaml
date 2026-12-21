@@ -36,7 +36,9 @@ skills:
     max_taps: 16
     rooms: true                # sweep the room too once all its objects were tried and no frontier is left
     room_first_taps: 6         # ...and its first 6 taps as soon as its objects were tried (21 Dec table close-up)
-    closeup_first_taps: 6      # a fully tried close-up gets 6 sweep taps before explore may leave (21 Dec ruby)
+    sweep_big_box_cover: point # a big tried box's centre tap covers only its spot (21 Dec: ruby under the mask's centre)
+    closeup_spot_inner: 0.5    # close-ups: tap near each cell's middle (21 Dec: the ruby eye was missed by 40 px)
+    closeup_first_taps: 8      # a fully tried close-up gets 8 sweep taps before explore may leave (21 Dec ruby)
   explore:
     unproductive_wait_untried: true
   leave_screen: {cap: 24}
