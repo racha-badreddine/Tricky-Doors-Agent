@@ -76,8 +76,10 @@ def write_replay(run_dir, config_path: str):
 
 
 def run(config_path: str, log: bool, frames: bool = True, step: bool = False, judge: bool = False,
-        note: str = "") -> int:
-    cfg = load_config(config_path)
+        note: str = "", max_steps: int | None = None) -> int:
+    # --max-steps overrides the config for this run only (it is saved with the run's config): the configs keep
+    # their step limit, which the simulator tests rely on.
+    cfg = load_config(config_path, {"run": {"max_steps": max_steps}} if max_steps else None)
     parts = build(cfg)
     ready: list[str] = []
     problems = preflight(parts, ready)
@@ -131,12 +133,14 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--step", action="store_true", help="supervised: approve every action before it is sent")
     ap.add_argument("--judge", action="store_true",
                     help="real phone: when the run ends unsolved, ask whether the level was solved")
+    ap.add_argument("--max-steps", type=int, default=None,
+                    help="step limit for this run (default: the config's run.max_steps), e.g. 5000 for a long run")
     ap.add_argument("--note", default="", help='why this run, stored in meta.json (e.g. "level 1, after HUD fix")')
     args = ap.parse_args(argv)
     if args.check:
         return check(args.config)
     return run(args.config, log=not args.no_log, frames=not args.no_frames, step=args.step, judge=args.judge,
-               note=args.note)
+               note=args.note, max_steps=args.max_steps)
 
 
 if __name__ == "__main__":
