@@ -24,7 +24,8 @@ A tap that changes the screen ends the skill (DONE): the router re-plans on a fr
 the grid is used up, explore's leave-unproductive rule (``unproductive_wait_untried: true``) taps back.
 
 Options: Member 3's ``sweep_*`` options (``sweep_grid``, ``sweep_passes``, ...) and explore's HUD/box
-options, plus ``max_taps``, ``order`` (``detail`` | ``centre``), ``min_detail``, ``spot_px``.
+options, plus ``max_taps``, ``blind_max_taps`` (screens with no object at all), ``order`` (``detail`` |
+``centre``), ``min_detail``, ``spot_px``.
 """
 
 from __future__ import annotations
@@ -47,6 +48,7 @@ from tricky_doors.memory.world_model import WorldModel
 
 OWN: dict[str, Any] = {
     "max_taps": 40,          # taps per scene
+    "blind_max_taps": 40,    # taps per scene while perception gives it no object at all (nothing else can act)
     "order": "detail",       # detail: most detailed cells first, tap on their detail; centre: Member 3's grid as is
     "min_detail": 0.02,      # share of edge pixels a cell needs (order: detail; 0 = tap every cell)
     "spot_px": 60,           # size of the window that finds the most detailed spot in a cell
@@ -173,15 +175,24 @@ class SweepSkill(SolverSkill):
         (chest, fireplace, door) are hit by a few cells and open their close-ups."""
         return not [h for h in candidates(world, here, self.opts) if not is_back(h) and h.kind != "ui"]
 
-    def _budget_left(self, scene: str) -> bool:
-        return len(self.taps.get(scene, [])) < int(self.own["max_taps"])
+    def _budget_left(self, scene: str, blind: bool = False) -> bool:
+        """Taps left here. A blind screen has its own, larger budget: nothing but the grid can act on it.
+
+        21 Dec run 144122 (B2 pick, step 64 on): perception boxed nothing in the main room on any look; the sweep
+        stopped at its 16 taps with 21 cells left, and explore, with no object and no back control, proposed
+        "wait" for the rest of the run on an unchanged screen."""
+        limit = max(int(self.own["max_taps"]), int(self.own["blind_max_taps"])) if blind else int(self.own["max_taps"])
+        return len(self.taps.get(scene, [])) < limit
 
     # ------------------------------------------------------------------ skill
     def can_run(self, world: WorldModel, goal: Goal) -> bool:
         here = world.scene_id
-        if not here or world.puzzle_kind or not self._budget_left(here):
+        if not here or world.puzzle_kind:
             return False
-        if not self.blind(world, here):
+        blind = self.blind(world, here)
+        if not self._budget_left(here, blind):
+            return False
+        if not blind:
             if is_closeup(world, here) and self._blocking_untried(world, here):
                 return False                          # untried non-exits: explore first
             if not is_closeup(world, here) and not self._room_done(world, here):
@@ -248,7 +259,7 @@ class SweepSkill(SolverSkill):
             return None
         if here in self.found:
             return f"the sweep found something on this screen ({n} grid taps)"
-        left = len(self.plan(world)) if self._budget_left(here) else 0
+        left = len(self.plan(world)) if self._budget_left(here, self.blind(world, here)) else 0
         if left:
             return f"sweep in progress here: {n} grid taps changed nothing, {left} cells left"
         return f"this screen was swept: {n} grid taps, nothing changed"
