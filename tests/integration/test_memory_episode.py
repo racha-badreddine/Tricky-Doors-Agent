@@ -44,7 +44,9 @@ def test_wrong_verified_fact_raises_contradiction_and_agent_recovers(cfg_path, t
     result = Agent(cfg, parts, log).run()
     assert result.solved, result
     kinds = [c.kind for c in parts.world.contradictions()]
-    assert "unlock_failed" in kinds
+    # The stale fact is caught either by a failed unlock with it or, when investigate finishes its walk first
+    # and opens the exit with the gold key (21 Dec: a walk to a target is finished), by the conflicting fact.
+    assert {"unlock_failed", "fact_conflict"} & set(kinds)
     events = [json.loads(line) for line in log.read_text().splitlines()]
     assert any(e.get("contradiction", {}).get("subject") == "hall/exit_door" for e in events)
     assert parts.world.fact("hall/exit_door", "opens_with").value == "gold_key"   # corrected by a verified use

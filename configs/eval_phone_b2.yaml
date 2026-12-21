@@ -35,6 +35,8 @@ skills:
   sweep:
     sweep_grid: [8, 5]
     max_taps: 16             # detail order found the 15 Dec keys at taps 4 and 14
+    rooms: true                # sweep the room too once all its objects were tried and no frontier is left
+    closeup_first_taps: 6      # a fully tried close-up gets 6 sweep taps before explore may leave (21 Dec ruby)
   explore:
     unproductive_wait_untried: true
   leave_screen: {cap: 24}      # 24 actions on a screen without a new screen or item: tap back

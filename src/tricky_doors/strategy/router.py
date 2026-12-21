@@ -37,6 +37,10 @@ class _Base:
     llm: LLMClient | None = None
     view_chars: int = 1500
     current: str | None = field(default=None, init=False)
+    # A skill walking to a target it chose (investigate: "walk to <scene> ... to try <item> on <target>") keeps the
+    # turn until it arrives: set by the agent after each hop, used once (21 Dec run 012513: the LLM switched to
+    # explore mid-walk and investigate restarted the same walk, steps 86-106).
+    committed: str | None = field(default=None, init=False)
     _last_eligible: set[str] = field(default_factory=set, init=False)
     history: list[tuple[str, str]] = field(default_factory=list, init=False)   # (skill, event that ended it)
     _detail: dict[str, Any] = field(default_factory=dict, init=False)
@@ -56,6 +60,13 @@ class _Base:
             # A blind screen: explore could only wait, the sweep taps a grid. 20 Dec emulator run: B2's LLM kept
             # choosing explore here and waited 25 times; the sweep ran only when STUCK fired.
             eligible.remove("explore")
+        sweep = self.skills.get("sweep")
+        if "sweep" in eligible and "explore" in eligible and self.committed != "explore" \
+                and getattr(sweep, "sweep_first", None) and sweep.sweep_first(world):
+            # A close-up whose objects were all tried: a few grid taps before explore may walk away (21 Dec run
+            # 012513: the mask close-up was left after one tap twice and the ruby was never found). Also a room
+            # where explore has no object and no frontier left (it would only retry a tried object).
+            eligible.remove("explore")
         return eligible
 
     def select(self, world: WorldModel, goal: Goal, event: Event | None) -> Selection:
@@ -67,6 +78,10 @@ class _Base:
         if event is not None and self.current is not None:
             self.history = [*self.history, (self.current, event.value)][-6:]
         self._detail = {}
+        committed, self.committed = self.committed, None
+        if event is None and committed is not None and committed == self.current and committed in elig:
+            self._last_eligible = set(elig)
+            return Selection(self.skills[committed], elig, "finishing its walk", rerouted=False)
         if event is None and self.current in elig and not newly_eligible:   # sticky until something happens
             return Selection(self.skills[self.current], elig, "sticky", rerouted=False)
         if event == Event.STUCK:
