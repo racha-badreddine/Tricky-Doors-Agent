@@ -60,6 +60,7 @@ class Attempt(BaseModel):
     message: str | None = None  # what the game said after the action (Feedback.message, else new screen text)
     kind: str | None = None    # the target's kind when it was acted on ("item", "ui", ...)
     kept_item: bool = False    # use_item only: the item was not used up, nothing was gained, we did not move
+    popup: str | None = None   # a gain only: label of the one collectible the screen showed before the tap
 
 
 class ProvisionalItem(BaseModel):
