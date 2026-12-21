@@ -83,7 +83,9 @@ def item_name(world: WorldModel, item_id: str) -> str:
 def _inventory(world: WorldModel) -> str:
     if not world.state.inventory_known:
         return "hidden"
-    return ", ".join(item_name(world, i) for i in world.inventory) or "empty"
+    viewers = world.viewer_items()
+    return ", ".join(item_name(world, i) + (" (opens a page to read; not used on objects)" if i in viewers else "")
+                     for i in world.inventory) or "empty"
 
 
 def object_name(world: WorldModel, scene_id: str, hotspot_id: str) -> str:

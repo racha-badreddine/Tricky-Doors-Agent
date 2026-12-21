@@ -141,7 +141,10 @@ def candidate_pairs(
     out: list[Candidate] = []
     explored_out: bool | None = None            # asked only when a weak pair turns up
     weak = float(opts["pair_no_evidence"])
+    viewers = world.viewer_items() if hasattr(world, "viewer_items") else set()
     for item in world.inventory:
+        if item in viewers:
+            continue            # it opens its own page (a note, a recipe): not used on objects (run 142123)
         words = item_words(world, item)     # hash ids on the phone: the name counts too
         for sid in world.state.scenes:
             d = dist.get(sid)

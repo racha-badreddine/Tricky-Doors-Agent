@@ -174,7 +174,7 @@ def store_hints(world: WorldModel, item: str, picks: list[tuple[str, str]]) -> i
 
 def hints(world: WorldModel) -> list[Fact]:
     """The LLM's ideas still open (item held), best first (confidence, then oldest)."""
-    held = set(world.inventory)
+    held = set(world.inventory) - world.viewer_items()
     out = [f for f in world.state.facts.values()
            if f.source == Source.LLM and f.status == FactStatus.HYPOTHESIS and f.predicate.startswith(HINT_PREFIX)
            and f.value in held]
@@ -196,9 +196,12 @@ class HintAsker:
     def refresh_now(self, world: WorldModel) -> None:
         if self.llm is None or not world.state.inventory_known:
             return
+        viewers = world.viewer_items()
         for item in world.inventory:
             if self.calls >= self.max_calls:
                 return
+            if item in viewers:
+                continue                     # a note / recipe: it opens its own page, no object takes it
             objects = hint_objects(world, item, self.options)
             last = self.asked.get(item)
             if not objects or (last is not None and len(objects) < last + self.refresh):

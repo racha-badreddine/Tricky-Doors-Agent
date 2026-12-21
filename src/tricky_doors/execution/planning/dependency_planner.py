@@ -34,8 +34,11 @@ def _still_there(world: WorldModel, scene_id: str, hotspot_id: str) -> bool:
 def next_planned_action(world: WorldModel) -> Action | None:
     # Only verified knowledge (KNOWN_TRUE facts) is planned on: memory's planning snapshot.
     plan = world.to_planning_state()
+    viewers = world.viewer_items()
     here, inventory, visible = plan.scene_id or "", set(plan.inventory), set(plan.hotspots_here)
     for target, item in plan.pending_locks().items():      # known locks not unlocked in this episode
+        if item in viewers:
+            continue            # "opened" by an item that only opens its own page (run 142123 steps 165-176)
         lock_scene, lock = target.split("/", 1)
         if item in inventory:
             if lock_scene == here:
