@@ -127,6 +127,7 @@ class OpenAICompatLLM:
         extra_body: dict[str, Any] | None = None,
         transport: Callable[[str, dict[str, str], dict[str, Any], float], dict[str, Any]] | None = None,
         url_env: str = "TD_LLM_URL",
+        model_env: str = "TD_LLM_MODEL",
         **_: Any,
     ) -> None:
         # ``TD_LLM_URL`` overrides the config, like TD_PERCEPTION_URL: a teammate can use the Ollama of another
@@ -136,7 +137,8 @@ class OpenAICompatLLM:
         if env_url:
             base_url = env_url if urllib.parse.urlsplit(env_url).path.strip("/") else env_url.rstrip("/") + "/v1"
         self.base_url = base_url.rstrip("/")
-        self.model = model
+        # ``TD_LLM_MODEL`` overrides the config's model in the same way (e.g. a 14B model on a Colab T4).
+        self.model = (os.environ.get(model_env, "").strip() if model_env else "") or model
         self.temperature, self.max_tokens, self.timeout = temperature, max_tokens, timeout
         self.max_retries, self.retry_backoff = max_retries, retry_backoff
         self.extra_body = dict(extra_body or {})

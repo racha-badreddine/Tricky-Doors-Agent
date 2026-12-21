@@ -121,12 +121,19 @@ class AppConfig(_Cfg):
     text_feedback: TextFeedbackCfg = Field(default_factory=TextFeedbackCfg)
 
 
-def load_config(path: str | Path, overrides: dict[str, Any] | None = None) -> AppConfig:
-    data = yaml.safe_load(Path(path).read_text(encoding="utf-8")) or {}
+def _load_raw(path: Path, depth: int = 0) -> dict[str, Any]:
+    """A config file with its ``extends`` chain merged in (a config may extend one that extends another)."""
+    if depth > 8:
+        raise ValueError(f"config extends chain too long at {path}")
+    data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
     base = data.pop("extends", None)
     if base:
-        parent = yaml.safe_load((Path(path).parent / base).read_text(encoding="utf-8")) or {}
-        data = _deep_merge(parent, data)
+        data = _deep_merge(_load_raw(path.parent / base, depth + 1), data)
+    return data
+
+
+def load_config(path: str | Path, overrides: dict[str, Any] | None = None) -> AppConfig:
+    data = _load_raw(Path(path))
     if overrides:
         data = _deep_merge(data, overrides)
     return AppConfig.model_validate(data)

@@ -206,3 +206,38 @@ def test_sweep_first_in_a_room_where_explore_has_nothing_left(monkeypatch):
     assert _skill(rooms=True).sweep_first(room)
     monkeypatch.setattr(sweep_skill, "frontier_scenes", lambda world: ["closeup_2"])
     assert not _skill(rooms=True).sweep_first(room)         # explore can still walk somewhere new
+
+
+def test_room_first_taps_come_even_while_explore_has_frontiers(monkeypatch):
+    """21 Dec run 081436: the room always had a frontier; the table close-up opened at the last step."""
+    from tricky_doors.strategy import sweep_skill
+
+    room = _world(hud=HUD[:2])
+    _tap_all(room, hud=HUD[:2])
+    monkeypatch.setattr(sweep_skill, "frontier_scenes", lambda world: ["closeup_2"])
+    s = _skill(rooms=True, room_first_taps=2)
+    assert s.can_run(room, GOAL) and s.sweep_first(room)
+    s.propose(room, GOAL)
+    s.propose(room, GOAL)
+    assert not s.can_run(room, GOAL)                        # the rest waits for "no frontier left"
+    monkeypatch.setattr(sweep_skill, "frontier_scenes", lambda world: [])
+    assert s.can_run(room, GOAL)
+
+
+def test_closeup_spot_inner_keeps_the_tap_near_the_cell_middle():
+    """21 Dec run 081436: the ruby eye's cell was tapped on the ornament at its edge, 40 px from the eye."""
+    image = pytest.importorskip("PIL.Image")
+    pytest.importorskip("numpy")
+    from PIL import ImageDraw
+
+    im = image.new("RGB", SIZE, (40, 30, 20))
+    d = ImageDraw.Draw(im)
+    for i in range(0, 120, 12):                             # detail near the edge of one cell
+        d.line([(1840, 500 + i), (1930, 510 + i)], fill=(220, 220, 230), width=3)
+    w = _world()
+    _tap_all(w)
+    edge = _skill(frame=im).plan(w)[0]
+    inner = _skill(frame=im, closeup_spot_inner=0.5).plan(w)[0]
+    assert edge[0] == inner[0]                              # same cell first
+    (cx, cy), (ex, ey), (ix, iy) = inner[0].xy, edge[1], inner[1]
+    assert abs(ix - cx) + abs(iy - cy) < abs(ex - cx) + abs(ey - cy)

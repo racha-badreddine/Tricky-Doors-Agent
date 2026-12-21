@@ -61,6 +61,10 @@ SWEEP_DEFAULTS: dict[str, Any] = {
     "sweep_mask_margin": 12,        # px around HUD controls and HUD-by-position hotspots that are masked
     "sweep_inventory_half": 60,     # px around an inventory item's point that are masked
     "sweep_cover_max_cells": 2.0,   # a tried box above this many cells covers only its centre
+    # How that centre counts: "cell" = the whole cell holding it; "point" = like a tapped point (within
+    # sweep_point_radius of a cell centre). 21 Dec: the ruby sits 37 px under the mask close-up's centre, in the
+    # cell the centre tap had "covered"; on 20 Dec it came from a tap at (1181, 462), never from the centre.
+    "sweep_big_box_cover": "cell",
     "sweep_point_radius": 0.25,     # a tapped point covers a cell centre within this share of a cell
     # Always masked, as fractions (x1, y1, x2, y2) of the estimated screen: the currency corner
     # (World 01 fixtures: currency 0.91-0.99 of the width, top 7% of the height).
@@ -88,6 +92,8 @@ def sweep_options(options: Mapping[str, Any] | None = None) -> dict[str, Any]:
         raise ValueError(f"sweep_grid must be [columns, rows] with positive ints, got {grid!r}")
     if opts["sweep_passes"] not in (1, 2):
         raise ValueError(f"sweep_passes must be 1 or 2, got {opts['sweep_passes']!r}")
+    if opts["sweep_big_box_cover"] not in ("cell", "point"):
+        raise ValueError(f"sweep_big_box_cover must be 'cell' or 'point', got {opts['sweep_big_box_cover']!r}")
     return opts
 
 
@@ -204,7 +210,11 @@ def sweep_grid(
     centres: list[tuple[Point, str]] = []           # centres of tried boxes too big to cover their whole area
     for box, name in _tried(world, scene_id, opts):
         if (box[2] - box[0]) * (box[3] - box[1]) > float(opts["sweep_cover_max_cells"]) * cw * ch:
-            centres.append((((box[0] + box[2]) // 2, (box[1] + box[3]) // 2), name))
+            centre = ((box[0] + box[2]) // 2, (box[1] + box[3]) // 2)
+            if opts["sweep_big_box_cover"] == "point":
+                points.append((centre, f"centre of tried '{name}'"))
+            else:
+                centres.append((centre, name))
         else:
             boxes.append((box, name))
     fresh = [(tuple(h.bbox), _name(h)) for h in untried_objects(world, scene_id, opts)]

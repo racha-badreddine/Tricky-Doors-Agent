@@ -105,6 +105,14 @@ def _target(world: WorldModel, key: str) -> str:
     return name if scene == world.scene_id else f"{name} (in another room)"
 
 
+def _fact_words(world: WorldModel, f) -> str:
+    """A fact as words: items by name (21 Dec: the LLM read "opens with item_0fcd..._0002"), LLM ideas marked."""
+    value = item_name(world, f.value) if str(f.value).startswith("item_") else f.value
+    if f.predicate.startswith("llm_try:"):
+        return f"idea, not checked: try {value} on {_target(world, f.subject)}"
+    return f"{_target(world, f.subject)} {f.predicate.replace('_', ' ')} {value} [{f.status.value}]"
+
+
 def _outcome(outcome: str) -> str:
     if outcome.startswith("moved:"):
         return "moved to another room"
@@ -201,15 +209,15 @@ def render(world: WorldModel, goal: Goal, max_chars: int = 1500, replies: bool =
     elif unrecognized_puzzle(world, here, opts):
         lines.append("This screen looks like a puzzle the agent has no solver for: tapping around rarely helps "
                      "here; leave it unless an item to use is in the inventory")
-    facts = [f"{_target(world, f.subject)} {f.predicate.replace('_', ' ')} {f.value} [{f.status.value}]"
-             for f in world.state.facts.values()]
+    facts = [_fact_words(world, f) for f in world.state.facts.values()]
     if facts:
         lines.append("Known: " + "; ".join(facts[-8:]))
     clues = [c.text for c in world.clues()[-5:]]
     if clues:
         lines.append("Clues: " + " | ".join(clues))
-    recent = [f"{_target(world, f'{a.scene_id}/{a.target}')}{' with ' + a.item if a.item else ''} -> {_outcome(a.outcome)}"
-              f"{_reply(a.message) if replies else ''}" for a in world.state.attempts[-6:] if a.target != "-"]
+    recent = [f"{_target(world, f'{a.scene_id}/{a.target}')}{' with ' + item_name(world, a.item) if a.item else ''}"
+              f" -> {_outcome(a.outcome)}{_reply(a.message) if replies else ''}"
+              for a in world.state.attempts[-6:] if a.target != "-"]
     if recent:
         lines.append("Recent actions: " + "; ".join(recent))
     surprises = [f"{c.kind.replace('_', ' ')}: expected {c.expected}, saw {c.observed}"

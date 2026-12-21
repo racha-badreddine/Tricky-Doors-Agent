@@ -152,7 +152,7 @@ class Agent:
             skill.ctx.extras["frame"] = frame
         return size
 
-    def _item_maybe_missed(self, quick, before, after) -> bool:
+    def _item_maybe_missed(self, quick, before, after, action=None) -> bool:
         """The fast path saw the inventory strip change, but perception reports no new item (once per step).
 
         On the phone an item flies into the strip after a pick-up; a screenshot taken during that animation
@@ -165,6 +165,11 @@ class Agent:
             return False
         if after.scene_id != before.scene_id or quick.game_blocks > SCENE_CHANGE_BLOCKS:
             return False                       # a new screen repaints the strip too (15 Dec: 15-39 strip blocks)
+        if action is not None and action.kind == ActionKind.USE_ITEM \
+                and any(i.id == action.item for i in after.inventory):
+            # The used item is still there: the strip changed by its selection highlight (21 Dec run 081436: 26
+            # failed uses were looked at twice, ~40 s each, and no recheck found an item).
+            return False
         return {i.id for i in after.inventory} <= {i.id for i in before.inventory}
 
     USE_MIN_GAME_BLOCKS = 12      # ignore small world changes only when the inventory strip is also stable
@@ -190,8 +195,11 @@ class Agent:
         # use did not work, whatever the strip shows. 20 Dec run 190208: the name box and the game's reply made the
         # check "unsettled" or over USE_MIN_GAME_BLOCKS on 25 failed uses; each then cost 40-80 s of perception and
         # was saved as "opens_with" (the pot "opened" with four different items).
+        # Or the game's reply already says it failed (OCR of the quick screenshots). 21 Dec run 012513: 21 failed
+        # uses had game_blocks 12-31 or an unsettled check, so the reply was never looked at.
         if (obs is not None and quick.game_blocks < self.USE_SELECTED_MAX_GAME_BLOCKS
-                and (self._still_selected(obs, action.item, obs, getattr(self, "_quick_last", None))
+                and (self._says_failed(window)
+                     or self._still_selected(obs, action.item, obs, getattr(self, "_quick_last", None))
                      or self._selected_later(obs, action.item))):
             return True
         if quick.unsettled or quick.game_blocks >= self.USE_MIN_GAME_BLOCKS:
@@ -260,10 +268,12 @@ class Agent:
         except Exception:  # noqa: BLE001 (no reference: the check compares with the last perceived screen)
             self._rebase = None
 
-    USE_TOOLTIP_RECHECK_S = 1.0             # the game hides the item's name box while it shows its reply
+    # The game hides the item's name box while its reply is up (21 Dec runs: the reply stays 2-6 s; the name box
+    # was back on the perception screenshot every time, never on a screenshot 1 s after the quick check).
+    USE_TOOLTIP_RECHECK_S = (1.5, 1.5, 2.0)
 
     def _selected_later(self, obs: Observation, item: str | None) -> bool:
-        """One more screenshot a moment later: is the used item still selected (its name box back)?
+        """A few more screenshots, up to 5 s: is the used item still selected (its name box back)?
 
         21 Dec run 012513: on 43 of 44 failed uses the quick screenshots, taken right after the tap, did not show
         the name box (the game hides it while its reply is up); the perception screenshot a few seconds later did,
@@ -272,14 +282,15 @@ class Agent:
         device = getattr(getattr(self, "p", None), "device", None)
         if device is None or item is None:
             return False
-        try:
-            time.sleep(self.USE_TOOLTIP_RECHECK_S)
-            shot = device.screenshot()
-        except Exception:  # noqa: BLE001 (no screenshot: perceive as usual)
-            return False
-        if self._still_selected(obs, item, obs, shot):
-            self._quick_last = self._newest = shot
-            return True
+        for pause in self.USE_TOOLTIP_RECHECK_S:
+            try:
+                time.sleep(pause)
+                shot = device.screenshot()
+            except Exception:  # noqa: BLE001 (no screenshot: perceive as usual)
+                return False
+            if self._still_selected(obs, item, obs, shot):
+                self._quick_last = self._newest = shot
+                return True
         return False
 
     def _elapsed(self) -> float:
@@ -497,7 +508,7 @@ class Agent:
                         else:
                             after, observed_size = self._observe(step, window, frame_hint=self._quick_frame)
                         self._quick_frame = None
-                        if self._item_maybe_missed(quick, obs, after):
+                        if self._item_maybe_missed(quick, obs, after, action):
                             time.sleep(self.cfg.run.inventory_recheck_s)
                             again, size_again = self._observe(step, window)
                             recheck = {"items_before": [i.id for i in after.inventory],
@@ -521,6 +532,8 @@ class Agent:
                     world.update(observation=after, feedback=fb)
                     contradiction = world.contradiction()
                     term = sel.skill.check_termination(world, fb)
+                    llm_arms = [e for sk in p.skills.values()
+                                for e in (getattr(sk, "pop_llm_events", None) or (lambda: []))()]
                     self.log.write(
                         step=step, skill=sel.skill.name, goal=goal.kind.value, action=action.describe(),
                         scene=after.scene_id, changed=fb.changed, why=sel.reason, eligible=sel.eligible,
@@ -540,6 +553,7 @@ class Agent:
                         timing={"decide_s": decide_s, "act_s": act_s, "perceive_s": perceive_s},
                         **({"quick_check": quick.as_log()} if quick is not None else {}),
                         **({"inventory_recheck": recheck} if recheck is not None else {}),
+                        **({"llm_arms": llm_arms} if llm_arms else {}),
                     )
                     if fb.scene_after != fb.scene_before or fb.gained_items:
                         event = Event.NEW_INFO
