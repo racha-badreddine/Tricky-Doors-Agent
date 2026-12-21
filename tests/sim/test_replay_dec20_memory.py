@@ -67,7 +67,9 @@ def test_failed_uses_open_nothing(replayed):
 
 def test_the_late_key_is_not_named_back(replayed):
     _, w = replayed
-    assert w.item_label(ITEM + "0004") == "key"
+    # The pick-up box perception saw before the tap that brought it ("key with balls") names it now (Attempt.popup);
+    # before that, the collectible tapped at step 48 ("key"). Never "back", the tap it arrived with.
+    assert w.item_label(ITEM + "0004") == "key with balls"
 
 
 def test_explore_does_not_go_back_to_a_shelf_that_only_made_a_remark(replayed):

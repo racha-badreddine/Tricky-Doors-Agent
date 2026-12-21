@@ -381,6 +381,7 @@ class WorldModel:
                 kind=hs.kind if hs else None,
                 kept_item=bool(fb.action.item) and fb.action.item not in fb.lost_items and not fb.gained_items
                 and not outcome.startswith("moved:"),       # see _after_action: only a silent use is in doubt
+                popup=self._popup(rec) if fb.gained_items else None,
             )
         )
         source = self._gain_source(len(s.attempts) - 1)
@@ -412,6 +413,20 @@ class WorldModel:
             )
         return outcome
 
+    def _popup(self, rec: SceneRecord | None) -> str | None:
+        """The name the game showed for an item about to be picked up: the label of the screen's only object, a
+        collectible (applied before the observation after the tap, ``rec`` is still the screen tapped on).
+
+        A pick-up shows the item in a box with its name ("Potion recipe") until the next tap puts it in the
+        inventory (21 Dec run 153557, steps 18/19 and 66/67: sweep taps, so no target named it; perception had
+        boxed the popup as "potion recipe" / "ruby")."""
+        if rec is None:
+            return None
+        objects = [h for h in rec.hotspots.values() if self._is_object(h)]
+        if len(objects) != 1 or objects[0].kind != "item" or not objects[0].label:
+            return None
+        return objects[0].label
+
     def _gain_source(self, i: int) -> Attempt:
         """The attempt that gave what attempt ``i`` gained. Usually itself; but a pick-up can show in the
         inventory one step late (20 Dec: the key tapped at step 48 arrived with the tap on "back" at step 49,
@@ -434,7 +449,9 @@ class WorldModel:
         * An item use that worked opens its target (``opens_with``, KNOWN_TRUE), unless the reply says it
           failed, or nothing says it worked: the item stayed, nothing was gained, we did not move, and there
           was no reply or only a remark this scene made before. Then it is only a hypothesis (20 Dec step 76:
-          the item just stayed selected; step 33: the shelves' "so many different dishes" again).
+          the item just stayed selected; step 33: the shelves' "so many different dishes" again). Once an item
+          (kept, nothing gained) took us to the same screen from two objects, that screen is the item's own view:
+          neither use opened anything (``_item_view``, ``_forget_view_opens``).
         * "It is locked with a key." / "Some other item is needed.": the target is locked and wants an item.
         * "The lock has four keyholes ...": a lock that takes several keys (``MultiLock``).
         """
@@ -451,7 +468,13 @@ class WorldModel:
         if a.item and a.outcome != "no_change" and not refused:
             remark = a.message and any(replies.same_reply(a.message, b.message) for b in s.attempts
                                         if b is not a and b.scene_id == a.scene_id and b.step < a.step)
-            if a.kept_item and (not a.message or remark):
+            # Moved, the item kept, nothing gained: a door that let us through, or the item's own close-up (an item
+            # with "+" opens its view when used: 21 Dec run 153557, the potion recipe). The second object that
+            # leads to the same screen with the same item tells them apart.
+            moved_kept = a.outcome.startswith("moved:") and a.item not in fb.lost_items and not fb.gained_items
+            if moved_kept and self._item_view(a):
+                self._forget_view_opens(a)
+            elif a.kept_item and (not a.message or remark):
                 self._add_fact(Fact(subject=key, predicate="opens_with", value=a.item, status=FactStatus.HYPOTHESIS,
                                     confidence=0.5, source=Source.ACTION_RESULT, step=a.step,
                                     evidence=f"step {a.step}: {a.outcome}, but {a.item} stayed and nothing was gained"))
@@ -475,6 +498,33 @@ class WorldModel:
         for lock in s.multi_locks:
             if lock.scene_id == a.scene_id:
                 self._sync_lock(lock, a)
+
+    def _item_view(self, a: Attempt) -> bool:
+        """``a`` (an item use that moved us, the item kept) went where the same item went from another object: that
+        screen is the item's own view, not what the objects open (21 Dec run 153557: the potion recipe "opened"
+        the wooden puzzle piece, the metal cup and the ruby, each time to the recipe's close-up)."""
+        return any(b is not a and b.item == a.item and b.outcome == a.outcome
+                   and (b.scene_id, b.target) != (a.scene_id, a.target) for b in self.state.attempts)
+
+    def _forget_view_opens(self, a: Attempt) -> None:
+        """Undo what earlier uses of ``a.item`` that only showed its view were taken to prove: ``opens_with``,
+        ``opened`` and a ``state`` "open". The objects want an item again (their ``needs`` facts stay)."""
+        s = self.state
+        for b in s.attempts:
+            if b.item != a.item or b.outcome != a.outcome:
+                continue
+            key = ids.target_key(b.scene_id, b.target)
+            f = s.facts.get(f"{key}|opens_with")
+            if f is not None and f.value == a.item:
+                del s.facts[f"{key}|opens_with"]
+            st = s.facts.get(f"{key}|state")
+            if st is not None and st.value == "open" and st.step == b.step:
+                del s.facts[f"{key}|state"]
+                if (need := s.facts.get(f"{key}|needs")) is not None:     # the game's "locked" it replaced
+                    s.facts[f"{key}|state"] = need.model_copy(update={"predicate": "state", "value": "locked"})
+            s.opened = [k for k in s.opened if k != key]
+        self._remember("fact", a.step, a.scene_id, None,
+                       f"{a.item} only shows its own view ({a.outcome}): no opens_with from it")
 
     def _note(self, subject: str, predicate: str, value: str, a: Attempt, source: Source = Source.CV_OCR) -> None:
         """A fact the game told us (or a count memory keeps): it replaces an older value without a contradiction,
@@ -643,11 +693,15 @@ class WorldModel:
         return list(rec.hotspots.values()) if rec else []
 
     def item_label(self, item_id: str) -> str | None:
-        """Prefer the visible inventory name, then the label of the object picked up (a plain tap that gained it,
-        or the collectible tapped just before, see ``_gain_source``). An item a use gave is not named after the
+        """Prefer the visible inventory name, then the pick-up box's name (``Attempt.popup``), then the label of
+        the object picked up (a plain tap that gained it, or the collectible tapped just before, see
+        ``_gain_source``). An item a use gave is not named after the
         use's target (20 Dec: the key revealed by the broom on the cobweb was called "spider web")."""
         if label := self.state.item_labels.get(item_id):
             return label
+        for a in self.state.attempts:                       # the game's own pick-up box, when perception boxed it
+            if a.outcome == f"gained:{item_id}" and a.popup:
+                return a.popup
         for i, a in enumerate(self.state.attempts):
             if a.outcome == f"gained:{item_id}" and a.item is None:
                 a = self._gain_source(i)
