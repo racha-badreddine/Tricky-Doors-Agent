@@ -81,6 +81,15 @@ def run(config_path: str, log: bool, frames: bool = True, step: bool = False, ju
     parts = build(cfg)
     ready: list[str] = []
     problems = preflight(parts, ready)
+    if cfg.text_feedback.enabled:
+        from tricky_doors.perception.action_text import StripOCR  # noqa: PLC0415 (optional OCR dependency)
+
+        try:
+            line = f"ocr: {StripOCR(cfg.text_feedback).preflight()}"
+            print(f"preflight   : {line}")
+            ready.append(line)
+        except Exception as e:  # noqa: BLE001 (stop before the run, as for the other parts)
+            problems.append(f"ocr: {e}")
     if problems:
         for p in problems:
             print(f"preflight   : FAILED {p}", file=sys.stderr)

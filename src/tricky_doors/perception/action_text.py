@@ -41,6 +41,17 @@ class StripOCR:
         except (ImportError, OSError, RuntimeError, ValueError):
             self._unavailable = True
 
+    def preflight(self) -> str:
+        """Open the OCR backend now; raise when it cannot load (21 Dec run 081436: after a PC restart
+        TESSDATA_PREFIX was not set, every read said ``backend_unavailable`` and the agent ran 250 steps without
+        the game's replies)."""
+        self._open_backend()
+        if self._api is None:
+            raise RuntimeError("tesserocr could not load (set TESSDATA_PREFIX to the folder with "
+                               f"{self.cfg.language}.traineddata, or text_feedback.tessdata in the config)")
+        where = self.cfg.tessdata or environ.get("TESSDATA_PREFIX") or "default tessdata"
+        return f"tesserocr ready ({self.cfg.language}, {where})"
+
     def read(self, frame: object) -> StripRead:
         """Distinguish a clear strip from an uncertain read, including missing dependencies."""
         self._open_backend()

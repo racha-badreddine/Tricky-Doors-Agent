@@ -50,7 +50,10 @@ OWN: dict[str, Any] = {
     "order": "detail",       # detail: most detailed cells first, tap on their detail; centre: Member 3's grid as is
     "min_detail": 0.02,      # share of edge pixels a cell needs (order: detail; 0 = tap every cell)
     "spot_px": 60,           # size of the window that finds the most detailed spot in a cell
+    "closeup_spot_inner": 1.0,   # in a close-up, the spot is searched in this central share of the cell (1 = all)
     "rooms": False,          # also sweep a room once every object there was tried and no frontier is left
+    "room_first_taps": 0,    # with ``rooms``: the first taps of a room sweep come as soon as its objects were tried,
+                             # even while explore still has frontiers (the rest waits for "no frontier left")
     "closeup_first_taps": 0,   # a close-up whose objects were all tried gets this many sweep taps before explore
                                # may leave it (router); 0 = off
 }
@@ -137,11 +140,21 @@ class SweepSkill(SolverSkill):
         size = self._size()
         cells = sweep_cells(world, here, self.opts, tapped_points=self.cells_done.get(here, ()), screen=size)
         edges = self._edge_map()
+        closeup = is_closeup(world, here)   # rooms keep the whole cell (21 Dec: the dagger is at a cell's edge)
         if edges is None or size is None or abs(edges.shape[1] * _SCALE - size[0]) > 2 * _SCALE:
             return [(c, c.xy) for c in cells]
         scored = []
         for i, c in enumerate(cells):
             detail, spot = detail_spot(edges, c.bbox, int(self.own["spot_px"]))
+            inner = float(self.own["closeup_spot_inner"]) if closeup else 1.0
+            if inner < 1.0 and spot is not None:
+                # 21 Dec run 081436: the ruby fills the mask's left eye; the eye's cell was tapped on the ornament
+                # at its edge (most edges), 40 px from the eye. Near the centre the spot stays on what is there.
+                x1, y1, x2, y2 = c.bbox
+                hw, hh = (x2 - x1) * inner / 2, (y2 - y1) * inner / 2
+                cx, cy = (x1 + x2) / 2, (y1 + y2) / 2
+                core = (int(cx - hw), int(cy - hh), int(cx + hw), int(cy + hh))
+                spot = detail_spot(edges, core, min(int(self.own["spot_px"]), int(2 * hw), int(2 * hh)))[1] or spot
             if detail >= float(self.own["min_detail"]):
                 scored.append((-detail, i, c, (int(spot[0]), int(spot[1])) if spot else c.xy))
         scored.sort(key=lambda t: (t[0], t[1]))         # most detail first; ties keep Member 3's order
@@ -182,8 +195,12 @@ class SweepSkill(SolverSkill):
         room while the cobweb close-up (simple key) was never found: perception never boxed it, only a grid tap
         on that corner opens it (found that way by luck on 18 Dec, through a box around the shelf).
         """
-        return bool(self.own["rooms"]) and not untried_objects(world, here, self.opts) \
-            and not frontier_scenes(world)
+        if not self.own["rooms"] or untried_objects(world, here, self.opts):
+            return False
+        # 21 Dec run 081436: the table close-up (key with monograms, small ladder) opens only from a tap on the
+        # things on the table; perception's "wooden table" box was tapped at its centre (no effect) and the room
+        # always had a frontier, so the room sweep never came; the close-up opened at step 250, the last one.
+        return len(self.taps.get(here, [])) < int(self.own["room_first_taps"]) or not frontier_scenes(world)
 
     def sweep_first(self, world: WorldModel) -> bool:
         """A close-up whose objects were all tried and that got fewer than ``closeup_first_taps`` sweep taps.

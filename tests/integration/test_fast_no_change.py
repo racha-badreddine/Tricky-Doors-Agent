@@ -459,3 +459,63 @@ def test_an_unselect_tap_gives_the_quick_check_a_new_reference(monkeypatch):
                       hotspots=[Hotspot(id="jar", bbox=(1000, 100, 1200, 300))])
     ex.run(Action(kind=ActionKind.TAP, target="jar"), obs, observed_size=(2340, 1080), selected=(751, 993))
     assert phone.taps == [(751, 993), (1100, 200)] and me._rebase == "after-unselect"
+
+
+def test_a_failed_use_the_game_replied_to_needs_no_perception_even_with_a_shaky_check():
+    """21 Dec run 012513: 21 failed uses had 12-31 changed blocks or an unsettled check, so the reply
+    ("This item is unlikely to be of any use...") was never read before perceiving."""
+    from types import SimpleNamespace
+
+    from tricky_doors.app.agent import Agent
+    from tricky_doors.contracts.actions import Action, ActionKind
+    from tricky_doors.contracts.observation import InventoryItem, Observation
+    from tricky_doors.execution.frame_diff import FrameChange
+
+    me = SimpleNamespace(USE_MIN_GAME_BLOCKS=Agent.USE_MIN_GAME_BLOCKS, FAILED_USE_WORDS=Agent.FAILED_USE_WORDS,
+                         USE_SELECTED_MAX_GAME_BLOCKS=Agent.USE_SELECTED_MAX_GAME_BLOCKS, _quick_last=None)
+    me._says_failed = lambda window: Agent._says_failed(me, window)
+    me._still_selected = lambda before, item, after, frame=None: False
+    me._selected_later = lambda obs, item: False
+    obs = Observation(step=1, scene_id="room", inventory=[InventoryItem(id="stick", xy=(751, 993))])
+    use = Action(kind=ActionKind.USE_ITEM, item="stick", target="floor")
+    shaky = FrameChange(changed=True, game_blocks=16, inventory_blocks=13, animated_blocks=0, game_total=1752,
+                        unsettled=True, message_blocks=141)
+    said = SimpleNamespace(latest_text=lambda: "This item is unlikely to be of any use in this situation.")
+    quiet = SimpleNamespace(latest_text=lambda: None)
+    assert Agent._failed_use(me, use, shaky, said, obs)
+    assert not Agent._failed_use(me, use, shaky, quiet, obs)
+
+
+def test_ocr_preflight_names_the_missing_tessdata(monkeypatch):
+    """21 Dec run 081436: TESSDATA_PREFIX was not set after a restart and 250 steps ran without the replies."""
+    import pytest
+
+    from tricky_doors.core.config import TextFeedbackCfg
+    from tricky_doors.perception.action_text import StripOCR
+
+    ocr = StripOCR(TextFeedbackCfg(enabled=True))
+    monkeypatch.setattr(ocr, "_open_backend", lambda: None)
+    with pytest.raises(RuntimeError, match="TESSDATA_PREFIX"):
+        ocr.preflight()
+    ocr._api = object()
+    assert ocr.preflight().startswith("tesserocr ready")
+
+
+def test_no_inventory_recheck_after_a_use_that_kept_its_item():
+    """21 Dec run 081436: 26 failed uses were looked at twice (the item's highlight changed the strip)."""
+    from types import SimpleNamespace
+
+    from tricky_doors.app.agent import Agent
+    from tricky_doors.contracts.actions import Action, ActionKind
+    from tricky_doors.contracts.observation import InventoryItem, Observation
+    from tricky_doors.execution.frame_diff import FrameChange
+
+    me = SimpleNamespace(cfg=SimpleNamespace(run=SimpleNamespace(inventory_recheck_s=1.5)))
+    inv = [InventoryItem(id="stick", xy=(751, 993))]
+    obs = Observation(step=1, scene_id="room", inventory=inv, inventory_known=True)
+    strip = FrameChange(changed=True, game_blocks=12, inventory_blocks=14, animated_blocks=0, game_total=1752)
+    use = Action(kind=ActionKind.USE_ITEM, item="stick", target="floor")
+    tap = Action(kind=ActionKind.TAP, target="floor")
+    assert not Agent._item_maybe_missed(me, strip, obs, obs, use)
+    assert Agent._item_maybe_missed(me, strip, obs, obs, tap)
+    assert Agent._item_maybe_missed(me, strip, obs, obs)
