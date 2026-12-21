@@ -118,7 +118,7 @@ class OpenAICompatLLM:
         base_url: str = "http://localhost:11434/v1",
         model: str = "qwen2.5:7b-instruct",
         api_key: str = "",
-        api_key_env: str = "",
+        api_key_env: str = "TD_LLM_KEY",
         temperature: float = 0.0,
         max_tokens: int = 300,
         timeout: float = 120.0,
@@ -137,7 +137,8 @@ class OpenAICompatLLM:
         if env_url:
             base_url = env_url if urllib.parse.urlsplit(env_url).path.strip("/") else env_url.rstrip("/") + "/v1"
         self.base_url = base_url.rstrip("/")
-        # ``TD_LLM_MODEL`` overrides the config's model in the same way (e.g. a 14B model on a Colab T4).
+        # ``TD_LLM_MODEL`` overrides the config's model in the same way (e.g. a 14B model on a Colab T4), and
+        # ``TD_LLM_KEY`` (default api_key_env) is the token of notebooks/colab_llm_server.ipynb's proxy.
         self.model = (os.environ.get(model_env, "").strip() if model_env else "") or model
         self.temperature, self.max_tokens, self.timeout = temperature, max_tokens, timeout
         self.max_retries, self.retry_backoff = max_retries, retry_backoff
