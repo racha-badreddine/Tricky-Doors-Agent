@@ -552,6 +552,28 @@ class WorldModel:
             }
         )
 
+    def viewer_items(self) -> set[str]:
+        """Held items whose use opens a screen of their own (a note, a recipe, a map) instead of acting on the
+        target: a use of the item moved to a screen with no objects, or uses on two different targets moved to
+        the same screen, and the item is still held. Item skills leave them out (21 Dec run 142123: the
+        "weathered map" is a recipe page; each of its 15 uses opened it, memory read "the use worked", and 46 of
+        262 steps went to opening and closing it)."""
+        moves: dict[str, list[tuple[str, str]]] = {}
+        for a in self.state.attempts:
+            if a.item and a.item != SELECTED_ITEM and a.outcome.startswith("moved:"):
+                moves.setdefault(a.item, []).append((a.target, a.outcome.split(":", 1)[1]))
+        out: set[str] = set()
+        held = set(self.state.inventory)
+        for item, went in moves.items():
+            if item not in held:
+                continue                     # used up: it really acted on its target (a key in a lock)
+            for dest in {d for _, d in went}:
+                rec = self.state.scenes.get(dest)
+                empty = rec is not None and not any(self._is_object(h) for h in rec.hotspots.values())
+                if empty or len({t for t, d in went if d == dest}) >= 2:
+                    out.add(item)
+        return out
+
     def add_hypothesis(self, fact: Fact) -> bool:
         """Store an unverified idea from outside memory (e.g. the LLM's "try the broom on the cobweb").
 
