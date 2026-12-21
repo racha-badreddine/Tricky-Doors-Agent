@@ -335,6 +335,7 @@ def test_a_use_that_leaves_the_item_selected_failed_and_needs_no_perception():
     me._says_failed = lambda window: Agent._says_failed(me, window)
     me._selected = lambda obs, frame=None: Agent._selected(me, obs, frame)
     me._still_selected = lambda before, item, after, frame=None: Agent._still_selected(me, before, item, after, frame)
+    me._selected_later = lambda obs, item: False
     obs = Observation(step=1, scene_id="room", inventory=[InventoryItem(id="kwb", xy=(751, 993))])
     use = Action(kind=ActionKind.USE_ITEM, item="kwb", target="wall")
     highlight = FrameChange(changed=True, game_blocks=4, inventory_blocks=14, animated_blocks=0, game_total=1752,
@@ -365,6 +366,7 @@ def test_a_failed_use_with_the_item_still_selected_needs_no_perception_even_when
     me._says_failed = lambda window: Agent._says_failed(me, window)
     me._selected = lambda obs, frame=None: Agent._selected(me, obs, frame)
     me._still_selected = lambda before, item, after, frame=None: Agent._still_selected(me, before, item, after, frame)
+    me._selected_later = lambda obs, item: False
     obs = Observation(step=1, scene_id="shelf", inventory=[InventoryItem(id="stick", xy=(751, 993))])
     use = Action(kind=ActionKind.USE_ITEM, item="stick", target="pot")
     shaky = FrameChange(changed=True, game_blocks=17, inventory_blocks=23, animated_blocks=0, game_total=1752,
@@ -373,3 +375,87 @@ def test_a_failed_use_with_the_item_still_selected_needs_no_perception_even_when
     opened = FrameChange(changed=True, game_blocks=1100, inventory_blocks=23, animated_blocks=0, game_total=1752,
                          unsettled=True, message_blocks=0)
     assert not Agent._failed_use(me, use, opened, None, obs)                 # a new view: perceive
+
+
+def test_only_a_hop_of_a_target_walk_that_moved_and_found_nothing_is_committed():
+    from types import SimpleNamespace
+
+    from tricky_doors.app.agent import Agent
+    from tricky_doors.contracts.skill import Event, Termination
+
+    me = SimpleNamespace(WALK_PREFIX=Agent.WALK_PREFIX, MAX_COMMITTED_HOPS=Agent.MAX_COMMITTED_HOPS, _hops=0)
+    walk = SimpleNamespace(rationale="walk to s7 via 'back' to try key on safe (pair 1.00)")
+    moved, there = SimpleNamespace(scene_id="s2"), SimpleNamespace(scene_id="s1")
+    found_nothing, gained = SimpleNamespace(gained_items=[]), SimpleNamespace(gained_items=["coin"])
+    goes_on = Agent._walk_goes_on
+    assert goes_on(me, None, walk, Termination.CONTINUE, Event.NEW_INFO, "s1", moved, found_nothing)
+    assert not goes_on(me, None, walk, Termination.CONTINUE, Event.NEW_INFO, "s1", there, found_nothing)
+    assert not goes_on(me, None, walk, Termination.CONTINUE, Event.NEW_INFO, "s1", moved, gained)
+    assert not goes_on(me, None, walk, Termination.CONTINUE, Event.CONTRADICTION, "s1", moved, found_nothing)
+    other = SimpleNamespace(rationale="walking to frontier scene 's3' via 'back'")
+    assert not goes_on(me, None, other, Termination.CONTINUE, Event.NEW_INFO, "s1", moved, found_nothing)
+    me._hops = 0
+    assert [goes_on(me, None, walk, Termination.CONTINUE, None, "s1", moved, found_nothing)
+            for _ in range(7)] == [True] * 6 + [False]                     # a walk that never arrives
+
+
+def test_a_failed_use_whose_name_box_comes_back_a_moment_later_needs_no_perception(monkeypatch):
+    """21 Dec run 012513: the quick screenshots did not show the name box (hidden under the game's reply); one
+    more screenshot a second later did. 43 of 44 failed uses were perceived for 19-64 s each."""
+    from types import SimpleNamespace
+
+    from PIL import Image, ImageDraw
+
+    from tricky_doors.app import agent as agent_module
+    from tricky_doors.app.agent import Agent
+    from tricky_doors.contracts.actions import Action, ActionKind
+    from tricky_doors.contracts.observation import InventoryItem, Observation
+    from tricky_doors.execution.frame_diff import FrameChange
+    from tricky_doors.execution.selection import TOOLTIP_RGB
+
+    plain = Image.new("RGB", (2340, 1080), (60, 40, 30))
+    later = plain.copy()
+    ImageDraw.Draw(later).rectangle((582, 820, 933, 884), fill=TOOLTIP_RGB)
+    monkeypatch.setattr(agent_module.time, "sleep", lambda s: None)
+    phone = SimpleNamespace(screenshot=lambda: later)
+    me = SimpleNamespace(USE_MIN_GAME_BLOCKS=Agent.USE_MIN_GAME_BLOCKS, FAILED_USE_WORDS=Agent.FAILED_USE_WORDS,
+                         USE_SELECTED_MAX_GAME_BLOCKS=Agent.USE_SELECTED_MAX_GAME_BLOCKS,
+                         USE_TOOLTIP_RECHECK_S=Agent.USE_TOOLTIP_RECHECK_S, p=SimpleNamespace(device=phone),
+                         _quick_frame=None, _quick_last=plain, _newest=plain, last_frame=None)
+    me._says_failed = lambda window: Agent._says_failed(me, window)
+    me._selected = lambda obs, frame=None: Agent._selected(me, obs, frame)
+    me._still_selected = lambda before, item, after, frame=None: Agent._still_selected(me, before, item, after, frame)
+    me._selected_later = lambda obs, item: Agent._selected_later(me, obs, item)
+    obs = Observation(step=1, scene_id="room", inventory=[InventoryItem(id="stick", xy=(751, 993))])
+    use = Action(kind=ActionKind.USE_ITEM, item="stick", target="floor")
+    shaky = FrameChange(changed=True, game_blocks=9, inventory_blocks=11, animated_blocks=0, game_total=1752,
+                        unsettled=True, message_blocks=141)
+    assert Agent._failed_use(me, use, shaky, None, obs) and me._newest is later
+    phone.screenshot = lambda: plain                                         # it really worked: no name box
+    me._quick_last = me._newest = plain
+    assert not Agent._failed_use(me, use, shaky, None, obs)
+
+
+def test_an_unselect_tap_gives_the_quick_check_a_new_reference(monkeypatch):
+    """21 Dec run 012513: after an unselect the strip had changed, so the check perceived the screen (and then
+    rechecked the inventory): ~74 s per plain tap, 41 times."""
+    from types import SimpleNamespace
+
+    from tricky_doors.app import agent as agent_module
+    from tricky_doors.app.agent import Agent
+    from tricky_doors.contracts.actions import Action, ActionKind
+    from tricky_doors.contracts.observation import Hotspot, InventoryItem, Observation
+    from tricky_doors.execution.executor import Executor
+
+    monkeypatch.setattr(agent_module.time, "sleep", lambda s: None)
+    shots = iter(["after-unselect"])
+    phone = SimpleNamespace(taps=[], tap=lambda x, y: phone.taps.append((x, y)), screenshot=lambda: next(shots),
+                            recent_size=lambda: (2340, 1080))
+    me = SimpleNamespace(UNSELECT_SETTLE_S=0, cfg=SimpleNamespace(run=SimpleNamespace(fast_no_change=True)),
+                         p=SimpleNamespace(device=phone), _rebase=None)
+    ex = Executor(phone)
+    ex.after_unselect = lambda: Agent._rebase_after_unselect(me)
+    obs = Observation(step=1, scene_id="room", inventory=[InventoryItem(id="stick", xy=(751, 993))],
+                      hotspots=[Hotspot(id="jar", bbox=(1000, 100, 1200, 300))])
+    ex.run(Action(kind=ActionKind.TAP, target="jar"), obs, observed_size=(2340, 1080), selected=(751, 993))
+    assert phone.taps == [(751, 993), (1100, 200)] and me._rebase == "after-unselect"

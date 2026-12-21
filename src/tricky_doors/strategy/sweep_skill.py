@@ -39,6 +39,7 @@ from tricky_doors.contracts.goals import Goal
 from tricky_doors.contracts.skill import Proposal, SkillContext, SolverSkill, Termination
 from tricky_doors.core.registries import SKILLS
 from tricky_doors.exploration.exits import likely_exit
+from tricky_doors.exploration.frontier import frontier_scenes
 from tricky_doors.exploration.hud import is_back
 from tricky_doors.exploration.scoring import candidates
 from tricky_doors.exploration.sweep import Cell, is_closeup, sweep_cells, sweep_options, untried_objects
@@ -49,6 +50,9 @@ OWN: dict[str, Any] = {
     "order": "detail",       # detail: most detailed cells first, tap on their detail; centre: Member 3's grid as is
     "min_detail": 0.02,      # share of edge pixels a cell needs (order: detail; 0 = tap every cell)
     "spot_px": 60,           # size of the window that finds the most detailed spot in a cell
+    "rooms": False,          # also sweep a room once every object there was tried and no frontier is left
+    "closeup_first_taps": 0,   # a close-up whose objects were all tried gets this many sweep taps before explore
+                               # may leave it (router); 0 = off
 }
 _SCALE = 4                   # the screenshot is shrunk this much to find detail
 
@@ -164,9 +168,39 @@ class SweepSkill(SolverSkill):
         here = world.scene_id
         if not here or world.puzzle_kind or not self._budget_left(here):
             return False
-        if not self.blind(world, here) and (not is_closeup(world, here) or self._blocking_untried(world, here)):
-            return False                              # rooms: explore; untried non-exits: explore first
+        if not self.blind(world, here):
+            if is_closeup(world, here) and self._blocking_untried(world, here):
+                return False                          # untried non-exits: explore first
+            if not is_closeup(world, here) and not self._room_done(world, here):
+                return False                          # rooms: explore (and walk to frontiers) first
         return bool(self.plan(world))
+
+    def _room_done(self, world: WorldModel, here: str) -> bool:
+        """A room the sweep may tap: every object tried and explore has no frontier left (``rooms`` option).
+
+        21 Dec run 012513: from step 181 explore said "no frontier left; retrying best hotspot" eight times in the
+        room while the cobweb close-up (simple key) was never found: perception never boxed it, only a grid tap
+        on that corner opens it (found that way by luck on 18 Dec, through a box around the shelf).
+        """
+        return bool(self.own["rooms"]) and not untried_objects(world, here, self.opts) \
+            and not frontier_scenes(world)
+
+    def sweep_first(self, world: WorldModel) -> bool:
+        """A close-up whose objects were all tried and that got fewer than ``closeup_first_taps`` sweep taps.
+
+        21 Dec run 012513: the mask close-up (ruby) was left after one tap on both visits; the LLM chose explore,
+        which walked away, though the sweep was eligible ("all grid cells have been tapped", it wrote: none was).
+        On 20 Dec the ruby came after a few taps around the mask. The router then leaves explore out.
+        """
+        here = world.scene_id or ""
+        if here and not is_closeup(world, here) and not world.puzzle_kind and self._room_done(world, here):
+            # A room where explore could only retry a tried object. 20 Dec run 190208: a room sweep tap at
+            # (1298, 30) opened the knife close-up (step 97); 21 Dec 012513 never swept the room: no knife, and the
+            # replay at step 198 shows taps 5 and 12 of a room sweep on the dagger and on the cobweb.
+            return True
+        n = int(self.own["closeup_first_taps"])
+        return (n > 0 and bool(here) and is_closeup(world, here) and not world.puzzle_kind
+                and len(self.taps.get(here, [])) < n and not untried_objects(world, here, self.opts))
 
     def estimate_cost(self, world: WorldModel, goal: Goal) -> float:
         return 4.0

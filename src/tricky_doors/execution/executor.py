@@ -35,6 +35,7 @@ class Executor:
     def __init__(self, device: Device) -> None:
         self.device = device
         self.sent: list[dict] = []     # what the last run() sent to the device (taps/swipes in pixels), for the logs
+        self.after_unselect: Callable[[], None] | None = None   # called after an unselect tap (app/agent.py)
 
     def _tap(self, xy: PixelPoint) -> None:
         self.sent.append({"tap": list(xy)})
@@ -45,6 +46,10 @@ class Executor:
         if selected is not None:
             self.sent.append({"unselect": list(selected)})
             self.device.tap(*selected)
+            if self.after_unselect is not None:
+                # 21 Dec run 012513: the strip changed by the unselect made the agent's check perceive the
+                # screen twice after the real tap (41 steps, ~74 s each). The agent takes a new reference here.
+                self.after_unselect()
 
     def run(
         self,

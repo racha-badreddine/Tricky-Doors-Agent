@@ -304,3 +304,23 @@ def test_an_object_the_game_called_useless_is_never_an_item_target():
              observation=Observation(step=2, scene_id="room", hotspots=[box, pad],
                                      inventory=[InventoryItem(id="item_k", xy=(751, 993))]))
     assert {c.target_id for c in candidate_pairs(w)} == {"hs_pad"}
+
+
+def test_a_reply_to_an_item_use_does_not_make_the_object_useless():
+    """21 Dec run 012513: "This item is unlikely to be of any use..." after the key on the floor; the floor still
+    needed "some other item". Only a plain tap's reply says the object itself is useless."""
+    from tricky_doors.contracts.actions import Action, ActionKind
+    from tricky_doors.contracts.feedback import Feedback
+    from tricky_doors.contracts.observation import Hotspot, InventoryItem, Observation
+    from tricky_doors.exploration.candidates import candidate_options, useless
+    from tricky_doors.memory.world_model import WorldModel
+
+    floor = Hotspot(id="hs_floor", bbox=(600, 700, 1500, 880), label="trapdoor")
+    inv = [InventoryItem(id="item_k", xy=(751, 993)), InventoryItem(id="item_s", xy=(892, 993))]
+    w = WorldModel()
+    w.update(observation=Observation(step=0, scene_id="room", hotspots=[floor], inventory=inv))
+    w.update(feedback=Feedback(step=1, action=Action(kind=ActionKind.USE_ITEM, item="item_k", target="hs_floor"),
+                               scene_before="room", scene_after="room", changed=True,
+                               message="This item is unlikely to be of any use in this situation."),
+             observation=Observation(step=1, scene_id="room", hotspots=[floor], inventory=inv))
+    assert not useless(w, "room", floor, candidate_options())

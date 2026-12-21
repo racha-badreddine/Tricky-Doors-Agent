@@ -74,6 +74,8 @@ class Agent:
         self.last_frame = None                    # screenshot of the latest perceived observation
         self._quick_frame = None                  # the fast path's last screenshot, when it showed a settled change
         self._quick_last = None                   # the fast path's last screenshot, settled or not
+        self._rebase = None                       # screenshot taken right after an unselect tap (quick check reference)
+        self.executor.after_unselect = self._rebase_after_unselect
         self._newest = None                       # the newest screenshot of either kind (selected-item check)
 
     def _selected(self, obs: Observation, frame=None) -> tuple[int, int] | None:
@@ -94,6 +96,24 @@ class Agent:
         old = next((i for i in before.inventory if i.id == item), None)
         now = self._selected(after, frame)
         return old is not None and now is not None and abs(now[0] - old.xy[0]) <= 40
+
+    WALK_PREFIX = "walk to "                # investigate's walk to a scene holding the target it chose
+    MAX_COMMITTED_HOPS = 6
+
+    def _walk_goes_on(self, sel, proposal, term, event, scene_before, world, fb=None) -> bool:
+        if not (getattr(proposal, "rationale", "") or "").startswith(self.WALK_PREFIX) or fb is None \
+                or fb.gained_items:
+            self._hops = 0
+            return False
+        moved = world.scene_id is not None and world.scene_id != scene_before
+        if term != Termination.CONTINUE or event not in (None, Event.NEW_INFO) or not moved:
+            self._hops = 0
+            return False
+        self._hops = getattr(self, "_hops", 0) + 1
+        if self._hops > self.MAX_COMMITTED_HOPS:              # a walk that never arrives: let the router decide
+            self._hops = 0
+            return False
+        return True
 
     def _share_frame(self, frame) -> tuple[int, int] | None:
         """Remember the perceived frame (fast path) and give it and its size to skills (e.g. sweep)."""
@@ -143,7 +163,8 @@ class Agent:
         # check "unsettled" or over USE_MIN_GAME_BLOCKS on 25 failed uses; each then cost 40-80 s of perception and
         # was saved as "opens_with" (the pot "opened" with four different items).
         if (obs is not None and quick.game_blocks < self.USE_SELECTED_MAX_GAME_BLOCKS
-                and self._still_selected(obs, action.item, obs, getattr(self, "_quick_last", None))):
+                and (self._still_selected(obs, action.item, obs, getattr(self, "_quick_last", None))
+                     or self._selected_later(obs, action.item))):
             return True
         if quick.unsettled or quick.game_blocks >= self.USE_MIN_GAME_BLOCKS:
             return False
@@ -191,10 +212,47 @@ class Agent:
                 window.sample(second, started, time.monotonic())
         except Exception:  # noqa: BLE001 (a failed quick check just means: perceive normally)
             return None
-        change = frame_diff.compare(self.last_frame, first, second)
+        # After an unselect tap the strip changed on purpose: compare with the screen as it was then.
+        base, self._rebase = (self._rebase if self._rebase is not None else self.last_frame), None
+        change = frame_diff.compare(base, first, second)
         self._quick_frame = second if change is not None and not change.unsettled else None
         self._quick_last = self._newest = second  # the newest screenshot, settled or not (selected-item check)
         return change
+
+    UNSELECT_SETTLE_S = 0.4                 # the item's highlight and name box go away
+
+    def _rebase_after_unselect(self) -> None:
+        """The quick check's reference after an unselect tap: the same screen with the item unselected."""
+        self._rebase = None
+        if not self.cfg.run.fast_no_change:
+            return
+        try:
+            time.sleep(self.UNSELECT_SETTLE_S)
+            self._rebase = self.p.device.screenshot()
+        except Exception:  # noqa: BLE001 (no reference: the check compares with the last perceived screen)
+            self._rebase = None
+
+    USE_TOOLTIP_RECHECK_S = 1.0             # the game hides the item's name box while it shows its reply
+
+    def _selected_later(self, obs: Observation, item: str | None) -> bool:
+        """One more screenshot a moment later: is the used item still selected (its name box back)?
+
+        21 Dec run 012513: on 43 of 44 failed uses the quick screenshots, taken right after the tap, did not show
+        the name box (the game hides it while its reply is up); the perception screenshot a few seconds later did,
+        on 41 of them. Each of those uses cost 19-64 s of perception.
+        """
+        device = getattr(getattr(self, "p", None), "device", None)
+        if device is None or item is None:
+            return False
+        try:
+            time.sleep(self.USE_TOOLTIP_RECHECK_S)
+            shot = device.screenshot()
+        except Exception:  # noqa: BLE001 (no screenshot: perceive as usual)
+            return False
+        if self._still_selected(obs, item, obs, shot):
+            self._quick_last = self._newest = shot
+            return True
+        return False
 
     def _elapsed(self) -> float:
         return round(time.monotonic() - self._t0, 2)
@@ -328,7 +386,7 @@ class Agent:
                 explanation = self._explain(sel.skill, world, goal)
                 proposal_size = observed_size
                 counts[sel.skill.name] = counts.get(sel.skill.name, 0) + 1
-                event, term = None, Termination.CONTINUE
+                event, term, fb, scene_before = None, Termination.CONTINUE, None, world.scene_id
                 for action in proposal.actions:
                     obs_before = self.obs_ref
                     if self.supervisor is not None:
@@ -359,6 +417,7 @@ class Agent:
                         previous = obs.feedback_strip.text if obs.feedback_strip else None
                         window = ActionTextWindow(self._ocr, previous)
                     selected = self._selected(obs)
+                    self._rebase = None
                     # The screen showed no objects; memory kept the scene's last ones (run 190208, obs_0027): the
                     # executor taps a kept target where memory last saw it.
                     kept = world.kept_hotspot(action.target, obs.scene_id) \
@@ -468,6 +527,12 @@ class Agent:
                     event = event or Event.SKILL_FAILED
                 elif term == Termination.DONE and event is None:
                     event = Event.PUZZLE_DONE
+                # A walk to a chosen target that moved as planned (and found nothing on the way) is finished by the
+                # same skill: the next screen is not a reason to ask the router again (21 Dec run 012513).
+                if self._walk_goes_on(sel, proposal, term, event, scene_before, world, fb):
+                    event = None
+                    if hasattr(p.router, "committed"):
+                        p.router.committed = sel.skill.name
                 # A skill with its own tap budget (sweep: dozens of taps that usually change nothing) pauses
                 # the stuck counter while it runs, so STUCK does not cut it off half way.
                 paused = getattr(sel.skill, "pauses_stuck", False) and term == Termination.CONTINUE

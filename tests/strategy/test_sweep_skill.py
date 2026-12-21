@@ -147,3 +147,62 @@ def test_a_blind_room_is_swept():
     assert s.blind(w, "room") and s.can_run(w, GOAL)
     w.update(observation=Observation(step=1, scene_id="room", hotspots=[*room_hud, *CLOSEUP]))
     assert not s.blind(w, "room") and not s.can_run(w, GOAL)          # objects seen: a room is explore's again
+
+
+def test_rooms_option_sweeps_a_room_only_when_everything_was_tried_and_no_frontier_is_left(monkeypatch):
+    """21 Dec run 012513: "no frontier left" eight times in the room; the cobweb close-up was never boxed."""
+    from tricky_doors.strategy import sweep_skill
+
+    room = _world(hud=HUD[:2])
+    assert not _skill(rooms=True).can_run(room, GOAL)       # untried objects: explore first
+    _tap_all(room, hud=HUD[:2])
+    assert not _skill().can_run(room, GOAL)                 # option off (default)
+    monkeypatch.setattr(sweep_skill, "frontier_scenes", lambda world: ["closeup_2"])
+    assert not _skill(rooms=True).can_run(room, GOAL)       # explore still has somewhere to go
+    monkeypatch.setattr(sweep_skill, "frontier_scenes", lambda world: [])
+    assert _skill(rooms=True).can_run(room, GOAL)
+
+
+def test_sweep_first_in_a_tried_closeup_for_the_first_taps_only():
+    w = _world()
+    s = _skill(closeup_first_taps=2)
+    assert not s.sweep_first(w)                             # untried objects
+    _tap_all(w)
+    assert not _skill().sweep_first(w)                      # off by default
+    assert s.sweep_first(w)
+    s.propose(w, GOAL)
+    assert s.sweep_first(w)
+    s.propose(w, GOAL)
+    assert not s.sweep_first(w)                             # two taps given: explore may leave again
+    room = _world(hud=HUD[:2])
+    _tap_all(room, hud=HUD[:2])
+    assert not s.sweep_first(room)                          # a room: only with the rooms option
+
+
+def test_router_leaves_explore_out_while_a_tried_closeup_gets_its_first_sweep_taps():
+    from tricky_doors.core.config import RouterCfg
+    from tricky_doors.exploration.explore_skill import ExploreSkill
+    from tricky_doors.strategy.router import RuleRouter
+
+    w = _world()
+    _tap_all(w)
+    sweep, explore = _skill(closeup_first_taps=1), ExploreSkill(SkillContext())
+    r = RuleRouter(skills={"sweep": sweep, "explore": explore}, cfg=RouterCfg(skill_priority=["sweep", "explore"]))
+    assert r.eligible(w, GOAL) == ["sweep"]
+    r.committed = "explore"                                 # walking through: let it go on
+    assert r.eligible(w, GOAL) == ["sweep", "explore"]
+    r.committed = None
+    sweep.propose(w, GOAL)
+    assert r.eligible(w, GOAL) == ["sweep", "explore"]
+
+
+def test_sweep_first_in_a_room_where_explore_has_nothing_left(monkeypatch):
+    from tricky_doors.strategy import sweep_skill
+
+    room = _world(hud=HUD[:2])
+    _tap_all(room, hud=HUD[:2])
+    monkeypatch.setattr(sweep_skill, "frontier_scenes", lambda world: [])
+    assert not _skill().sweep_first(room)                   # rooms option off
+    assert _skill(rooms=True).sweep_first(room)
+    monkeypatch.setattr(sweep_skill, "frontier_scenes", lambda world: ["closeup_2"])
+    assert not _skill(rooms=True).sweep_first(room)         # explore can still walk somewhere new

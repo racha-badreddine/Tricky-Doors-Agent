@@ -19,7 +19,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from tricky_doors.contracts.observation import Hotspot
-from tricky_doors.memory.world_model import WorldModel
+from tricky_doors.memory.world_model import SELECTED_ITEM, WorldModel
 
 from .affinity import (  # noqa: F401 (re-exported: callers import the tables from here)
     DEFAULT_AFFINITY,
@@ -97,6 +97,11 @@ def useless(world: WorldModel, scene_id: str, h: Hotspot, opts: Mapping[str, Any
     if not phrases:
         return False
     for a in object_attempts(world, scene_id, h, opts, float(opts["iou_threshold"])):
+        if getattr(a, "item", None) not in (None, SELECTED_ITEM):
+            # The reply to an item use is about that item on this object, not about the object: 21 Dec run
+            # 012513, "This item is unlikely to be of any use" after the key on the floor (step 213), and the
+            # floor still needs "some other item" (step 35). Only plain taps say the object itself is useless.
+            continue
         said = (getattr(a, "message", None) or "").casefold().replace("\u2019", "'")
         if said and any(p in said for p in phrases):
             return True
