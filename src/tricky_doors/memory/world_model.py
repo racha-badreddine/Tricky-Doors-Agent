@@ -358,6 +358,8 @@ class WorldModel:
         if fb.scene_after != fb.scene_before and not still_in_puzzle:
             outcome = f"moved:{fb.scene_after}"
             self._record_transition(key, fb)
+            if target == "-" and fb.action.kind in _TAPS and fb.action.xy is not None:
+                self._record_transition(ids.target_key(fb.scene_before, ids.point_target(fb.action.xy)), fb)
         elif fb.gained_items:
             outcome = f"gained:{fb.gained_items[0]}"
         elif fb.changed:
@@ -736,6 +738,35 @@ class WorldModel:
                     return label
         return None
 
+    def wants(self, scene_id: str, hotspot_id: str) -> str | None:
+        """What the game said this object wants ("a key", "another item": a KNOWN ``needs`` fact), while it is not
+        open. Kept across scenes and visits: an object far away that wanted a key is worth going back to once a
+        key is held (21 Dec: the agent should remember what a scene waits for)."""
+        key = f"{scene_id}/{hotspot_id}"
+        need = self.fact(key, "needs")
+        if need is None or need.status != FactStatus.KNOWN_TRUE or key in self.state.opened:
+            return None
+        state = self.fact(key, "state")
+        if state is not None and state.status == FactStatus.KNOWN_TRUE and state.value == "open":
+            return None
+        return need.value
+
+    def wanted_by(self, item_id: str) -> list[str]:
+        """Objects ("scene/hotspot") whose ``needs`` the held item fits by its name (a key for "a key"), oldest
+        first. Objects the item was already used on are left out."""
+        if item_id not in self.state.inventory:
+            return []
+        text = f"{item_id} {self.item_label(item_id) or ''}"
+        used = {f"{a.scene_id}/{a.target}" for a in self.state.attempts if a.item == item_id}
+        out = []
+        for f in sorted(self.state.facts.values(), key=lambda f: f.step):
+            if f.predicate != "needs" or f.subject in used or "/" not in f.subject:
+                continue
+            sid, hid = f.subject.split("/", 1)
+            if replies.fits_need(self.wants(sid, hid), text):
+                out.append(f.subject)
+        return out
+
     def attempts_on(self, scene_id: str, target: str) -> list[Attempt]:
         return [a for a in self.state.attempts if a.scene_id == scene_id and a.target == target]
 
@@ -1007,7 +1038,7 @@ class WorldModel:
         graph: dict[str, dict[str, str]] = {sid: {} for sid in s.scenes}
         for key, dst in s.transitions.items():
             scene, hotspot = key.split("/", 1)
-            if hotspot != "-":                       # untargeted actions (BACK, raw taps) are not edges
+            if not ids.is_point_target(hotspot):     # untargeted actions (BACK, raw taps) are not edges
                 graph.setdefault(scene, {})[hotspot] = dst
         known = [f for f in s.facts.values() if f.status == FactStatus.KNOWN_TRUE]
         return PlanningState(

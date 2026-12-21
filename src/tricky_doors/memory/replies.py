@@ -42,6 +42,19 @@ def needs(message: str | None) -> str | None:
     return None
 
 
+# Words of an item that is what a "needs a key" object wants (whole tokens: "monkey" is no key).
+KEY_WORDS = ("key", "keys", "keycard")
+
+
+def fits_need(need: str | None, item_text: str | None) -> bool:
+    """The item is what the object said it wants: "a key" and the item's name has the word key. "another item"
+    names nothing, so no item fits it (each one stays a candidate, none is preferred)."""
+    if need != "a key":
+        return False
+    words = re.findall(r"[a-z]+", normalise(item_text))
+    return any(w in KEY_WORDS for w in words)
+
+
 def keys_needed(message: str | None) -> int | None:
     """How many keys a lock takes ("four keyholes for different keys" -> 4), or None."""
     m = _KEYHOLES.search(normalise(message))

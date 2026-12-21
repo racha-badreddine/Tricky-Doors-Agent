@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections import deque
 
 from tricky_doors.core.puzzles import puzzle_unsolvable
-from tricky_doors.memory.ids import context_sig
+from tricky_doors.memory.ids import context_sig, is_point_target, point_of
 from tricky_doors.memory.rules import centre
 from tricky_doors.memory.world_model import WorldModel
 
@@ -62,7 +62,7 @@ def _shown(world: WorldModel, scene_id: str, hotspot_id: str, threshold: float) 
     ``-`` is a coordinate tap (a sweep cell), not a hotspot: no way to tap it again by id (20 Dec emulator run:
     a sweep tap that opened the chest became a "door", and explore sent ``tap(-)`` six times in a row).
     """
-    if hotspot_id == "-":
+    if is_point_target(hotspot_id):
         return None
     vid = visible_id(world, scene_id, hotspot_id, threshold)
     if vid is None and last_box(world, scene_id, hotspot_id) is None:
@@ -72,7 +72,10 @@ def _shown(world: WorldModel, scene_id: str, hotspot_id: str, threshold: float) 
 
 def _hidden_point(world: WorldModel, scene_id: str, hotspot_id: str, dst: str) -> Point | None:
     """Where to tap a transition whose hotspot is not on screen now: the centre of its last known box; for a
-    coordinate tap (``-``, a sweep cell) the point of the latest tap that led to ``dst``."""
+    coordinate tap (``-``, a sweep cell) the point of the latest tap that led to ``dst``, and for ``-@x,y`` (memory
+    keeps each tapped point's transition) that point."""
+    if (point := point_of(hotspot_id)) is not None:
+        return point
     if hotspot_id == "-":
         for a in reversed(world.state.attempts):
             if a.scene_id == scene_id and a.target == "-" and a.outcome == f"moved:{dst}" and a.xy is not None:
@@ -86,7 +89,7 @@ def _hidden_tap_failed(world: WorldModel, scene_id: str, hotspot_id: str, point:
     """True when tapping ``point`` for this transition already failed (it did not lead to ``dst``) with the
     inventory the agent has now: the same blind tap is not repeated until an item comes or goes."""
     inventory = context_sig(world.inventory, None).split("|")[0]
-    for a in reversed(world.attempts_on(scene_id, hotspot_id)):
+    for a in reversed(world.attempts_on(scene_id, "-" if is_point_target(hotspot_id) else hotspot_id)):
         if a.xy is not None and tuple(a.xy) == tuple(point) and a.item is None \
                 and a.context.split("|")[0] == inventory:
             return a.outcome != f"moved:{dst}"
@@ -97,7 +100,7 @@ def _hidden_step(world: WorldModel, src: str, hotspot: str, dst: str) -> tuple[s
     point = _hidden_point(world, src, hotspot, dst)
     if point is None or _hidden_tap_failed(world, src, hotspot, point, dst):
         return None
-    return (None if hotspot == "-" else hotspot, point)
+    return (None if is_point_target(hotspot) else hotspot, point)
 
 
 def hop_step(
