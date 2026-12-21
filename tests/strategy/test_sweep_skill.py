@@ -206,3 +206,19 @@ def test_sweep_first_in_a_room_where_explore_has_nothing_left(monkeypatch):
     assert _skill(rooms=True).sweep_first(room)
     monkeypatch.setattr(sweep_skill, "frontier_scenes", lambda world: ["closeup_2"])
     assert not _skill(rooms=True).sweep_first(room)         # explore can still walk somewhere new
+
+
+def test_room_first_taps_come_even_while_explore_has_frontiers(monkeypatch):
+    """21 Dec run 081436: the room always had a frontier; the table close-up opened at the last step."""
+    from tricky_doors.strategy import sweep_skill
+
+    room = _world(hud=HUD[:2])
+    _tap_all(room, hud=HUD[:2])
+    monkeypatch.setattr(sweep_skill, "frontier_scenes", lambda world: ["closeup_2"])
+    s = _skill(rooms=True, room_first_taps=2)
+    assert s.can_run(room, GOAL) and s.sweep_first(room)
+    s.propose(room, GOAL)
+    s.propose(room, GOAL)
+    assert not s.can_run(room, GOAL)                        # the rest waits for "no frontier left"
+    monkeypatch.setattr(sweep_skill, "frontier_scenes", lambda world: [])
+    assert s.can_run(room, GOAL)
