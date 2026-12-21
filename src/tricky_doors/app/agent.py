@@ -504,6 +504,8 @@ class Agent:
                     world.update(observation=after, feedback=fb)
                     contradiction = world.contradiction()
                     term = sel.skill.check_termination(world, fb)
+                    llm_arms = [e for sk in p.skills.values()
+                                for e in (getattr(sk, "pop_llm_events", None) or (lambda: []))()]
                     self.log.write(
                         step=step, skill=sel.skill.name, goal=goal.kind.value, action=action.describe(),
                         scene=after.scene_id, changed=fb.changed, why=sel.reason, eligible=sel.eligible,
@@ -523,6 +525,7 @@ class Agent:
                         timing={"decide_s": decide_s, "act_s": act_s, "perceive_s": perceive_s},
                         **({"quick_check": quick.as_log()} if quick is not None else {}),
                         **({"inventory_recheck": recheck} if recheck is not None else {}),
+                        **({"llm_arms": llm_arms} if llm_arms else {}),
                     )
                     if fb.scene_after != fb.scene_before or fb.gained_items:
                         event = Event.NEW_INFO

@@ -51,3 +51,34 @@ def next_planned_action(world: WorldModel) -> Action | None:
             if src_scene != here and _still_there(world, src_scene, src) and (a := _walk(world, src_scene)):
                 return a
     return None
+def next_hint_step(world: WorldModel, skip: set[str] | None = None) -> tuple[Action, str, str] | None:
+    """The LLM's best idea still open (``strategy.llm_pairs``, arm "hints"): (action, rationale, fact key).
+
+    Here: use the item on the object (found again by its place if perception gave it a new id). Elsewhere:
+    one hop toward its room (the rationale starts with "walk to ", so the router lets the walk finish). Ideas
+    whose object is gone, or whose use is refused or was already tried in this situation, are passed over;
+    ``skip`` holds ideas given up by the caller (the object was not found on arrival).
+    """
+    from tricky_doors.exploration.spatial import visible_hotspot  # noqa: PLC0415 (exploration imports memory)
+    from tricky_doors.strategy.llm_pairs import hints  # noqa: PLC0415
+    from tricky_doors.strategy.memory_view import item_name, object_name  # noqa: PLC0415
+
+    here = world.scene_id or ""
+    for f in hints(world):
+        key = f"{f.subject}|{f.predicate}"
+        if skip and key in skip:
+            continue
+        scene, _, hid = f.subject.partition("/")
+        if f.subject in world.state.opened:
+            continue
+        h = visible_hotspot(world, scene, hid)
+        if h is None or not world.pair_retry_allowed(f.value, h, scene_id=scene):
+            continue
+        what = f"{item_name(world, f.value)} on {object_name(world, scene, h.id)}"
+        if scene == here:
+            return Action(kind=ActionKind.USE_ITEM, item=f.value, target=h.id), f"try {what} (LLM idea)", key
+        hop = first_hop(world, here, scene, infer_back=True)
+        if hop:
+            return (Action(kind=ActionKind.TAP, target=hop),
+                    f"walk to {scene} via '{hop}' to try {what} (LLM idea)", key)
+    return None
