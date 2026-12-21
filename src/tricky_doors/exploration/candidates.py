@@ -5,6 +5,7 @@ M4's ``investigate`` skill consumes the list.
 
 Score = ``scoring.pair_score`` (evidence that it takes an item) + ``locked_bonus`` (state is "locked")
         + ``affinity_bonus`` (item name fits the target, see ``affinity_table``)
+        + ``need_bonus`` (the game said the target wants this kind of item: memory's ``needs`` fact)
         - ``distance_penalty`` * scene hops (``frontier.scene_distances``; with ``infer_back`` an
           untried back control is assumed to return to the scene we came from).
 
@@ -19,6 +20,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from tricky_doors.contracts.observation import Hotspot
+from tricky_doors.memory import replies
 from tricky_doors.memory.world_model import SELECTED_ITEM, WorldModel
 
 from .affinity import (  # noqa: F401 (re-exported: callers import the tables from here)
@@ -59,7 +61,8 @@ DEFAULTS: dict[str, Any] = {
     "useless_phrases": ["don't think i'll need", "dont think ill need", "unlikely to be of any use",
                         "won't need", "no use for"],
     "affinity_bonus": 1.0,      # item fits the target (see affinity_table); no fit stays neutral (0)
-    "locked_bonus": 0.5,        # hotspot.state == "locked"
+    "locked_bonus": 0.5,        # hotspot.state == "locked", or the game said it wants an item (memory: needs)
+    "need_bonus": 1.0,          # the item is what the game said the object wants (a key for "locked with a key")
     "distance_penalty": 0.25,   # per scene hop from the current scene
     "min_score": 0.5,           # candidates below this are dropped
     **PAIR_DEFAULTS,            # evidence that an object takes an item (scoring.pair_score)
@@ -166,7 +169,12 @@ def candidate_pairs(
                 base = 0.0 if min(scores) <= 0 else max(tapped or scores)
                 if base <= 0:
                     continue
-                locked = (h.state or "").casefold() == "locked"
+                # What the game said the object wants (memory's needs fact, any id of it): such a target counts as
+                # locked in every scene, so an item that arrives later goes back to it (21 Dec).
+                wants = getattr(world, "wants", None)
+                want = next((w for a in alias_spots if (w := wants(sid, a.id))), None) if wants else None
+                locked = (h.state or "").casefold() == "locked" or want is not None
+                need = want is not None and replies.fits_need(want, words)
                 fit = affinity_match(words, h, table) or next(
                     (m for a in alias_spots if (m := puzzle_entrance_fit(world, sid, item, a, table))), None)
                 if d > 0 and not (fit or locked):
@@ -178,6 +186,9 @@ def candidate_pairs(
                 if locked:
                     score += float(opts["locked_bonus"])
                     parts.append(f"locked {float(opts['locked_bonus']):.2f}")
+                if need:
+                    score += float(opts["need_bonus"])
+                    parts.append(f"wants {want} {float(opts['need_bonus']):.2f}")
                 if fit:
                     score += float(opts["affinity_bonus"])
                     parts.append(f"affinity {fit[0]}~{fit[1]} {float(opts['affinity_bonus']):.2f}")
@@ -193,6 +204,6 @@ def candidate_pairs(
                         continue
                     parts.append("last resort")
                 out.append(Candidate(round(score, 6), item, sid, h.id, d, " + ".join(parts).replace("+ -", "-"),
-                                     bool(fit)))
+                                     bool(fit or need)))
     out.sort(key=lambda c: (-c.score, c.distance))
     return out[:max(0, limit)]
