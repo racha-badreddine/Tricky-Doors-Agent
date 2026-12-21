@@ -4,6 +4,6 @@
 extends: live_phone_b2.yaml
 name: live_phone_b2_hints
 llm:
-  call_budget: 260            # router calls + at most 24 hint questions
+  call_budget: 0              # 0 = no limit (long runs)
 skills:
-  plan_dependency: {llm_hints: true, hint_max_calls: 24, hint_per_item: 3, hint_refresh_objects: 6}
+  plan_dependency: {llm_hints: true, hint_max_calls: 80, hint_per_item: 3, hint_refresh_objects: 6}
