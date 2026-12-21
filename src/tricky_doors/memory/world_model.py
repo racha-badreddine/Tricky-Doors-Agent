@@ -6,8 +6,9 @@ sends Observation / Feedback / GoalChange to it and reads through the query meth
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from tricky_doors.contracts.actions import Action, ActionKind
 from tricky_doors.contracts.facts import Fact, FactStatus, Source
@@ -26,6 +27,7 @@ from .tables import (
     Box,
     BoxHistory,
     Clue,
+    Color,
     Contradiction,
     HotspotTrack,
     MultiLock,
@@ -56,6 +58,9 @@ REPLY_MIN_IOU = 0.3          # ... and a box shares their attempts when it overl
 # The item of a plain tap the game answered as an item use ("No, this item can't be used here..."): an item was
 # still selected, so the tap was a use of it (20 Dec steps 32, 43, 44), not a look at the object.
 SELECTED_ITEM = "(selected item)"
+# Kept objects (see _set_hotspots) are let go once each of them had this many attempts at its place (taps and item
+# uses, any id) and no item in the inventory is left to try on it. One tap proves little: taps miss.
+KEPT_MAX_ATTEMPTS = 10
 # Board moves: how solve_puzzle acts (raw-xy taps, see execution/solve_skill.py). Hotspot taps carry a target.
 _BOARD_MOVES = (ActionKind.TAP, ActionKind.SWIPE, ActionKind.WAIT)
 
@@ -68,11 +73,21 @@ class WorldModel:
         short_term_size: int = DEFAULT_SIZE,
         long_term: LongTermMemory | None = None,
         puzzle_solved_frames: int = PUZZLE_SOLVED_FRAMES,
+        keep_empty_look: bool = True,
+        drop_taken: bool = True,
+        kept_max_attempts: int = KEPT_MAX_ATTEMPTS,
+        color_source: Callable[[Observation], dict[str, Color]] | None = None,
     ) -> None:
         if puzzle_solved_frames < 1:
             raise ValueError(f"puzzle_solved_frames must be >= 1, got {puzzle_solved_frames}")
         self.state = state or WorldState()
         self.puzzle_solved_frames = puzzle_solved_frames
+        # Empty looks (see _set_hotspots): keep the last objects, drop one a tap took, let all go after
+        # ``kept_max_attempts`` attempts on each (0 = never).
+        self.keep_empty_look, self.drop_taken, self.kept_max_attempts = keep_empty_look, drop_taken, kept_max_attempts
+        # Mean RGB of each hotspot's box on the screenshot an observation came from; memory has no pixels, so the
+        # agent gives this (None = colours not kept). Called by update() only: memory still writes itself.
+        self.color_source = color_source
         self.pending_goal_changes: list[GoalChange] = []
         self._fresh: list[Contradiction] = []        # found by the latest update() call
         self._logged = 0                              # how many of _fresh are in short-term memory
@@ -186,11 +201,14 @@ class WorldModel:
         rec.visits += 1
         rec.seen = [*rec.seen, s.clock][-BOX_HISTORY:]
         self._set_hotspots(rec, obs)
+        colors = self._colors(obs)
         rec.puzzle_kind = obs.puzzle_kind
         rec.puzzle_board = bool(obs.puzzle_kind and obs.puzzle_state and "cell_xy" in obs.puzzle_state)
         for h in obs.hotspots:
             hist = rec.boxes.setdefault(h.id, BoxHistory())
             hist.kind, hist.label = h.kind, h.label
+            if h.id in colors:
+                hist.color = colors[h.id]
             if len(hist.seen) != len(hist.recent):           # written before clocks were kept
                 hist.recent, hist.seen = hist.recent[-1:], [0] * min(1, len(hist.recent))
             if hist.recent and hist.recent[-1] == h.bbox:
@@ -223,15 +241,53 @@ class WorldModel:
         with no objects, so the lock stopped being a target and the key with monograms was never tried on it).
         A scene id is a screen; it does not lose all its objects at once. ``kept_since`` says it happened; the
         next look with objects replaces them.
+
+        Kept objects can be stale when the scene really emptied. Two rules let them go:
+        * an object a plain tap took (it gave an item) is dropped at once (``_drop_taken``);
+        * all of them go once each had ``kept_max_attempts`` attempts at its place and no inventory item is left
+          to try on it (``_spent``). An untried key keeps a lock: one wrong key is not a reason to forget it.
+        ``keep_empty_look``, ``drop_taken`` and ``kept_max_attempts`` (0 = never) switch them (config ``memory``).
         """
         now = {h.id: h for h in obs.hotspots}
-        kept = [h for h in rec.hotspots.values() if self._is_object(h) and h.id not in now]
-        if kept and not any(self._is_object(h) for h in obs.hotspots):
+        empty = not any(self._is_object(h) for h in obs.hotspots)
+        kept = [h for h in rec.hotspots.values() if self._is_object(h) and h.id not in now] \
+            if self.keep_empty_look and empty else []
+        if kept and self.kept_max_attempts and all(self._spent(h, rec.id) for h in kept):
+            kept = []                   # tried enough, every item too: the scene may really be empty now
+        if kept:
             rec.hotspots = {**now, **{h.id: h for h in kept}}
             if rec.kept_since is None:
                 rec.kept_since = obs.step
         else:
             rec.hotspots = now
+            rec.kept_since = None
+
+    def _spent(self, h: Hotspot, scene_id: str) -> bool:
+        """Nothing left to try on a kept object: ``kept_max_attempts`` attempts at its place (any id, any outcome),
+        and every inventory item tried on it (or refused there). A lock with a key not yet tried on it is never
+        spent (run 190208)."""
+        return (len(self.attempts_at(h, scene_id, any_outcome=True)) >= self.kept_max_attempts
+                and not any(self.pair_retry_allowed(i, h, scene_id) for i in self.state.inventory))
+
+    def _colors(self, obs: Observation) -> dict[str, Color]:
+        if self.color_source is None:
+            return {}
+        try:
+            return dict(self.color_source(obs) or {})
+        except Exception:  # noqa: BLE001 (a colour is extra: it must never stop memory from updating)
+            return {}
+
+    def _drop_taken(self, a: Attempt) -> None:
+        """A kept object whose plain tap gave an item was picked up: it is gone, not hidden by perception
+        (the last key on the table: memory kept showing it and explore tapped its empty place)."""
+        if not self.drop_taken or a.item is not None or not a.outcome.startswith("gained:"):
+            return
+        src = self._gain_source(len(self.state.attempts) - 1)
+        rec = self.state.scenes.get(src.scene_id)
+        if rec is None or rec.kept_since is None or src.target not in rec.hotspots:
+            return
+        del rec.hotspots[src.target]
+        if not any(self._is_object(h) for h in rec.hotspots.values()):
             rec.kept_since = None
 
     def _apply_inventory(self, items: list[InventoryItem]) -> None:
@@ -383,6 +439,7 @@ class WorldModel:
         * "The lock has four keyholes ...": a lock that takes several keys (``MultiLock``).
         """
         s = self.state
+        self._drop_taken(a)
         key = ids.target_key(a.scene_id, a.target)
         refused = replies.failed_use(a.message)
         if refused and a.item is None:
@@ -700,6 +757,16 @@ class WorldModel:
         sid = scene_id or self.state.scene_id or ""
         return [a.model_copy() for a in self.state.attempts if a.scene_id == sid and a.message]
 
+    def unclassified_replies(self, scene_id: str | None = None) -> list[Attempt]:
+        """Attempts (all scenes, or one) whose reply none of ``replies``' phrases matches, oldest first (copies).
+
+        Remarks ("So many different dishes.") and sentences no run showed yet ("The door won't budge."): memory
+        draws no fact from them. A classifier outside memory (e.g. an LLM, strategy's side) may send facts about
+        them through ``update(facts=...)``, as hypotheses of source LLM: they never replace what the game's own
+        phrases or an action proved."""
+        return [a.model_copy() for a in self.state.attempts
+                if (scene_id is None or a.scene_id == scene_id) and a.message and replies.classify(a.message) is None]
+
     def tapped_at(self, hotspot: Hotspot, scene_id: str | None = None, min_iou: float = REGION_IOU) -> bool:
         """Was the place ``hotspot`` occupies tapped already (plain tap, any id or label)?
 
@@ -761,6 +828,13 @@ class WorldModel:
         if rec is None or rec.kept_since is None:
             return None
         return rec.hotspots.get(hotspot_id)
+
+    def object_color(self, hotspot_id: str, scene_id: str | None = None) -> Color | None:
+        """Mean RGB of the object's box when it was last seen (kept across looks that miss it), or None when
+        colours are not kept (``color_source``) or it was never measured. Stored only: no rule reads it yet."""
+        rec = self.state.scenes.get(scene_id or self.state.scene_id or "")
+        hist = rec.boxes.get(hotspot_id) if rec else None
+        return hist.color if hist else None
 
     def transition(self, scene_id: str, hotspot_id: str) -> str | None:
         return self.state.transitions.get(ids.target_key(scene_id, hotspot_id))
@@ -875,7 +949,7 @@ class WorldModel:
     @classmethod
     def load(
         cls, path: str | Path, *, short_term_size: int = DEFAULT_SIZE, long_term: LongTermMemory | None = None,
-        puzzle_solved_frames: int = PUZZLE_SOLVED_FRAMES,
+        puzzle_solved_frames: int = PUZZLE_SOLVED_FRAMES, **options: Any,
     ) -> WorldModel:
         return cls(load_state(path), short_term_size=short_term_size, long_term=long_term,
-                   puzzle_solved_frames=puzzle_solved_frames)
+                   puzzle_solved_frames=puzzle_solved_frames, **options)

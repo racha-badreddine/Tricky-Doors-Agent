@@ -40,7 +40,8 @@ def build(cfg: AppConfig) -> Components:
     mem = cfg.memory
     long_term = LongTermMemory.load(mem.long_term.path) if mem.long_term.enabled else None
     opts = {"short_term_size": mem.short_term.size, "long_term": long_term,
-            "puzzle_solved_frames": mem.puzzle_solved_frames}
+            "puzzle_solved_frames": mem.puzzle_solved_frames, "keep_empty_look": mem.keep_empty_look,
+            "drop_taken": mem.drop_taken, "kept_max_attempts": mem.kept_max_attempts}
     world = (
         WorldModel.load(mem.path, **opts)
         if mem.load_on_start and mem.path and _exists(mem.path)

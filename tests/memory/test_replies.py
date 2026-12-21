@@ -30,3 +30,13 @@ def test_same_reply_ignores_ocr_noise():
     assert not replies.same_reply("The owner of this house is thrifty and prudent.",
                                   "I wonder why there are so many different dishes here?")
     assert not replies.same_reply(None, None)
+
+
+def test_classify_names_what_the_phrases_say_and_leaves_the_rest():
+    assert replies.classify("The lock has four keyholes for different keys.") == "multi_lock"
+    assert replies.classify("No, this item can't be used here.") == "failed_use"
+    assert replies.classify("Some other item is needed.") == "failed_use"     # a refused use first
+    assert replies.classify("It is locked with a key.") == "needs_key"
+    assert replies.classify("Another item is needed.") == "needs_item"
+    assert replies.classify("So many different dishes.") is None
+    assert replies.classify("The door won't budge.") is None and replies.classify(None) is None

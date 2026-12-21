@@ -28,6 +28,7 @@ from tricky_doors.memory.world_model import WorldModel
 
 MAX_OBJECTS = 10
 MAX_NO_EFFECT = 6
+REPLY_CHARS = 60                       # a recent action's game reply is cut to this many characters
 PROGRESS = ("moved:", "gained:")       # outcomes that are real progress (a new room, an item)
 
 
@@ -112,6 +113,15 @@ def _outcome(outcome: str) -> str:
     return outcome.replace("_", " ")
 
 
+def _reply(message: str | None) -> str:
+    """The game's reply to a recent action, short: the model sees "same reply again" loops. Untrusted OCR text:
+    quotes and line breaks removed, cut to ``REPLY_CHARS``."""
+    said = " ".join((message or "").replace('"', "'").split())
+    if not said:
+        return ""
+    return f' (game: "{said[:REPLY_CHARS]}{"..." if len(said) > REPLY_CHARS else ""}")'
+
+
 def no_effect(world: WorldModel, scene_id: str | None = None) -> list[tuple[str, int]]:
     """Objects in a scene whose taps changed nothing, as (words, times), most repeated first.
 
@@ -159,7 +169,8 @@ def left_screens(world: WorldModel) -> list[str]:
     return [describe_scene(world, sid) for sid in world.state.scenes if left_unproductive(world, sid, opts)]
 
 
-def render(world: WorldModel, goal: Goal, max_chars: int = 1500) -> str:
+def render(world: WorldModel, goal: Goal, max_chars: int = 1500, replies: bool = True) -> str:
+    """The view; ``replies`` adds the game's reply to each recent action (router option ``replies``)."""
     here = world.scene_id or "?"
     opts = explore_options()
     fresh = untried(world, here, opts)
@@ -198,7 +209,7 @@ def render(world: WorldModel, goal: Goal, max_chars: int = 1500) -> str:
     if clues:
         lines.append("Clues: " + " | ".join(clues))
     recent = [f"{_target(world, f'{a.scene_id}/{a.target}')}{' with ' + a.item if a.item else ''} -> {_outcome(a.outcome)}"
-              for a in world.state.attempts[-6:] if a.target != "-"]
+              f"{_reply(a.message) if replies else ''}" for a in world.state.attempts[-6:] if a.target != "-"]
     if recent:
         lines.append("Recent actions: " + "; ".join(recent))
     surprises = [f"{c.kind.replace('_', ' ')}: expected {c.expected}, saw {c.observed}"

@@ -51,6 +51,21 @@ class EpisodeResult:
     llm_last_error: str = ""
 
 
+
+def box_colors(image, hotspots) -> dict[str, tuple[int, int, int]]:
+    """Mean RGB of each hotspot's box (clipped to the image) on a PIL RGB image; {} without one."""
+    if image is None:
+        return {}
+    w, h = image.size
+    out = {}
+    for spot in hotspots:
+        x1, y1, x2, y2 = (max(0, min(v, lim)) for v, lim in zip(spot.bbox, (w, h, w, h), strict=True))
+        if x2 > x1 and y2 > y1:
+            # resample 4 = PIL Image.Resampling.BOX: the 1x1 pixel is the box mean (PIL stays an optional extra)
+            r, g, b = image.crop((x1, y1, x2, y2)).resize((1, 1), resample=4).getpixel((0, 0))[:3]
+            out[spot.id] = (int(r), int(g), int(b))
+    return out
+
 class Agent:
     def __init__(
         self, cfg: AppConfig, parts: Components, log_path: Path | None = None, recorder: EpisodeLog | None = None,
@@ -77,6 +92,9 @@ class Agent:
         self._rebase = None                       # screenshot taken right after an unselect tap (quick check reference)
         self.executor.after_unselect = self._rebase_after_unselect
         self._newest = None                       # the newest screenshot of either kind (selected-item check)
+        self._decoded: tuple = (None, None)       # (frame, RGB image) of the last colour measurement
+        if cfg.memory.record_colors and getattr(parts, "world", None) is not None:
+            parts.world.color_source = self._box_colors
 
     def _selected(self, obs: Observation, frame=None) -> tuple[int, int] | None:
         """Inventory point of the item the game shows selected on the newest frame (its name box), or ``None``."""
@@ -114,6 +132,16 @@ class Agent:
             self._hops = 0
             return False
         return True
+
+    def _box_colors(self, obs: Observation) -> dict[str, tuple[int, int, int]]:
+        """Mean RGB of each hotspot's box on the latest perceived screenshot, for memory (``record_colors``).
+        Frames without pixels (the simulator's) give none."""
+        frame = self.last_frame
+        if frame is None:
+            return {}
+        if self._decoded[0] is not frame:
+            self._decoded = (frame, frame_diff._image(frame))
+        return box_colors(self._decoded[1], obs.hotspots)
 
     def _share_frame(self, frame) -> tuple[int, int] | None:
         """Remember the perceived frame (fast path) and give it and its size to skills (e.g. sweep)."""

@@ -62,6 +62,12 @@ class MemoryCfg(_Cfg):
     feed_perception: bool = True
     # Observations in a row without a puzzle, in its scene, before it counts as solved.
     puzzle_solved_frames: int = Field(default=2, ge=1)
+    # A look with no objects (only HUD) keeps the scene's last objects (memory/world_model.py _set_hotspots) ...
+    keep_empty_look: bool = True
+    drop_taken: bool = True                 # ... but drops one a plain tap took (it gave an item) ...
+    kept_max_attempts: int = Field(default=10, ge=0)   # ... and lets all go after this many attempts on each (0: never)
+    # Mean colour of each object's box, measured on the screenshot and kept in memory (stored only, no rule uses it)
+    record_colors: bool = True
 
 
 class RunCfg(_Cfg):
