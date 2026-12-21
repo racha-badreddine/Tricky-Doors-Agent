@@ -149,6 +149,34 @@ def test_a_blind_room_is_swept():
     assert not s.blind(w, "room") and not s.can_run(w, GOAL)          # objects seen: a room is explore's again
 
 
+def test_a_blind_room_keeps_sweeping_past_max_taps():
+    """21 Dec run 144122 (B2 pick): perception boxed nothing in the main room on any look; the sweep stopped at
+    its 16 taps with 21 cells left and explore waited for the rest of the run. A blind screen has its own budget
+    (``blind_max_taps``): the grid is all that can act there."""
+    room_hud = [h for h in HUD if h.id != "back"]
+    w = WorldModel()
+    w.update(observation=Observation(step=0, scene_id="room", hotspots=room_hud))
+    s = _skill(max_taps=16)
+    for _ in range(16):
+        s.propose(w, GOAL)
+    assert s.can_run(w, GOAL) and "cells left" in s.status(w)               # blind: 40 taps
+    for _ in range(24):
+        s.propose(w, GOAL)
+    assert not s.can_run(w, GOAL)                                            # the blind budget is spent too
+    w.update(observation=Observation(step=1, scene_id="room", hotspots=[*room_hud, *CLOSEUP]))
+    assert not _skill(max_taps=16, blind_max_taps=16).can_run(w, GOAL)
+
+
+def test_blind_budget_is_never_below_max_taps():
+    room_hud = [h for h in HUD if h.id != "back"]
+    w = WorldModel()
+    w.update(observation=Observation(step=0, scene_id="room", hotspots=room_hud))
+    s = _skill(max_taps=10, blind_max_taps=4)
+    for _ in range(9):
+        s.propose(w, GOAL)
+    assert s.can_run(w, GOAL)
+
+
 def test_rooms_option_sweeps_a_room_only_when_everything_was_tried_and_no_frontier_is_left(monkeypatch):
     """21 Dec run 012513: "no frontier left" eight times in the room; the cobweb close-up was never boxed."""
     from tricky_doors.strategy import sweep_skill
