@@ -52,7 +52,27 @@ def keys_needed(message: str | None) -> int | None:
     return count if count >= 2 else None
 
 
+def reply_key(message: str | None) -> str:
+    """The sentence without OCR noise in case, punctuation and spacing: equal keys = the same reply."""
+    return re.sub(r"\s+", " ", re.sub(r"[^a-z0-9 ]", "", normalise(message))).strip()
+
+
 def same_reply(a: str | None, b: str | None) -> bool:
     """Two replies are the same sentence (OCR noise in punctuation and spacing ignored)."""
-    ka, kb = (re.sub(r"[^a-z0-9 ]", "", normalise(m)).strip() for m in (a, b))
+    ka, kb = reply_key(a), reply_key(b)
     return bool(ka) and ka == kb
+
+
+def classify(message: str | None) -> str | None:
+    """What the phrases above make of a reply: "failed_use", "needs_key", "needs_item", "multi_lock", or None when
+    none of them is in it (a remark, or a sentence no run showed yet: ``WorldModel.unclassified_replies``)."""
+    if keys_needed(message):
+        return "multi_lock"
+    if failed_use(message):
+        return "failed_use"
+    want = needs(message)
+    if want == "a key":
+        return "needs_key"
+    if want == "another item":
+        return "needs_item"
+    return None

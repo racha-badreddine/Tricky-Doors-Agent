@@ -60,6 +60,88 @@ def test_kept_objects_stay_targets_and_tried_places_still_count():
     assert w.tapped_at(lock) and w.pair_retry_allowed("key", lock)
 
 
+def test_an_object_picked_up_is_not_kept():
+    """The last key on the table: the tap took it, the next look shows only HUD. Memory must not keep it."""
+    w = WorldModel()
+    w.update(observation=closeup(0, "lock", "back"))
+    w.update(observation=closeup(1, "back", inv=("key",)),
+             feedback=fb(1, "lock", before="lock", after="lock", changed=True, gained=("key",)))
+    assert {h.id for h in w.hotspots()} == {"back"}
+    assert w.objects_kept_since() is None and w.kept_hotspot("lock") is None
+
+
+def test_a_kept_object_picked_up_later_is_dropped():
+    w = WorldModel()
+    w.update(observation=closeup(0, "lock", "back"))
+    w.update(observation=closeup(1, "back"))
+    assert w.kept_hotspot("lock") is not None
+    w.update(observation=closeup(2, "back", inv=("key",)),
+             feedback=fb(2, "lock", before="lock", after="lock", changed=True, gained=("key",)))
+    assert w.kept_hotspot("lock") is None and w.objects_kept_since() is None
+
+
+def taps(w, first, n, inv=(), item=None):
+    """``n`` attempts on the kept lock, each followed by another empty look; returns the next step."""
+    for step in range(first, first + n):
+        w.update(observation=closeup(step, "back", inv=inv),
+                 feedback=fb(step, "lock", before="lock", after="lock", item=item))
+    return first + n
+
+
+def test_a_wrong_key_does_not_drop_a_kept_lock():
+    """Run 190208: the lock is kept while a key in the inventory has not been tried on it, however often it was
+    tapped; one key that did nothing is no reason to forget the lock."""
+    inv = ("key", "monogram_key")
+    w = WorldModel()
+    w.update(observation=closeup(0, "lock", "back", inv=inv))
+    step = taps(w, 1, 12, inv=inv)
+    taps(w, step, 1, inv=inv, item="key")
+    assert w.kept_hotspot("lock") is not None
+
+
+def test_kept_objects_go_after_ten_attempts_on_each_with_every_item_tried():
+    w = WorldModel()
+    w.update(observation=closeup(0, "lock", "back", inv=("key",)))
+    step = taps(w, 1, 8, inv=("key",))
+    step = taps(w, step, 1, inv=("key",), item="key")
+    assert w.kept_hotspot("lock") is not None               # 9 attempts: one tap proves little, taps miss
+    taps(w, step, 1, inv=("key",))
+    assert w.kept_hotspot("lock") is None and w.objects_kept_since() is None
+    assert {h.id for h in w.hotspots()} == {"back"}
+
+
+def test_an_untapped_kept_object_stays_after_many_empty_looks():
+    w = WorldModel()
+    w.update(observation=closeup(0, "lock", "back"))
+    for step in range(1, 15):
+        w.update(observation=closeup(step, "back"))
+    assert w.kept_hotspot("lock") is not None
+
+
+def test_each_rule_has_a_switch():
+    off = WorldModel(keep_empty_look=False)
+    off.update(observation=closeup(0, "lock", "back"))
+    off.update(observation=closeup(1, "back"))
+    assert off.kept_hotspot("lock") is None and off.objects_kept_since() is None
+
+    keep_taken = WorldModel(drop_taken=False)
+    keep_taken.update(observation=closeup(0, "lock", "back"))
+    keep_taken.update(observation=closeup(1, "back"))
+    keep_taken.update(observation=closeup(2, "back", inv=("key",)),
+                      feedback=fb(2, "lock", before="lock", after="lock", changed=True, gained=("key",)))
+    assert keep_taken.kept_hotspot("lock") is not None
+
+    never = WorldModel(kept_max_attempts=0)
+    never.update(observation=closeup(0, "lock", "back"))
+    taps(never, 1, 15)
+    assert never.kept_hotspot("lock") is not None
+
+    three = WorldModel(kept_max_attempts=3)
+    three.update(observation=closeup(0, "lock", "back"))
+    taps(three, 1, 3)
+    assert three.kept_hotspot("lock") is None
+
+
 def test_the_agent_uses_an_item_on_a_kept_target(cfg_path):
     """End to end: the second look is empty; the skill still proposes the key on the lock, and the executor taps
     where memory last saw the lock instead of failing with "not on screen"."""
@@ -110,3 +192,18 @@ def test_the_agent_uses_an_item_on_a_kept_target(cfg_path):
     )
     Agent(cfg, parts).run()
     assert device.inputs[:2] == [(700, 1000), (1187, 405)]
+    assert parts.world.object_color("lock") == (60, 40, 30)        # record_colors: measured on the screenshot
+
+
+def test_config_switches_reach_memory_and_the_agent(cfg_path):
+    cfg = load_config(cfg_path("default"))
+    parts = build(cfg)
+    Agent(cfg, parts)
+    w = parts.world
+    assert (w.keep_empty_look, w.drop_taken, w.kept_max_attempts) == (True, True, 10) and w.color_source is not None
+    off = {"keep_empty_look": False, "drop_taken": False, "kept_max_attempts": 0, "record_colors": False}
+    cfg = load_config(cfg_path("default"), {"memory": off})
+    parts = build(cfg)
+    Agent(cfg, parts)
+    w = parts.world
+    assert (w.keep_empty_look, w.drop_taken, w.kept_max_attempts) == (False, False, 0) and w.color_source is None

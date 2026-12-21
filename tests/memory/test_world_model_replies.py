@@ -165,3 +165,13 @@ def test_a_gain_on_a_collectible_keeps_its_own_name_and_a_use_names_nothing():
         changed=True, gained=["i2"], lost=["rope"])
     assert w.item_label("i1") == "ritual knife" and w.item_label("i2") is None
 
+
+
+def test_unclassified_replies_are_the_ones_no_phrase_reads():
+    w = WorldModel()
+    for step, (target, said) in enumerate([("door", "It is locked with a key."), ("box", "So many different dishes."),
+                                           ("door", "The door won't budge.")], start=1):
+        w.update(observation=obs(step=step), feedback=fb(step, target).model_copy(update={"message": said}))
+    assert [(a.target, a.message) for a in w.unclassified_replies()] == [
+        ("box", "So many different dishes."), ("door", "The door won't budge.")]
+    assert w.unclassified_replies("elsewhere") == []

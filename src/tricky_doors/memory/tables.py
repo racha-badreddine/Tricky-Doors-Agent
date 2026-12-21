@@ -9,6 +9,7 @@ from tricky_doors.contracts.observation import Hotspot
 
 Box = tuple[int, int, int, int]
 Point = tuple[int, int]
+Color = tuple[int, int, int]        # mean RGB of an object's box on the screenshot
 BOX_HISTORY = 3                     # observed boxes kept per hotspot (the verified box is kept apart)
 
 
@@ -21,6 +22,7 @@ class BoxHistory(BaseModel):
     verified_step: int | None = None
     kind: str = "unknown"                             # latest kind / label perception gave it
     label: str | None = None
+    color: Color | None = None                        # mean RGB of its box when last seen (None: not measured)
 
 
 class HotspotTrack(BaseModel):

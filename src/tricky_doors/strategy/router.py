@@ -127,7 +127,8 @@ class FixedRouter(_Base):
 
 
 _ANSWER = re.compile(r"answer\s*[:=]\s*(.+)", re.IGNORECASE)
-LLM_DEFAULTS: dict[str, Any] = {"prompt": "rich", "reasoning": False, "votes": 1, "when": "always"}
+# replies: show the game's reply next to each recent action in the memory view
+LLM_DEFAULTS: dict[str, Any] = {"prompt": "rich", "reasoning": False, "votes": 1, "when": "always", "replies": True}
 
 
 @ROUTERS.register("llm")
@@ -141,7 +142,7 @@ class LLMRouter(_Base):
         return {**LLM_DEFAULTS, **self.cfg.options}
 
     def prompt(self, world: WorldModel, goal: Goal, elig: list[str], style: str = "rich") -> str:
-        view = memory_view.render(world, goal, self.view_chars)
+        view = memory_view.render(world, goal, self.view_chars, replies=bool(self._opts()["replies"]))
         text_context, _ = memory_view.game_message_context(world)
         view += text_context
         if style == "basic":

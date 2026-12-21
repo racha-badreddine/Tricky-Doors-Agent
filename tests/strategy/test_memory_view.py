@@ -129,3 +129,28 @@ def test_items_are_named_after_the_object_that_gave_them():
     assert memory_view.item_name(w, "item_0837_0003") == "broomstick"
     assert "inventory: broomstick" in memory_view.render(w, GOAL)
     assert memory_view.item_name(w, "item_unknown") == "an item"
+
+
+def test_recent_actions_carry_the_game_reply_short_and_quoted():
+    w = _world()
+    tap = Action(kind=ActionKind.TAP, target="hotspot_a1b2")
+    said = 'So many different "dishes".\nNothing useful here, it seems, at least not for now, maybe later on.'
+    w.update(feedback=Feedback(step=1, action=tap, scene_before="scene_9f8e7d_0001", scene_after="scene_9f8e7d_0001",
+                               changed=False, message=said))
+    line = next(x for x in memory_view.render(w, GOAL).splitlines() if x.startswith("Recent actions"))
+    assert "chest -> no change (game: \"So many different 'dishes'. Nothing useful here" in line
+    assert line.endswith('...")') and "\n" not in line
+
+
+def test_router_option_hides_replies_from_the_view():
+    from tricky_doors.core.config import RouterCfg
+    from tricky_doors.strategy.llm_client import MockLLM
+    from tricky_doors.strategy.router import build_router
+
+    w = _world()
+    tap = Action(kind=ActionKind.TAP, target="hotspot_a1b2")
+    w.update(feedback=Feedback(step=1, action=tap, scene_before="scene_9f8e7d_0001", scene_after="scene_9f8e7d_0001",
+                               changed=False, message="So many different dishes."))
+    with_replies = build_router(RouterCfg(kind="llm"), {}, MockLLM(), 1500).prompt(w, GOAL, [])
+    without = build_router(RouterCfg(kind="llm", options={"replies": False}), {}, MockLLM(), 1500).prompt(w, GOAL, [])
+    assert '(game: "So many different dishes.")' in with_replies and "(game:" not in without
