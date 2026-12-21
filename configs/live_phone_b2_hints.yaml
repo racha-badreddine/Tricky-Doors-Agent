@@ -1,0 +1,9 @@
+# Live phone B2, arm "hints": as live_phone_b2, and the LLM names, once per new item, the known objects it would
+# try the item on; they are stored in memory as LLM hypotheses and plan_dependency follows them
+# (strategy/llm_pairs.py, execution/plan_skill.py). Compare with live_phone_b2.
+extends: live_phone_b2.yaml
+name: live_phone_b2_hints
+llm:
+  call_budget: 260            # router calls + at most 24 hint questions
+skills:
+  plan_dependency: {llm_hints: true, hint_max_calls: 24, hint_per_item: 3, hint_refresh_objects: 6}

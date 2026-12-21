@@ -1,0 +1,8 @@
+# Live phone B2, arm "pick": as live_phone_b2, and when investigate acts the LLM picks which item to try on
+# which object from investigate's best 5 reachable pairs (strategy/llm_pairs.py). Compare with live_phone_b2.
+extends: live_phone_b2.yaml
+name: live_phone_b2_pick
+llm:
+  call_budget: 320            # router calls + about one pick per investigate turn
+skills:
+  investigate: {llm_pick: true, llm_pick_k: 5}

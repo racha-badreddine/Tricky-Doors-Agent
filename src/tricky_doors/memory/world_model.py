@@ -495,6 +495,16 @@ class WorldModel:
             }
         )
 
+    def add_hypothesis(self, fact: Fact) -> bool:
+        """Store an unverified idea from outside memory (e.g. the LLM's "try the broom on the cobweb").
+
+        Only hypotheses: a verified fact can only come from what the game showed. Trust order applies, so a
+        known fact on the same subject and predicate is never overwritten. True when stored.
+        """
+        if fact.status != FactStatus.HYPOTHESIS:
+            raise ValueError("add_hypothesis stores hypotheses only")
+        return self._add_fact(fact)
+
     def _add_fact(self, fact: Fact) -> bool:
         key = "|".join(fact.key)
         old = self.state.facts.get(key)

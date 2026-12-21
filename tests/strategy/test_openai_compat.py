@@ -171,3 +171,12 @@ def test_td_llm_url_overrides_the_config(monkeypatch):
     assert OpenAICompatLLM().base_url == "https://abc-def.trycloudflare.com/v1"        # /v1 added to a bare host
     monkeypatch.setenv("TD_LLM_URL", "https://abc-def.trycloudflare.com/v1/")
     assert OpenAICompatLLM(base_url="http://other:1/v1").base_url == "https://abc-def.trycloudflare.com/v1"
+
+
+def test_td_llm_model_overrides_the_configured_model(monkeypatch):
+    from tricky_doors.strategy.llm_client import OpenAICompatLLM
+
+    monkeypatch.setenv("TD_LLM_MODEL", "qwen2.5:14b-instruct")
+    assert OpenAICompatLLM(model="qwen2.5:7b-instruct").model == "qwen2.5:14b-instruct"
+    monkeypatch.delenv("TD_LLM_MODEL")
+    assert OpenAICompatLLM(model="qwen2.5:7b-instruct").model == "qwen2.5:7b-instruct"
